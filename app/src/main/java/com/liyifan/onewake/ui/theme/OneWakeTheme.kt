@@ -16,6 +16,8 @@ private object OneWakeColors {
     val Primary = Color(0xFFF2B45C)
     val OnPrimary = Color(0xFF2B1A00)
     val Secondary = Color(0xFFD9A45B)
+    val SecondaryContainer = Color(0xFF3A2F20)
+    val OnSecondaryContainer = Color(0xFFF2B45C)
     val OnBackground = Color(0xFFF5EFE6)
     val OnSurface = Color(0xFFF5EFE6)
     val OnSurfaceVariant = Color(0xFFC9BFB2)
@@ -27,12 +29,16 @@ private val OneWakeDarkColorScheme = darkColorScheme(
     onPrimary = OneWakeColors.OnPrimary,
     secondary = OneWakeColors.Secondary,
     onSecondary = OneWakeColors.OnPrimary,
+    secondaryContainer = OneWakeColors.SecondaryContainer,
+    onSecondaryContainer = OneWakeColors.OnSecondaryContainer,
     background = OneWakeColors.Background,
     onBackground = OneWakeColors.OnBackground,
     surface = OneWakeColors.Surface,
     onSurface = OneWakeColors.OnSurface,
     surfaceVariant = OneWakeColors.SurfaceVariant,
     onSurfaceVariant = OneWakeColors.OnSurfaceVariant,
+    surfaceContainer = OneWakeColors.Surface,
+    surfaceContainerHigh = OneWakeColors.SurfaceVariant,
     error = OneWakeColors.Error,
 )
 

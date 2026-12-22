@@ -18,7 +18,11 @@ class RouteDetector(context: Context) {
         return classifier.classify(devices.map { it.type }.toSet())
     }
 
-    fun findBuiltInSpeakerDevice(): AudioDeviceInfo? = outputDevices()?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+    fun findBuiltInSpeakerDevice(): AudioDeviceInfo? {
+        val devices = outputDevices() ?: return null
+        val index = SpeakerRouteSelector.findBuiltInSpeakerIndex(devices.map { it.type }) ?: return null
+        return devices[index]
+    }
 
     private fun outputDevices(): List<AudioDeviceInfo>? = try {
         audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
