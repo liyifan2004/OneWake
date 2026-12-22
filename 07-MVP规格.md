@@ -121,7 +121,7 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 - **前台服务**：所有路径必须先 `startForeground()` 再决定是否 `stopSelf()`（否则 Android 8+ 抛 `ForegroundServiceDidNotStartInTimeException`）
 - **断连提醒**：「只震一次」必须按 alarmId 持久化已提醒标记，不能只靠内存里的引擎状态
 - **无通知权限**：按 R14 由服务直接拉起响铃页
-- **权限**：`SCHEDULE_EXACT_ALARM`、`POST_NOTIFICATIONS`、`VIBRATE`、`RECEIVE_BOOT_COMPLETED`、`WAKE_LOCK`、`FOREGROUND_SERVICE(+mediaPlayback)`、`BLUETOOTH_CONNECT`、`MODIFY_AUDIO_SETTINGS`；**禁止 INTERNET**
+- **权限**：`SCHEDULE_EXACT_ALARM`、`POST_NOTIFICATIONS`、`VIBRATE`、`RECEIVE_BOOT_COMPLETED`、`WAKE_LOCK`、`FOREGROUND_SERVICE(+mediaPlayback)`、`BLUETOOTH_CONNECT`、`MODIFY_AUDIO_SETTINGS`、`USE_FULL_SCREEN_INTENT`、`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`（后两项为 M6 新增，只读系统白名单、不联网）；**禁止 INTERNET**
 
 ## 7. UI 与文案（文案待用户审）
 
