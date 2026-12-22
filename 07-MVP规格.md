@@ -75,6 +75,11 @@ data class Alarm(
 - **R8** 确认只在 `RINGING` 阶段生效；`ARMED` 阶段的 Confirm 一律忽略（想提前取消请用「关闭闹钟」，那是 Disarm 不是 Confirm）。
 - **R9** 兜底一旦触发，**不再回退到耳机**：扬声器持续到确认为止，即使耳机中途重连。
 - **R10** 兜底阶段必须把输出**显式路由到内置扬声器**（`setPreferredDevice`），即使耳机仍连接——否则系统会把兜底铃声送进耳机，兜底就失效了。
+- **R11** 耳机通道同样必须**绑定设备**：`setPreferredDevice(命中的耳机设备)`，并在开始播放后校验 `getRoutedDevice()` 仍是耳机；不是耳机就立即停声转震动（与 R10 对称）。只判断「设备列表里有耳机」不够。
+- **R12** 响铃会话必须**可恢复**：会话状态（alarmId、`T_start`、断连已提醒标记）要持久化；进程被杀后收到 `Deadline` 也必须按该闹钟配置兜底，不能静默丢弃。
+- **R13** 常规刷新（`onResume`、路由广播、列表变更）**不得取消或改排正在响铃闹钟的 deadline**；下一次重复登记在 `Start` 时就完成，不依赖确认结果。
+- **R14** 缺少 `POST_NOTIFICATIONS` 时**必须仍有确认入口**（由服务直接拉起响铃页），否则 R1 无处落地。
+- **R15** `ACTION_AUDIO_BECOMING_NOISY` 在兜底阶段**不得停掉扬声器输出**（R9 的实现细则）。
 
 ### 已定决策（Q1–Q9，2026-12-22 由主控拍板）
 
@@ -112,7 +117,10 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 - **响铃**：前台服务（`mediaPlayback`）+ `MediaPlayer`（`USAGE_ALARM`）；**每次开始输出前重新判定路由**，若非耳机则转震动，绝不外放；`ACTION_AUDIO_BECOMING_NOISY` 立即停声；兜底阶段按 R10 显式路由到内置扬声器
 - **响铃页**：全屏通知（full-screen intent）+ 锁屏可见 Activity
 - **断连提醒**：manifest receiver 收到断开 → 10 秒后复查 → 仍在窗口内且仍未连接 → 震动一次 + 通知
-- **开机恢复**：`BOOT_COMPLETED` 重排所有启用的闹钟
+- **开机恢复**：`BOOT_COMPLETED` 重排所有启用的闹钟；另需注册 `ACTION_TIMEZONE_CHANGED`、`ACTION_TIME_CHANGED`、`ACTION_MY_PACKAGE_REPLACED` 触发重排
+- **前台服务**：所有路径必须先 `startForeground()` 再决定是否 `stopSelf()`（否则 Android 8+ 抛 `ForegroundServiceDidNotStartInTimeException`）
+- **断连提醒**：「只震一次」必须按 alarmId 持久化已提醒标记，不能只靠内存里的引擎状态
+- **无通知权限**：按 R14 由服务直接拉起响铃页
 - **权限**：`SCHEDULE_EXACT_ALARM`、`POST_NOTIFICATIONS`、`VIBRATE`、`RECEIVE_BOOT_COMPLETED`、`WAKE_LOCK`、`FOREGROUND_SERVICE(+mediaPlayback)`、`BLUETOOTH_CONNECT`、`MODIFY_AUDIO_SETTINGS`；**禁止 INTERNET**
 
 ## 7. UI 与文案（文案待用户审）
@@ -166,4 +174,6 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 | M1 | 脚手架 + `:core` 引擎 + 单测 + 门禁脚本（含一次故意变红） | `./scripts/gate.sh` 通过并输出 APK 路径 |
 | M2 | 平台层（调度 / 路由 / 响铃服务 / 兜底 / 确认 / 断连提醒 / 开机恢复）+ 列表、编辑、响铃页 | 同上 + 可手动跑通一次响铃 |
 | M3 | 睡前状态卡 + 试跑 + 权限引导完善 + 事件记录查看 + 内置渐强音 + §7.1 文案与单位修正 + Roborazzi 截图 | 截图路径交主控看图 |
-| M4 | 独立评审（只读，不看过程） | 问题清单 |
+| M4 | 独立评审（只读，不看过程） | 问题清单（已归档到 `08-评审-M4-2026-12-22.md`） |
+| M5 | 修评审的阻断 + 高危项（08 的 1–9、11、14、15、23、24），落地 R11–R15 | 门禁全绿 + 每条修复有对应测试或说明 |
+| M6 | 修评审的中危项（08 的 10、12、13、16、17、18、19、20） | 同上 |
