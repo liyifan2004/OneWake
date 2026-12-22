@@ -1,10 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 无外部依赖
-[OUTPUT]: 提供应用名文案 app_name
-[POS]: app 模块唯一的字符串资源。M2 扩 UI 文案时在此追加。
+[OUTPUT]: 提供应用名、通知渠道、响铃通知、响铃页、权限引导与断连提醒的全部字符串资源
+[POS]: app 模块唯一的字符串资源。Compose UI、通知与服务统一从这里取文案。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 <resources>
     <string name="app_name">独醒</string>
+
+    <string name="ringing_channel_name">闹钟响铃</string>
+    <string name="disconnect_channel_name">耳机断开提醒</string>
+    <string name="ring_notification_title">独醒 · 闹钟响铃</string>
+    <string name="ring_text_headphone">正在耳机中响铃</string>
+    <string name="ring_text_vibrate">未连接耳机，只震动</string>
+    <string name="ring_text_speaker">兜底：扬声器响铃</string>
+    <string name="ring_text_none">闹钟响铃中</string>
+    <string name="action_confirm">我醒了</string>
+    <string name="action_disarm">关闭闹钟</string>
+    <string name="disconnect_notification_title">耳机已断开</string>
+    <string name="disconnect_notification_text">闹钟将在 %1$s 响铃，耳机未连接</string>
+    <string name="ring_confirm_hint">长按 1 秒</string>
+    <string name="ring_label_default">该起床了</string>
 </resources>

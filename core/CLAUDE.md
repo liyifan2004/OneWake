@@ -9,15 +9,17 @@ members:
   src/main/kotlin/com/liyifan/onewake/core/engine/Engine.kt: 唤醒引擎纯函数 reducer（reduce），处理 Arm/Disarm/RouteChanged/Start/Deadline/Confirm 与断连提醒事件，产出 EngineEffect
   src/main/kotlin/com/liyifan/onewake/core/rules/ConfirmPolicy.kt: R6 确认门槛纯规则（长按 1000ms）
   src/main/kotlin/com/liyifan/onewake/core/rules/VolumePolicy.kt: R5 安全音量纯规则（低于 60% 且开关开启时提升到 60%）
+  src/main/kotlin/com/liyifan/onewake/core/schedule/AlarmSchedule.kt: 下一次触发时间、T_deadline 与断连提醒窗口的纯时间计算
   src/main/kotlin/com/liyifan/onewake/core/storage/Clock.kt: 时钟接口 Clock 与 SystemClock 默认实现
   src/main/kotlin/com/liyifan/onewake/core/storage/AlarmRepository.kt: 闹钟仓库接口与 StorageException
   src/main/kotlin/com/liyifan/onewake/core/storage/JsonAlarmRepository.kt: JSON 文件闹钟仓库，临时文件加原子 rename
   src/main/kotlin/com/liyifan/onewake/core/storage/EventLog.kt: JSON Lines 事件记录，超过 200 行保留最新 200 条
-  src/test/kotlin/com/liyifan/onewake/core/engine/WakeEngineTest.kt: R1/R2/R3/R6/R7 规则测试
+  src/test/kotlin/com/liyifan/onewake/core/engine/WakeEngineTest.kt: R1/R2/R3/R6/R7/R8/R9 规则测试
   src/test/kotlin/com/liyifan/onewake/core/engine/DisconnectAlertTest.kt: R4 与 E9 断连提醒测试
-  src/test/kotlin/com/liyifan/onewake/core/engine/EdgeCasesTest.kt: E1/E2/E3/E10/E11 边界测试
+  src/test/kotlin/com/liyifan/onewake/core/engine/EdgeCasesTest.kt: E1/E2/E3/E10/E11/E13/E14 边界测试
   src/test/kotlin/com/liyifan/onewake/core/rules/VolumePolicyTest.kt: R5 测试
   src/test/kotlin/com/liyifan/onewake/core/model/AlarmTest.kt: 模式与兜底分钟解析、参数校验测试
+  src/test/kotlin/com/liyifan/onewake/core/schedule/AlarmScheduleTest.kt: 下一次触发、兜底时刻与断连窗口计算测试
   src/test/kotlin/com/liyifan/onewake/core/storage/JsonAlarmRepositoryTest.kt: 仓库读写、损坏文件与 upsert/delete 测试
   src/test/kotlin/com/liyifan/onewake/core/storage/EventLogTest.kt: 事件记录与轮转测试
   src/test/kotlin/com/liyifan/onewake/core/testutil/TestAlarms.kt: 测试夹具 alarm() 与效果辅助函数

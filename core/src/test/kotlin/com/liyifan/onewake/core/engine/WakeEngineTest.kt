@@ -133,6 +133,21 @@ class WakeEngineTest {
     }
 
     @Test
+    fun r9_once_deadline_escalates_it_never_reverts_to_headphone() {
+        var state = reduce(SessionState(), EngineEvent.Arm(alarm())).first
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first
+        state = reduce(state, EngineEvent.Start).first
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.SPEAKER)).first
+        state = reduce(state, EngineEvent.Deadline).first
+        assertEquals(OutputChannel.SPEAKER, state.activeChannel)
+
+        val reconnected = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE))
+        assertEquals(SessionPhase.RINGING, reconnected.first.phase)
+        assertEquals(OutputChannel.SPEAKER, reconnected.first.activeChannel)
+        assertTrue(reconnected.second.startOutputChannels().isEmpty())
+    }
+
+    @Test
     fun r7_confirm_stops_all_output_and_cancels_deadline() {
         var state = reduce(SessionState(), EngineEvent.Arm(alarm())).first
         state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first
@@ -152,16 +167,17 @@ class WakeEngineTest {
     }
 
     @Test
-    fun r7_confirm_before_start_cancels_deadline_and_blocks_start() {
-        val armed = reduce(SessionState(), EngineEvent.Arm(alarm())).first
-        val confirmed = reduce(armed, EngineEvent.Confirm())
-        val effects = confirmed.second
-        assertEquals(SessionPhase.CONFIRMED, confirmed.first.phase)
-        assertTrue(effects.contains(EngineEffect.CancelDeadline))
-        assertFalse(effects.contains(EngineEffect.StopOutput))
+    fun r8_confirm_is_ignored_before_ringing() {
+        var state = reduce(SessionState(), EngineEvent.Arm(alarm())).first
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first
 
-        val startAfterConfirm = reduce(confirmed.first, EngineEvent.Start)
-        assertEquals(SessionPhase.CONFIRMED, startAfterConfirm.first.phase)
-        assertTrue(startAfterConfirm.second.isEmpty())
+        val confirmed = reduce(state, EngineEvent.Confirm())
+        assertEquals(SessionPhase.ARMED, confirmed.first.phase)
+        assertEquals(state, confirmed.first)
+        assertTrue(confirmed.second.isEmpty())
+
+        val started = reduce(confirmed.first, EngineEvent.Start)
+        assertEquals(SessionPhase.RINGING, started.first.phase)
+        assertEquals(OutputChannel.HEADPHONE, started.first.activeChannel)
     }
 }

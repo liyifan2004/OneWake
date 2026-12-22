@@ -103,6 +103,29 @@ class EdgeCasesTest {
         assertTrue(wrongMethod.second.isEmpty())
     }
 
+    @Test
+    fun e13_reconnect_after_fallback_triggered_keeps_speaker() {
+        var state = ringingInHeadphone()
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.SPEAKER)).first
+        state = reduce(state, EngineEvent.Deadline).first
+        assertEquals(OutputChannel.SPEAKER, state.activeChannel)
+
+        val reconnected = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE))
+        assertEquals(OutputChannel.SPEAKER, reconnected.first.activeChannel)
+        assertTrue(reconnected.second.startOutputChannels().isEmpty())
+    }
+
+    @Test
+    fun e14_accidental_confirm_before_ringing_is_ignored() {
+        var state = reduce(SessionState(), EngineEvent.Arm(alarm())).first
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first
+
+        val earlyConfirm = reduce(state, EngineEvent.Confirm(method = ConfirmMethod.LONG_PRESS_1S, holdMillis = 1000))
+        assertEquals(SessionPhase.ARMED, earlyConfirm.first.phase)
+        assertEquals(state, earlyConfirm.first)
+        assertTrue(earlyConfirm.second.isEmpty())
+    }
+
     private fun ringingInHeadphone(): SessionState {
         var state = reduce(SessionState(), EngineEvent.Arm(alarm())).first
         state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first

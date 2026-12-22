@@ -1,13 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-[INPUT]: 依赖 strings.xml 的 app_name 与平台主题 android:style/Theme.Material.NoActionBar
-[OUTPUT]: 声明应用名、MainActivity 启动入口与最小应用壳；不声明任何权限（尤其无 INTERNET）
-[POS]: app 模块的清单单一真相源。M1 只注册 MainActivity；M2 在此追加平台层权限与组件。
+[INPUT]: 依赖 strings.xml 的 app_name、OneWakeApplication、AlarmRingingService、RingActivity、AlarmTriggerReceiver、BootCompletedReceiver、DisconnectAlertReceiver、DisconnectRecheckReceiver
+[OUTPUT]: 声明 10 项权限（SCHEDULE_EXACT_ALARM、POST_NOTIFICATIONS、VIBRATE、RECEIVE_BOOT_COMPLETED、WAKE_LOCK、FOREGROUND_SERVICE、FOREGROUND_SERVICE_MEDIA_PLAYBACK、BLUETOOTH_CONNECT、MODIFY_AUDIO_SETTINGS、USE_FULL_SCREEN_INTENT，无 INTERNET）与 MainActivity、锁屏可见 RingActivity、mediaPlayback 前台服务、闹钟触发/开机重排/断连提醒/复查四个 receiver
+[POS]: app 模块的清单单一真相源。权限与组件按 07-MVP规格.md §6 声明；Receiver 按系统广播与显式 PendingIntent 的信任边界设置 exported。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
+        android:name=".OneWakeApplication"
         android:allowBackup="false"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -20,6 +33,45 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".RingActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            tools:targetApi="o_mr1" />
+
+        <service
+            android:name=".platform.AlarmRingingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".platform.AlarmTriggerReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".platform.BootCompletedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".platform.DisconnectAlertReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.HEADSET_PLUG" />
+                <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".platform.DisconnectRecheckReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

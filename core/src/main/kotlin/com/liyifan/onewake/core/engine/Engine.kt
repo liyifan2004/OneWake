@@ -203,7 +203,8 @@ private fun handleConfirm(state: SessionState, event: EngineEvent.Confirm): Pair
     if (!ConfirmPolicy.isValid(event.method, event.holdMillis)) {
         return state to emptyList()
     }
-    if (state.phase != SessionPhase.RINGING && state.phase != SessionPhase.ARMED) {
+    // R8：Confirm 只在 RINGING 阶段生效；ARMED 阶段必须用 Disarm 取消。
+    if (state.phase != SessionPhase.RINGING) {
         return state to emptyList()
     }
     val effects = mutableListOf<EngineEffect>()
