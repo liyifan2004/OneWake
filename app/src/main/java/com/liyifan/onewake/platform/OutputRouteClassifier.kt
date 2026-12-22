@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 android.media.AudioDeviceInfo 的设备类型常量与 core 包的 RouteState
-// [OUTPUT]: 提供 OutputRouteClassifier.classify(deviceTypes)，以实际输出设备列表判定 HEADPHONE 或 SPEAKER
-// [POS]: platform 包的纯路由判定规则。RouteDetector 把系统设备列表转为类型集合后调用它，不依赖连接状态。
+// [OUTPUT]: 提供 OutputRouteClassifier.classify(deviceTypes)、findHeadphoneIndex(deviceTypes) 与 isHeadphoneType(type)
+// [POS]: platform 包的纯路由判定规则。RouteDetector 与 AlarmOutputController 用它分类路由、定位耳机设备并校验实际出声设备（R11）。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -13,6 +13,10 @@ class OutputRouteClassifier {
     } else {
         RouteState.SPEAKER
     }
+
+    fun findHeadphoneIndex(deviceTypes: List<Int>): Int? = deviceTypes.indexOfFirst { it in HEADPHONE_DEVICE_TYPES }.takeIf { it >= 0 }
+
+    fun isHeadphoneType(deviceType: Int?): Boolean = deviceType != null && deviceType in HEADPHONE_DEVICE_TYPES
 
     companion object {
         val HEADPHONE_DEVICE_TYPES: Set<Int> = setOf(

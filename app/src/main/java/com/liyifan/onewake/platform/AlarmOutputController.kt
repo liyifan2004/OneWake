@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 android.media.MediaPlayer/AudioAttributes/RingtoneManager/AudioManager、core 包 Alarm/OutputChannel/VolumePolicy 与 RouteDetector、EventLog
 // [OUTPUT]: 提供 AlarmOutputController：按通道启动耳机/扬声器/震动输出、停止全部输出、立即停声与 R5 音量策略
-// [POS]: platform 包的输出执行器。耳机通道播放前复查实际路由；R10 扬声器通道显式 setPreferredDevice 到内置扬声器；任何失败回退震动，绝不外放。
+// [POS]: platform 包的输出执行器。耳机通道绑定命中的耳机设备并在播放后校验 getRoutedDevice()（R11）；兜底显式绑定内置扬声器（R10）；失败回退震动，绝不外放。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -15,7 +15,6 @@ import android.os.VibrationEffect
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.OutputChannel
-import com.liyifan.onewake.core.model.RouteState
 import com.liyifan.onewake.core.rules.VolumePolicy
 import com.liyifan.onewake.core.storage.EventLog
 import java.io.IOException
@@ -27,6 +26,7 @@ class AlarmOutputController(
 ) {
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(AudioManager::class.java)
+    private val routeClassifier = OutputRouteClassifier()
     private var mediaPlayer: MediaPlayer? = null
 
     fun start(channel: OutputChannel, alarm: Alarm) {
@@ -53,19 +53,26 @@ class AlarmOutputController(
 
     private fun startHeadphone(alarm: Alarm) {
         stopVibrate()
-        if (routeDetector.currentRoute() != RouteState.HEADPHONE) {
+        val device = routeDetector.findHeadphoneDevice()
+        if (device == null) {
             eventLog.record("HEADPHONE_ROUTE_UNAVAILABLE", alarm.id)
             startVibrate()
             return
         }
-        if (!startMedia(alarm, targetBuiltInSpeaker = false)) {
+        if (!startMedia(alarm, device, OutputTarget.HEADPHONE)) {
             startVibrate()
         }
     }
 
     private fun startSpeaker(alarm: Alarm) {
         stopVibrate()
-        if (!startMedia(alarm, targetBuiltInSpeaker = true)) {
+        val device = routeDetector.findBuiltInSpeakerDevice()
+        if (device == null) {
+            eventLog.record("SPEAKER_ROUTE_UNAVAILABLE", alarm.id)
+            startVibrate()
+            return
+        }
+        if (!startMedia(alarm, device, OutputTarget.SPEAKER)) {
             startVibrate()
         }
     }
@@ -79,29 +86,19 @@ class AlarmOutputController(
         vibrator.vibrate(VibrationEffect.createWaveform(VIBRATE_PATTERN, REPEAT_FROM_START))
     }
 
-    private fun startMedia(alarm: Alarm, targetBuiltInSpeaker: Boolean): Boolean {
+    private fun startMedia(alarm: Alarm, device: AudioDeviceInfo, target: OutputTarget): Boolean {
         stopMedia()
         applyVolumePolicy(alarm)
-        val speaker = if (targetBuiltInSpeaker) {
-            val device = routeDetector.findBuiltInSpeakerDevice()
-            if (device == null) {
-                eventLog.record("SPEAKER_ROUTE_UNAVAILABLE", alarm.id)
-                return false
-            }
-            device
-        } else {
-            null
-        }
         val sources = listOfNotNull(
             builtInToneUri(),
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
         )
-        return sources.any { uri -> playSource(uri, speaker, alarm) }
+        return sources.any { uri -> playSource(uri, device, target, alarm) }
     }
 
     private fun builtInToneUri(): Uri = Uri.parse("android.resource://${appContext.packageName}/${R.raw.ring_crescendo}")
 
-    private fun playSource(uri: Uri, speakerDevice: AudioDeviceInfo?, alarm: Alarm): Boolean {
+    private fun playSource(uri: Uri, device: AudioDeviceInfo, target: OutputTarget, alarm: Alarm): Boolean {
         val player = MediaPlayer()
         return try {
             player.setAudioAttributes(
@@ -110,8 +107,8 @@ class AlarmOutputController(
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
             )
-            if (speakerDevice != null && !player.setPreferredDevice(speakerDevice)) {
-                eventLog.record("SPEAKER_ROUTE_REJECTED", alarm.id)
+            if (!player.setPreferredDevice(device)) {
+                eventLog.record(target.routeRejectedEvent, alarm.id)
                 player.release()
                 return false
             }
@@ -119,6 +116,11 @@ class AlarmOutputController(
             player.isLooping = true
             player.prepare()
             player.start()
+            if (target == OutputTarget.HEADPHONE && !routeClassifier.isHeadphoneType(player.routedDevice?.type)) {
+                eventLog.record("HEADPHONE_ROUTE_MISMATCH", alarm.id)
+                stopAndRelease(player)
+                return false
+            }
             mediaPlayer = player
             true
         } catch (error: IOException) {
@@ -134,6 +136,15 @@ class AlarmOutputController(
             failMedia(player, alarm, error)
             false
         }
+    }
+
+    private fun stopAndRelease(player: MediaPlayer) {
+        try {
+            player.stop()
+        } catch (_: IllegalStateException) {
+            // 播放器已停止或未开始，忽略停止异常。
+        }
+        player.release()
     }
 
     private fun failMedia(player: MediaPlayer, alarm: Alarm, error: Exception) {
@@ -157,16 +168,16 @@ class AlarmOutputController(
     private fun stopMedia() {
         val player = mediaPlayer ?: return
         mediaPlayer = null
-        try {
-            player.stop()
-        } catch (_: IllegalStateException) {
-            // 播放器已停止或未开始，忽略停止异常。
-        }
-        player.release()
+        stopAndRelease(player)
     }
 
     private fun stopVibrate() {
         Vibrations.alarmVibrator(appContext)?.cancel()
+    }
+
+    private enum class OutputTarget(val routeRejectedEvent: String) {
+        HEADPHONE("HEADPHONE_ROUTE_REJECTED"),
+        SPEAKER("SPEAKER_ROUTE_REJECTED"),
     }
 
     companion object {

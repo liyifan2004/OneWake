@@ -1,0 +1,80 @@
+// [INPUT]: 依赖 storage 包的 WakeSessionStore 与 RingingSession、JUnit 与 TemporaryFolder
+// [OUTPUT]: 提供 R12 响铃会话持久化与 R4 断连已提醒标记持久化的单元测试
+// [POS]: storage 包会话存储测试。验证跨实例可恢复、清空、损坏文件回退与原子写入。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+package com.liyifan.onewake.core.storage
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class WakeSessionStoreTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    private fun file(): File = File(temporaryFolder.root, "wake_session.json")
+
+    @Test
+    fun r12_ringing_session_survives_new_store_instance() {
+        val store = WakeSessionStore(file())
+        store.startRingingSession(alarmId = "a1", startAtMillis = 1_766_380_800_000L)
+
+        val reopened = WakeSessionStore(file()).activeRingingSession()
+
+        assertEquals(RingingSession(alarmId = "a1", startAtMillis = 1_766_380_800_000L), reopened)
+    }
+
+    @Test
+    fun r12_clear_ringing_session_removes_only_session_and_keeps_alert_markers() {
+        val store = WakeSessionStore(file())
+        store.startRingingSession(alarmId = "a1", startAtMillis = 100L)
+        store.recordDisconnectAlert(alarmId = "a1", atMillis = 50L)
+
+        store.clearRingingSession()
+
+        val reopened = WakeSessionStore(file())
+        assertNull(reopened.activeRingingSession())
+        assertEquals(50L, reopened.lastDisconnectAlertAt("a1"))
+    }
+
+    @Test
+    fun r4_disconnect_alert_marker_is_persisted_per_alarm() {
+        val store = WakeSessionStore(file())
+        store.recordDisconnectAlert(alarmId = "a1", atMillis = 1_000L)
+        store.recordDisconnectAlert(alarmId = "a2", atMillis = 2_000L)
+
+        val reopened = WakeSessionStore(file())
+
+        assertEquals(1_000L, reopened.lastDisconnectAlertAt("a1"))
+        assertEquals(2_000L, reopened.lastDisconnectAlertAt("a2"))
+        assertNull(reopened.lastDisconnectAlertAt("a3"))
+    }
+
+    @Test
+    fun missing_blank_or_corrupt_file_falls_back_to_empty_state() {
+        val missing = WakeSessionStore(file())
+        assertNull(missing.activeRingingSession())
+        assertNull(missing.lastDisconnectAlertAt("a1"))
+
+        val target = file()
+        target.writeText("   \n")
+        assertNull(WakeSessionStore(target).activeRingingSession())
+
+        target.writeText("{ not json")
+        assertNull(WakeSessionStore(target).activeRingingSession())
+    }
+
+    @Test
+    fun save_leaves_no_temporary_file_behind() {
+        val target = file()
+        WakeSessionStore(target).startRingingSession(alarmId = "a1", startAtMillis = 1L)
+
+        assertTrue(target.exists())
+        assertFalse(File(target.parentFile, "${target.name}.tmp").exists())
+    }
+}

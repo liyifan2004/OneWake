@@ -116,6 +116,20 @@ class EdgeCasesTest {
     }
 
     @Test
+    fun r15_speaker_fallback_ignores_route_changed_to_speaker() {
+        var state = reduce(SessionState(), EngineEvent.Arm(alarm())).first
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first
+        state = reduce(state, EngineEvent.Start).first
+        state = reduce(state, EngineEvent.Deadline).first
+        assertEquals(OutputChannel.SPEAKER, state.activeChannel)
+
+        val noisy = reduce(state, EngineEvent.RouteChanged(RouteState.SPEAKER))
+
+        assertEquals(OutputChannel.SPEAKER, noisy.first.activeChannel)
+        assertTrue(noisy.second.filterNot { it is EngineEffect.Log }.isEmpty())
+    }
+
+    @Test
     fun e14_accidental_confirm_before_ringing_is_ignored() {
         var state = reduce(SessionState(), EngineEvent.Arm(alarm())).first
         state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first

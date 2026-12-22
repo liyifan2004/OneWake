@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/Alarm/AlarmRepository、AlarmOutputController、RouteDetector、AlarmScheduler、NotificationHelper、EventLog 与 AlarmIntents
-// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、处理路由广播并在确认/关闭后收尾
-// [POS]: platform 包的响铃执行中心。持有一次响铃会话的 SessionState；每次输出前重新判定路由；断连立即停声转震动；确认后停止输出、取消兜底并重排下次闹钟。
+// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmRepository、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakeSessionStore、EventLog 与 AlarmIntents
+// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）、处理路由广播并在确认/关闭后收尾
+// [POS]: platform 包的响铃执行中心。持有一次响铃会话的 SessionState；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；Start 时持久化会话并登记下一次重复（R13）；确认后停止输出、取消兜底并重排下次闹钟。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -21,6 +21,7 @@ import com.liyifan.onewake.core.engine.EngineEffect
 import com.liyifan.onewake.core.engine.EngineEvent
 import com.liyifan.onewake.core.engine.EngineLogEvent
 import com.liyifan.onewake.core.engine.SessionPhase
+import com.liyifan.onewake.core.engine.SessionRecovery
 import com.liyifan.onewake.core.engine.SessionState
 import com.liyifan.onewake.core.engine.reduce
 import com.liyifan.onewake.core.model.Alarm
@@ -34,12 +35,15 @@ class AlarmRingingService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var engineState: SessionState = SessionState()
     private var currentAlarm: Alarm? = null
+    private var sessionStartAtMillis = 0L
     private var routeReceiverRegistered = false
 
     private val routeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
-                outputController.stopAudioImmediately()
+                if (NoisyPolicy.shouldStopAudio(engineState.activeChannel)) {
+                    outputController.stopAudioImmediately()
+                }
                 handleRouteChange(RouteState.SPEAKER)
             } else {
                 handleRouteChange(container.routeDetector.currentRoute())
@@ -108,36 +112,82 @@ class AlarmRingingService : Service() {
         engineState = SessionState()
         dispatch(EngineEvent.Arm(alarm))
         dispatch(EngineEvent.RouteChanged(container.routeDetector.currentRoute()))
+        sessionStartAtMillis = System.currentTimeMillis()
         dispatch(EngineEvent.Start)
+        if (engineState.phase != SessionPhase.RINGING) {
+            return
+        }
+        container.sessionStore.startRingingSession(alarm.id, sessionStartAtMillis)
+        container.scheduler.onSessionStarted(alarm, sessionStartAtMillis)
     }
 
     private fun handleDeadline(alarmId: String) {
-        if (currentAlarm?.id != alarmId || engineState.phase != SessionPhase.RINGING) {
-            handleNoActiveSession()
+        val alarm = currentAlarm ?: return
+        if (alarm.id == alarmId && engineState.phase == SessionPhase.RINGING) {
+            dispatch(EngineEvent.Deadline)
+            scheduleAfterDeadline(alarm)
             return
         }
+        recoverFromDeadline(alarm, alarmId)
+    }
+
+    private fun recoverFromDeadline(alarm: Alarm, alarmId: String) {
+        val stored = container.sessionStore.activeRingingSession()
+        sessionStartAtMillis = stored?.takeIf { it.alarmId == alarmId }?.startAtMillis ?: System.currentTimeMillis()
+        if (!SessionRecovery.canEscalateAtDeadline(alarm)) {
+            container.eventLog.record(EngineLogEvent.DEADLINE_IGNORED.name, alarm.id)
+            container.sessionStore.clearRingingSession()
+            engineState = SessionState()
+            return
+        }
+        engineState = SessionRecovery.restoreRingingState(alarm, container.routeDetector.currentRoute())
+        container.sessionStore.startRingingSession(alarm.id, sessionStartAtMillis)
         dispatch(EngineEvent.Deadline)
+        scheduleAfterDeadline(alarm)
+    }
+
+    private fun scheduleAfterDeadline(alarm: Alarm) {
+        container.scheduler.onDeadlineElapsed(alarm, System.currentTimeMillis())
     }
 
     private fun handleConfirm(alarmId: String) {
         val alarm = currentAlarm
         if (alarm == null || alarm.id != alarmId) {
-            handleNoActiveSession()
+            handleConfirmWithoutSession(alarmId)
             return
         }
         dispatch(EngineEvent.Confirm())
         if (engineState.phase == SessionPhase.CONFIRMED) {
+            container.sessionStore.clearRingingSession()
             finishAlarmAfterConfirm(alarm)
         }
     }
 
-    private fun handleDisarm(alarmId: String) {
-        val alarm = currentAlarm
-        if (alarm == null || alarm.id != alarmId) {
+    private fun handleConfirmWithoutSession(alarmId: String) {
+        val stored = container.sessionStore.activeRingingSession()
+        if (stored?.alarmId != alarmId) {
             handleNoActiveSession()
             return
         }
-        dispatch(EngineEvent.Disarm)
+        container.sessionStore.clearRingingSession()
+        val alarm = loadAlarm(alarmId) ?: return
+        container.eventLog.record(EngineLogEvent.CONFIRMED.name, alarm.id)
+        finishAlarmAfterConfirm(alarm)
+    }
+
+    private fun handleDisarm(alarmId: String) {
+        val active = currentAlarm?.takeIf { it.id == alarmId }
+        val alarm = active ?: loadAlarm(alarmId)
+        if (alarm == null) {
+            handleNoActiveSession()
+            return
+        }
+        if (active != null) {
+            dispatch(EngineEvent.Disarm)
+        } else {
+            engineState = SessionState()
+        }
+        container.sessionStore.clearRingingSession()
         disableAlarm(alarm)
     }
 
