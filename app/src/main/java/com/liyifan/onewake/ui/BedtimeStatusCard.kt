@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3、R.string、core 包 Alarm/Mode/VolumePolicy 与 AlarmFormatting
-// [OUTPUT]: 提供 BedtimeStatusCard 睡前状态卡（实时路由、将如何响、音量状态、降级提示、试跑按钮）
+// [OUTPUT]: 提供 BedtimeStatusCard 睡前状态卡（实时路由、将如何响、音量状态、降级提示、试跑按钮）；无启用闹钟时只显示一次提示并隐藏规则与音量行
 // [POS]: ui 包的首页顶部状态卡。实时路由与音量由 MainActivity 计算后传入；本文件只负责展示与回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -49,20 +49,23 @@ fun BedtimeStatusCard(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
             )
-            NextAlarmLine(alarm = status.nextAlarm)
-            Text(
-                text = ringPlanText(connected = status.headphoneConnected, alarm = status.nextAlarm),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                text = volumeText(
-                    percent = status.alarmVolumePercent,
-                    autoVolume = status.nextAlarm?.autoVolume == true,
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            val nextAlarm = status.nextAlarm
+            NextAlarmLine(alarm = nextAlarm)
+            if (nextAlarm != null) {
+                Text(
+                    text = ringPlanText(connected = status.headphoneConnected, alarm = nextAlarm),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = volumeText(
+                        percent = status.alarmVolumePercent,
+                        autoVolume = nextAlarm.autoVolume,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             if (status.exactAlarmDegraded) {
                 DegradedLine(onOpenPermissions = onOpenPermissions)
             }
@@ -113,10 +116,7 @@ private fun DegradedLine(onOpenPermissions: () -> Unit) {
 }
 
 @Composable
-private fun ringPlanText(connected: Boolean, alarm: Alarm?): String {
-    if (alarm == null) {
-        return stringResource(R.string.status_no_alarm)
-    }
+private fun ringPlanText(connected: Boolean, alarm: Alarm): String {
     val strict = alarm.mode == Mode.STRICT_SILENT
     val hasFallback = !strict && alarm.effectiveDeadlineMinutes() > 0
     return when {

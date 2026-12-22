@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmRepository、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakeSessionStore、EventLog 与 AlarmIntents
+// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmRepository、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakeSessionStore、EventLog、AlarmIntents 与 RingActivity
 // [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）、处理路由广播并在确认/关闭后收尾
-// [POS]: platform 包的响铃执行中心。持有一次响铃会话的 SessionState；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；Start 时持久化会话并登记下一次重复（R13）；确认后停止输出、取消兜底并重排下次闹钟。
+// [POS]: platform 包的响铃执行中心。所有路径先 startForeground 再停止；无通知权限时直接拉起 RingActivity（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；Start 时持久化会话并登记下一次重复（R13）；确认后停止输出、取消兜底并重排下次闹钟。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -17,6 +17,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.liyifan.onewake.OneWakeApplication
+import com.liyifan.onewake.RingActivity
 import com.liyifan.onewake.core.engine.EngineEffect
 import com.liyifan.onewake.core.engine.EngineEvent
 import com.liyifan.onewake.core.engine.EngineLogEvent
@@ -37,6 +38,7 @@ class AlarmRingingService : Service() {
     private var currentAlarm: Alarm? = null
     private var sessionStartAtMillis = 0L
     private var routeReceiverRegistered = false
+    private var foregroundStarted = false
 
     private val routeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -59,39 +61,66 @@ class AlarmRingingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureForegroundForCommand()
         val action = intent?.action
         val alarmId = intent?.getStringExtra(AlarmIntents.EXTRA_ALARM_ID)
         if (action == null || alarmId == null) {
-            stopSelf()
+            stopRinging()
             return START_NOT_STICKY
         }
         when (action) {
-            AlarmIntents.ACTION_SERVICE_START, AlarmIntents.ACTION_SERVICE_DEADLINE -> {
-                val alarm = loadAlarm(alarmId)
-                if (alarm == null) {
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
-                currentAlarm = alarm
-                startForeground(
-                    NotificationHelper.RINGING_NOTIFICATION_ID,
-                    container.notifications.buildRingingNotification(alarm, OutputChannel.NONE),
-                )
-                acquireWakeLock()
-                if (action == AlarmIntents.ACTION_SERVICE_START) {
-                    startSession(alarm)
-                } else {
-                    handleDeadline(alarmId)
-                }
-            }
+            AlarmIntents.ACTION_SERVICE_START, AlarmIntents.ACTION_SERVICE_DEADLINE -> handleTriggerAction(action, alarmId)
             AlarmIntents.ACTION_SERVICE_CONFIRM -> handleConfirm(alarmId)
             AlarmIntents.ACTION_SERVICE_DISARM -> handleDisarm(alarmId)
-            else -> stopSelf()
+            else -> stopRinging()
         }
         if (engineState.phase == SessionPhase.CONFIRMED || engineState.phase == SessionPhase.IDLE) {
             stopRinging()
         }
         return START_NOT_STICKY
+    }
+
+    private fun ensureForegroundForCommand() {
+        if (foregroundStarted) {
+            return
+        }
+        startForeground(
+            NotificationHelper.RINGING_NOTIFICATION_ID,
+            container.notifications.buildPlaceholderRingingNotification(),
+        )
+        foregroundStarted = true
+    }
+
+    private fun handleTriggerAction(action: String, alarmId: String) {
+        val alarm = loadAlarm(alarmId)
+        if (alarm == null || !alarm.enabled) {
+            return
+        }
+        currentAlarm = alarm
+        startForeground(
+            NotificationHelper.RINGING_NOTIFICATION_ID,
+            container.notifications.buildRingingNotification(alarm, OutputChannel.NONE),
+        )
+        foregroundStarted = true
+        acquireWakeLock()
+        if (action == AlarmIntents.ACTION_SERVICE_START) {
+            startSession(alarm)
+        } else {
+            handleDeadline(alarmId)
+        }
+        ensureConfirmEntry(alarm)
+    }
+
+    private fun ensureConfirmEntry(alarm: Alarm) {
+        if (container.notifications.canPostNotifications() || engineState.phase != SessionPhase.RINGING) {
+            return
+        }
+        val intent = Intent(this, RingActivity::class.java).apply {
+            putExtra(AlarmIntents.EXTRA_ALARM_ID, alarm.id)
+            putExtra(AlarmIntents.EXTRA_CHANNEL, engineState.activeChannel.name)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        startActivity(intent)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -105,6 +134,7 @@ class AlarmRingingService : Service() {
         releaseWakeLock()
         container.notifications.cancelRingingNotification()
         broadcastRingState(ringing = false)
+        foregroundStarted = false
         super.onDestroy()
     }
 
@@ -220,7 +250,6 @@ class AlarmRingingService : Service() {
                 EngineEffect.DisconnectAlert -> {
                     outputController.vibrateOnce()
                     container.notifications.showDisconnectAlert(alarm)
-                    container.eventLog.record(EngineLogEvent.DISCONNECT_ALERT.name, alarm.id)
                 }
                 is EngineEffect.Log -> container.eventLog.record(effect.event.name, alarm.id)
                 EngineEffect.CancelDeadline -> container.scheduler.cancelDeadline(alarm.id)
@@ -286,6 +315,7 @@ class AlarmRingingService : Service() {
         container.notifications.cancelRingingNotification()
         broadcastRingState(ringing = false)
         stopForeground(STOP_FOREGROUND_REMOVE)
+        foregroundStarted = false
         stopSelf()
     }
 

@@ -1,9 +1,10 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode、AlarmFormatting 与 java.time.DayOfWeek/UUID
-// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一与进阶折叠参数
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 Alarm/Mode、AlarmFormatting 与 java.time.DayOfWeek/UUID
+// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一与进阶折叠参数，系统返回键回到首页
 // [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并回传 Alarm。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,7 @@ fun AlarmEditScreen(
     modifier: Modifier = Modifier,
     initiallyAdvancedExpanded: Boolean = false,
 ) {
+    BackHandler(onBack = onBack)
     var draft by remember(initialAlarm?.id) { mutableStateOf(initialAlarm?.toDraft() ?: newDraft()) }
     var advancedExpanded by remember(initialAlarm?.id) { mutableStateOf(initiallyAdvancedExpanded) }
     var showTimePicker by remember { mutableStateOf(false) }

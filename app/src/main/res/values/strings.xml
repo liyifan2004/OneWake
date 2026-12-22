@@ -31,7 +31,7 @@
     <string name="home_empty_title">还没有闹钟</string>
     <string name="home_empty_subtitle">点右下角 + 新建一个只叫醒你的闹钟</string>
     <string name="home_storage_error">读取闹钟数据失败，请检查应用存储</string>
-    <string name="home_alarm_rule_strict">有耳机则耳机响，无耳机只震动 · 永不出声</string>
+    <string name="home_alarm_rule_strict">有耳机则耳机响，无耳机只震动 · 永不外放扬声器</string>
     <string name="home_alarm_rule_fallback">有耳机则耳机响，无耳机只震动 · %1$s 兜底</string>
     <string name="home_alarm_rule_no_fallback">有耳机则耳机响，无耳机只震动 · 无兜底</string>
     <string name="home_alarm_enabled_desc">启用闹钟</string>
@@ -42,7 +42,7 @@
     <string name="status_no_alarm">暂无启用的闹钟，新建并启用后可查看规则</string>
     <string name="status_ring_headphone_fallback">耳机已连接 ✓ → 将在耳机中响铃，%1$s 仍未确认则扬声器兜底</string>
     <string name="status_ring_headphone_no_fallback">耳机已连接 ✓ → 将在耳机中响铃，不会外放扬声器</string>
-    <string name="status_ring_headphone_strict">耳机已连接 ✓ → 将在耳机中响铃，永不出声</string>
+    <string name="status_ring_headphone_strict">耳机已连接 ✓ → 将在耳机中响铃，永不外放扬声器</string>
     <string name="status_ring_no_headphone_fallback">耳机未连接 → 只震动，不出声（%1$s 兜底）</string>
     <string name="status_ring_no_headphone_no_fallback">耳机未连接 → 只震动，不出声</string>
     <string name="status_ring_no_headphone_strict">耳机未连接 → 只震动，永不出声</string>
@@ -96,7 +96,7 @@
     <string name="permission_exact_title">精确闹钟</string>
     <string name="permission_exact_desc">用于准点触发闹钟；未授予时降级为窗口闹钟。</string>
     <string name="permission_notification_title">通知</string>
-    <string name="permission_notification_desc">用于响铃全屏通知与断连提醒。</string>
+    <string name="permission_notification_desc">用于响铃全屏通知与断连提醒；未授予时响铃会直接打开响铃页。</string>
     <string name="permission_bluetooth_title">蓝牙耳机</string>
     <string name="permission_bluetooth_desc">用于识别蓝牙耳机的连接与断开。</string>
     <string name="permission_battery_title">电池优化白名单</string>

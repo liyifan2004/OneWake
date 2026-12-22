@@ -1,10 +1,9 @@
 // [INPUT]: 依赖 Compose Material3、foundation/gestures、ui.semantics、R.string、core 包 Alarm/OutputChannel/ConfirmPolicy
-// [OUTPUT]: 提供 RingingScreen 与 WakeConfirmButton（长按 1 秒确认）
-// [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；通道提示随引擎当前输出通道变化。
+// [OUTPUT]: 提供 RingingScreen 与 WakeConfirmButton（触摸与无障碍语义都需保持长按 1 秒才确认）
+// [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；通道提示随引擎当前输出通道变化；语义 onClick 与触摸共用同一长按时序，不能绕过 R6。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
-import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -25,9 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -51,7 +51,6 @@ import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.rules.ConfirmPolicy
-import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun RingingScreen(
@@ -115,22 +114,15 @@ fun WakeConfirmButton(
     modifier: Modifier = Modifier,
     holdMillis: Long = ConfirmPolicy.REQUIRED_HOLD_MILLIS,
 ) {
-    var pressed by remember { mutableStateOf(false) }
-    var pressStartMillis by remember { mutableLongStateOf(0L) }
-    var progress by remember { mutableFloatStateOf(0f) }
+    val holdState = remember { ConfirmHoldState() }
+    val currentOnConfirmed by rememberUpdatedState(onConfirmed)
     val confirmLabel = stringResource(R.string.action_confirm)
 
-    LaunchedEffect(pressed, pressStartMillis) {
-        if (!pressed) {
-            progress = 0f
-            return@LaunchedEffect
-        }
-        while (pressed) {
-            val elapsed = SystemClock.uptimeMillis() - pressStartMillis
-            progress = (elapsed.toFloat() / holdMillis).coerceIn(0f, 1f)
-            withFrameMillis { }
-        }
-    }
+    HoldTimerEffect(
+        state = holdState,
+        holdMillis = holdMillis,
+        onCompleted = { currentOnConfirmed() },
+    )
 
     Box(
         modifier = modifier
@@ -140,46 +132,80 @@ fun WakeConfirmButton(
                 role = Role.Button
                 contentDescription = confirmLabel
                 onClick(label = confirmLabel) {
-                    onConfirmed()
+                    holdState.begin()
                     true
                 }
             }
             .confirmHoldGesture(
-                holdMillis = holdMillis,
-                onPressStart = {
-                    pressStartMillis = SystemClock.uptimeMillis()
-                    pressed = true
-                },
-                onPressEnd = {
-                    pressed = false
-                    progress = 0f
-                },
-                onConfirmed = onConfirmed,
+                onPressStart = holdState::begin,
+                onPressEnd = holdState::cancel,
             ),
         contentAlignment = Alignment.Center,
     ) {
-        ConfirmButtonVisual(progress = progress, label = confirmLabel)
+        ConfirmButtonVisual(progress = holdState.progress, label = confirmLabel)
+    }
+}
+
+private class ConfirmHoldState {
+    var pressed by mutableStateOf(false)
+    var holdSession by mutableIntStateOf(0)
+    var progress by mutableFloatStateOf(0f)
+
+    fun begin() {
+        if (!pressed) {
+            progress = 0f
+            pressed = true
+            holdSession++
+        }
+    }
+
+    fun cancel() {
+        pressed = false
+        progress = 0f
+    }
+}
+
+@Composable
+private fun HoldTimerEffect(
+    state: ConfirmHoldState,
+    holdMillis: Long,
+    onCompleted: () -> Unit,
+) {
+    LaunchedEffect(state.holdSession) {
+        if (state.holdSession == 0) {
+            return@LaunchedEffect
+        }
+        var startFrameMillis = -1L
+        var completed = false
+        while (state.pressed) {
+            withFrameMillis { frameMillis ->
+                if (startFrameMillis < 0) {
+                    startFrameMillis = frameMillis
+                }
+                val elapsed = (frameMillis - startFrameMillis).coerceAtLeast(0L)
+                state.progress = (elapsed.toFloat() / holdMillis).coerceIn(0f, 1f)
+                if (elapsed >= holdMillis) {
+                    completed = true
+                    state.progress = 1f
+                    state.cancel()
+                }
+            }
+        }
+        if (completed) {
+            onCompleted()
+        }
     }
 }
 
 private fun Modifier.confirmHoldGesture(
-    holdMillis: Long,
     onPressStart: () -> Unit,
     onPressEnd: () -> Unit,
-    onConfirmed: () -> Unit,
-): Modifier = pointerInput(holdMillis) {
+): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         onPressStart()
-        var endedBeforeTimeout = false
-        withTimeoutOrNull(holdMillis) {
-            waitForUpOrCancellation()
-            endedBeforeTimeout = true
-        }
+        waitForUpOrCancellation()
         onPressEnd()
-        if (!endedBeforeTimeout) {
-            onConfirmed()
-        }
     }
 }
 

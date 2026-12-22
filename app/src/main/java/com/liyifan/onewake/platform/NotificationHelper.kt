@@ -1,17 +1,20 @@
-// [INPUT]: 依赖 android.app.Notification/NotificationChannel/NotificationManager、androidx.core.app.NotificationCompat、R.string、Alarm、OutputChannel 与 AlarmIntents
-// [OUTPUT]: 提供 NotificationHelper：创建静音通知渠道、构建/更新响铃全屏通知、显示断连提醒通知
-// [POS]: platform 包的通知封装。所有渠道关闭系统提示音与震动，避免通知本身从扬声器出声；实际输出只由 AlarmOutputController 控制。
+// [INPUT]: 依赖 android.app.Notification/NotificationChannel/NotificationManager、androidx.core.app.NotificationCompat/ContextCompat、R.string、Alarm、OutputChannel 与 AlarmIntents
+// [OUTPUT]: 提供 NotificationHelper：创建静音通知渠道、构建/更新响铃全屏通知、占位前台通知、POST_NOTIFICATIONS 检查与显示断连提醒通知
+// [POS]: platform 包的通知封装。所有渠道关闭系统提示音与震动，避免通知本身从扬声器出声；实际输出只由 AlarmOutputController 控制；R14 由 canPostNotifications 决定是否直接拉起响铃页。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.liyifan.onewake.MainActivity
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
@@ -44,6 +47,20 @@ class NotificationHelper(private val context: Context) {
         }
         manager.createNotificationChannels(listOf(ringing, disconnect))
     }
+
+    fun canPostNotifications(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun buildPlaceholderRingingNotification(): Notification = NotificationCompat.Builder(context, CHANNEL_RINGING)
+        .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        .setContentTitle(context.getString(R.string.ring_notification_title))
+        .setContentText(context.getString(R.string.ring_text_none))
+        .setCategory(NotificationCompat.CATEGORY_ALARM)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .setPriority(NotificationCompat.PRIORITY_MAX)
+        .setOngoing(true)
+        .setAutoCancel(false)
+        .build()
 
     fun buildRingingNotification(alarm: Alarm, channel: OutputChannel): Notification {
         val channelName = channel.name

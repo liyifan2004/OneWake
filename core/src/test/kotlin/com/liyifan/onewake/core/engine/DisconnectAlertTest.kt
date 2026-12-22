@@ -33,6 +33,7 @@ class DisconnectAlertTest {
         assertEquals(SessionPhase.ARMED, state.phase)
         assertEquals(listOf(EngineEffect.DisconnectAlert), elapsed.second.filterNot { it is EngineEffect.Log })
         assertTrue(elapsed.second.contains(EngineEffect.Log(EngineLogEvent.DISCONNECT_ALERT)))
+        assertEquals(1, elapsed.second.count { it is EngineEffect.Log && it.event == EngineLogEvent.DISCONNECT_ALERT })
         assertTrue(state.disconnectAlertSent)
         assertFalse(state.disconnectAlertPending)
     }

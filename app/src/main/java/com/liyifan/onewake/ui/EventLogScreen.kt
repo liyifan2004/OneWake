@@ -172,7 +172,7 @@ private val EVENT_TYPE_LABELS = mapOf(
     "SPEAKER_ROUTE_REJECTED" to "扬声器路由被拒绝",
     "AUDIO_ERROR" to "音频错误",
     "STORAGE_ERROR" to "存储错误",
-    "BOOT_RESCHEDULED" to "开机重排闹钟",
+    "BOOT_RESCHEDULED" to "重新登记闹钟",
     "TRIAL_STARTED" to "试跑开始",
     "TRIAL_FINISHED" to "试跑结束",
 )

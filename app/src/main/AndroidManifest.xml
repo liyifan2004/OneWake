@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 依赖 strings.xml 的 app_name、OneWakeApplication、AlarmRingingService、RingActivity、AlarmTriggerReceiver、BootCompletedReceiver、DisconnectAlertReceiver、DisconnectRecheckReceiver
-[OUTPUT]: 声明 10 项权限（SCHEDULE_EXACT_ALARM、POST_NOTIFICATIONS、VIBRATE、RECEIVE_BOOT_COMPLETED、WAKE_LOCK、FOREGROUND_SERVICE、FOREGROUND_SERVICE_MEDIA_PLAYBACK、BLUETOOTH_CONNECT、MODIFY_AUDIO_SETTINGS、USE_FULL_SCREEN_INTENT，无 INTERNET）与 MainActivity、锁屏可见 RingActivity、mediaPlayback 前台服务、闹钟触发/开机重排/断连提醒/复查四个 receiver
+[OUTPUT]: 声明 10 项权限（SCHEDULE_EXACT_ALARM、POST_NOTIFICATIONS、VIBRATE、RECEIVE_BOOT_COMPLETED、WAKE_LOCK、FOREGROUND_SERVICE、FOREGROUND_SERVICE_MEDIA_PLAYBACK、BLUETOOTH_CONNECT、MODIFY_AUDIO_SETTINGS、USE_FULL_SCREEN_INTENT，无 INTERNET）与 MainActivity、锁屏可见 RingActivity、mediaPlayback 前台服务、闹钟触发/系统重排（开机、时区、时间、应用更新）/断连提醒/复查四个 receiver
 [POS]: app 模块的清单单一真相源。权限与组件按 07-MVP规格.md §6 声明；Receiver 按系统广播与显式 PendingIntent 的信任边界设置 exported。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -57,6 +57,9 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

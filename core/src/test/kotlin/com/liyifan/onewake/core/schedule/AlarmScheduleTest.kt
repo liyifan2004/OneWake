@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 schedule 包 AlarmSchedule、model 包与 testutil 夹具、java.time
-// [OUTPUT]: 提供下一次触发、T_deadline 计算与断连提醒窗口的单元测试
-// [POS]: schedule 包测试。使用 UTC 固定时区验证纯时间计算不依赖系统时钟。
+// [OUTPUT]: 提供下一次触发、T_deadline 计算、断连提醒窗口与 DST/跨时区重算的单元测试
+// [POS]: schedule 包测试。显式传入固定 ZoneId 验证纯时间计算不依赖系统时钟。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.schedule
 
@@ -78,5 +78,58 @@ class AlarmScheduleTest {
         assertTrue(AlarmSchedule.isWithinDisconnectAlertWindow(alarm, millis(2026, 12, 22, 7, 0), zone))
         assertTrue(AlarmSchedule.isWithinDisconnectAlertWindow(alarm, millis(2026, 12, 22, 7, 29, 59), zone))
         assertFalse(AlarmSchedule.isWithinDisconnectAlertWindow(alarm, millis(2026, 12, 22, 6, 59, 59), zone))
+    }
+
+    @Test
+    fun spring_forward_dst_keeps_alarm_at_local_wall_time() {
+        val newYork = ZoneId.of("America/New_York")
+        val alarm = alarm(hour = 7, minute = 30, days = setOf(DayOfWeek.SUNDAY))
+        val now = ZonedDateTime.of(2026, 3, 7, 8, 0, 0, 0, newYork).toInstant().toEpochMilli()
+
+        val trigger = AlarmSchedule.nextTriggerMillis(alarm, now, newYork)
+
+        assertEquals(ZonedDateTime.of(2026, 3, 8, 7, 30, 0, 0, newYork).toInstant().toEpochMilli(), trigger)
+        assertEquals(7, ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(trigger), newYork).hour)
+    }
+
+    @Test
+    fun fall_back_dst_keeps_alarm_at_local_wall_time() {
+        val newYork = ZoneId.of("America/New_York")
+        val alarm = alarm(hour = 7, minute = 30, days = setOf(DayOfWeek.SUNDAY))
+        val now = ZonedDateTime.of(2026, 10, 31, 8, 0, 0, 0, newYork).toInstant().toEpochMilli()
+
+        val trigger = AlarmSchedule.nextTriggerMillis(alarm, now, newYork)
+
+        assertEquals(ZonedDateTime.of(2026, 11, 1, 7, 30, 0, 0, newYork).toInstant().toEpochMilli(), trigger)
+        assertEquals(7, ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(trigger), newYork).hour)
+    }
+
+    @Test
+    fun dst_gap_alarm_resolves_to_next_valid_local_time() {
+        val newYork = ZoneId.of("America/New_York")
+        val alarm = alarm(hour = 2, minute = 30, days = setOf(DayOfWeek.SUNDAY))
+        val now = ZonedDateTime.of(2026, 3, 7, 8, 0, 0, 0, newYork).toInstant().toEpochMilli()
+
+        val trigger = AlarmSchedule.nextTriggerMillis(alarm, now, newYork)
+
+        val local = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(trigger), newYork)
+        assertEquals(3, local.hour)
+        assertEquals(30, local.minute)
+        assertEquals(8, local.dayOfMonth)
+    }
+
+    @Test
+    fun same_alarm_recomputes_in_new_timezone_after_zone_change() {
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        val london = ZoneId.of("Europe/London")
+        val alarm = alarm(hour = 7, minute = 30, days = emptySet())
+        val now = ZonedDateTime.of(2026, 12, 22, 6, 0, 0, 0, tokyo).toInstant().toEpochMilli()
+
+        val tokyoTrigger = AlarmSchedule.nextTriggerMillis(alarm, now, tokyo)
+        val londonTrigger = AlarmSchedule.nextTriggerMillis(alarm, now, london)
+
+        assertEquals(ZonedDateTime.of(2026, 12, 22, 7, 30, 0, 0, tokyo).toInstant().toEpochMilli(), tokyoTrigger)
+        assertEquals(ZonedDateTime.of(2026, 12, 22, 7, 30, 0, 0, london).toInstant().toEpochMilli(), londonTrigger)
+        assertTrue(tokyoTrigger != londonTrigger)
     }
 }

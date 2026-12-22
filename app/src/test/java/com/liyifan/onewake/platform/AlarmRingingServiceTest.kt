@@ -1,20 +1,25 @@
-// [INPUT]: 依赖 AlarmRingingService、AlarmIntents、appContainer()、core 包 Alarm/AlarmSchedule/Mode、Robolectric ShadowAlarmManager 与 java.time
-// [OUTPUT]: 提供 R12 响铃会话持久化、Start 时登记下次重复与无活动会话收到 Deadline 的恢复测试
+// [INPUT]: 依赖 AlarmRingingService、AlarmIntents、RingActivity、appContainer()、core 包 Alarm/AlarmSchedule/Mode、Robolectric ShadowAlarmManager/ShadowService/ShadowApplication 与 java.time
+// [OUTPUT]: 提供 R12 响铃会话持久化与恢复、Start 时登记下次重复、所有早退路径先 startForeground（评审 2）与 R14 无通知权限直接拉起响铃页测试
 // [POS]: app 测试的响铃服务测试。用 Robolectric 创建真实 Service 与 OneWakeApplication 容器，验证服务接线。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
+import android.app.Notification
+import android.app.Service
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.liyifan.onewake.RingActivity
 import com.liyifan.onewake.appContainer
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.core.schedule.AlarmSchedule
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -23,12 +28,43 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowService
 import java.time.DayOfWeek
 import java.time.ZoneId
 
+@Implements(Service::class)
+class RecordingShadowService : ShadowService() {
+    @Implementation
+    protected override fun startForeground(id: Int, notification: Notification) {
+        lifecycleCalls += CALL_START_FOREGROUND
+        super.startForeground(id, notification)
+    }
+
+    @Implementation
+    protected override fun stopForeground(flags: Int) {
+        lifecycleCalls += CALL_STOP_FOREGROUND
+        super.stopForeground(flags)
+    }
+
+    @Implementation
+    protected override fun stopSelf() {
+        lifecycleCalls += CALL_STOP_SELF
+        super.stopSelf()
+    }
+
+    companion object {
+        const val CALL_START_FOREGROUND = "startForeground"
+        const val CALL_STOP_FOREGROUND = "stopForeground"
+        const val CALL_STOP_SELF = "stopSelf"
+        val lifecycleCalls: MutableList<String> = mutableListOf()
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [34])
+@Config(sdk = [34], shadows = [RecordingShadowService::class])
 class AlarmRingingServiceTest {
     private val application: Application = ApplicationProvider.getApplicationContext()
     private val container = application.appContainer()
@@ -39,6 +75,7 @@ class AlarmRingingServiceTest {
 
     @Before
     fun setUp() {
+        RecordingShadowService.lifecycleCalls.clear()
         service = Robolectric.buildService(AlarmRingingService::class.java).create().get()
     }
 
@@ -114,5 +151,66 @@ class AlarmRingingServiceTest {
         assertTrue(eventTypes.contains("DEADLINE_IGNORED"))
         assertTrue(!eventTypes.contains("DEADLINE_ESCALATED"))
         assertNull(container.sessionStore.activeRingingSession())
+    }
+
+    @Test
+    fun high_all_early_exit_paths_call_start_foreground_before_stopping() {
+        val disabled = repeatingAlarm("svc-disabled").copy(enabled = false)
+        container.alarmRepository.saveAll(listOf(disabled))
+        val invalidIntents = listOf(
+            Intent(application, AlarmRingingService::class.java),
+            Intent(application, AlarmRingingService::class.java).apply {
+                action = AlarmIntents.ACTION_SERVICE_START
+            },
+            Intent(application, AlarmRingingService::class.java).apply {
+                action = AlarmIntents.ACTION_SERVICE_START
+                putExtra(AlarmIntents.EXTRA_ALARM_ID, "missing-alarm")
+            },
+            Intent(application, AlarmRingingService::class.java).apply {
+                action = AlarmIntents.ACTION_SERVICE_START
+                putExtra(AlarmIntents.EXTRA_ALARM_ID, disabled.id)
+            },
+            Intent(application, AlarmRingingService::class.java).apply {
+                action = "com.liyifan.onewake.action.UNKNOWN"
+                putExtra(AlarmIntents.EXTRA_ALARM_ID, disabled.id)
+            },
+        )
+        invalidIntents.forEach { intent ->
+            RecordingShadowService.lifecycleCalls.clear()
+            val candidate = Robolectric.buildService(AlarmRingingService::class.java).create().get()
+            candidate.onStartCommand(intent, 0, 1)
+            val calls = RecordingShadowService.lifecycleCalls
+            val startIndex = calls.indexOf(RecordingShadowService.CALL_START_FOREGROUND)
+            val stopIndex = calls.indexOf(RecordingShadowService.CALL_STOP_SELF)
+            assertTrue("必须调用 startForeground：$intent", startIndex >= 0)
+            assertTrue("必须先 startForeground 再 stopSelf：$calls", stopIndex > startIndex)
+            assertTrue(Shadows.shadowOf(candidate).isStoppedBySelf)
+            candidate.onDestroy()
+        }
+    }
+
+    @Test
+    fun r14_without_notification_permission_service_launches_ring_activity_directly() {
+        val alarm = repeatingAlarm("svc-r14-direct")
+        container.alarmRepository.saveAll(listOf(alarm))
+        Shadows.shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_START, alarm.id), 0, 1)
+
+        val started = Shadows.shadowOf(service).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(RingActivity::class.java.name, started?.component?.className)
+        assertEquals(alarm.id, started?.getStringExtra(AlarmIntents.EXTRA_ALARM_ID))
+    }
+
+    @Test
+    fun r14_with_notification_permission_service_relies_on_notification_entry() {
+        val alarm = repeatingAlarm("svc-r14-granted")
+        container.alarmRepository.saveAll(listOf(alarm))
+        Shadows.shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_START, alarm.id), 0, 1)
+
+        assertNull(Shadows.shadowOf(service).nextStartedActivity)
     }
 }

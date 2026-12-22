@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 engine 包 reducer、model 包与 testutil 夹具
-// [OUTPUT]: 提供边界用例 E1、E2、E3、E10、E11 的具名测试
+// [OUTPUT]: 提供边界用例 E1、E2、E3、E10、E11、E13、E14 与 R15 的具名测试
 // [POS]: engine 包边界测试。验证实际路由优先、断开立即转震动、重连策略与确认门槛。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.engine
