@@ -1,0 +1,51 @@
+# OneWake · 独醒 —— 执行会话操作手册
+
+**一句话**：只有你听得见的闹钟——只叫醒你，不吵醒任何人。
+
+## 仓库地图
+
+| 路径 | 内容 |
+|---|---|
+| `01`–`06` | 产品文档（定位、引擎规则、功能分层、竞品、待决策、Drift 存档） |
+| `07-MVP规格.md` | **MVP 唯一事实源**。范围、数据模型、规则、UI、门禁、任务卡 |
+| `core/` | 纯 Kotlin JVM：数据模型、唤醒引擎（纯函数 reducer）、闹钟仓库 |
+| `app/` | Android：调度、路由检测、响铃服务、Compose UI |
+| `scripts/gate.sh` | 一条命令跑完门禁 |
+
+## 环境
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+export PATH="$JAVA_HOME/bin:$PATH"
+# local.properties 需含：sdk.dir=/Users/liyifan/Library/Android/sdk
+```
+
+Gradle 8.14.9 / AGP 8.13.2 / Kotlin 2.4.21 / Compose BOM 2026.06.00；compileSdk 36、minSdk 26、targetSdk 36。
+
+## 常用命令
+
+```bash
+./scripts/gate.sh                 # 门禁：core 测试 → app 单测 → detekt/ktlint → assembleDebug → 依赖方向
+./gradlew :core:test              # 只跑引擎单测
+./gradlew :app:assembleDebug      # 出 debug APK
+```
+
+## 硬规则
+
+1. **不改规格**。`07-MVP规格.md` 与 `01`–`06` 只读；有疑问就在汇报里提问，最多 3 个问题，问完停下等回复。
+2. **不越范围**。规格 §1「不做」里的东西一律不碰；需要新功能先写进汇报。
+3. **不出声**：任何路径都不得在非耳机路由下播放声音；每次开始输出前重新判定路由。
+4. **不联网**：不申请 `INTERNET` 权限，不引入联网库。
+5. **不碰别人的东西**：不动 `~/Projects` 下其他项目；**不动正在运行的模拟器**（不要 `adb install` / `adb shell` / kill emulator）。
+6. **不新增第三方依赖**，除非规格里写了。
+7. **不生成签名密钥**、不发版、不推送远端。
+8. 红灯先行：先写失败的测试，再写实现。
+
+## 汇报格式（每卡结束）
+
+```
+A 做了什么（关键文件）
+B 门禁输出（最后 20 行）+ APK 路径（如有）
+C 疑问 / 未决（最多 3 条）
+D 截图路径（改了 UI 必须给）
+```

@@ -1,0 +1,155 @@
+# 07 · MVP 规格（唯一事实源）
+
+> 读者：主控与执行会话。用途：**MVP 的唯一基准**。执行会话只提问、不改规格；改规格由主控在架构会话里做。更新日期：2026-12-22。
+
+## 0. 一句话
+
+**只有你听得见的闹钟——只叫醒你，不吵醒任何人。** MVP 要证明两件事：只有你听得见；万一没听见，也一定叫得醒（或按你的选择绝不出声）。
+
+## 1. 范围
+
+### 做（MVP）
+
+1. 多个闹钟：时间、开关、重复（每天 / 工作日 / 自选星期）、备注
+2. 唤醒窗口：`T_start` + `T_deadline`（默认 +10 分钟，可调 0–30；0 = 无兜底）
+3. 输出阶梯：耳机（有线 / 蓝牙 / USB）→ 震动 → 兜底扬声器（按模式）
+4. 路由状态机：以**实际出声路由**为准；响铃中耳机断开 → 立即停声转震动
+5. 确认：显式操作才算叫醒（默认长按 1 秒「我醒了」）
+6. 三种模式：严格静音 / 兜底唤醒（默认）/ 自定义
+7. 断连提醒：`T_start` 前窗口内耳机断开 → 震动一次 + 通知
+8. 睡前状态卡：此刻耳机状态 + 将如何响 + 音量状态 + 「试跑」
+9. 试跑：10 秒后按当前规则模拟一次（**试跑不触发兜底扬声器**）
+10. 权限引导：精确闹钟、通知、电池优化白名单
+11. 开机恢复闹钟登记
+12. 事件记录：最近 200 条（JSON Lines），用于复盘与排错
+
+### 不做（MVP 之后）
+
+- 光唤醒（P1）、贪睡（P1，语义见 §4 Q5）、断连提醒的间隔重复（P1）、自定义铃声（P1）、事件历史页（P1）
+- 蓝牙佩戴检测（P1，需耳机支持）
+- Drift 线全部功能（P2）
+- 联网、账号、云同步、统计、社交 —— **不做，且不得申请 INTERNET 权限**
+
+## 2. 技术栈与模块
+
+- 复用 OneFrame 的版本组合：Gradle 8.14.9、AGP 8.13.2、Kotlin 2.4.21、Compose BOM 2026.06.00；`compileSdk 36`、`minSdk 26`、`targetSdk 36`
+- **`:core`** —— 纯 Kotlin JVM 模块，**禁止任何 Android 依赖**。放：数据模型、唤醒引擎（纯函数 reducer）、规则、闹钟仓库接口 + JSON 文件实现、时钟抽象
+- **`:app`** —— Android 层。放：AlarmManager 调度、路由检测、响铃前台服务、通知、Compose UI、权限引导
+- 依赖方向只有一条：`:app → :core`（门禁脚本强制）
+- 包名 / applicationId：`com.liyifan.onewake`
+- 持久化：`filesDir/alarms.json`（kotlinx.serialization，临时文件 + 原子 rename）；事件记录 `filesDir/events.log`（JSON Lines，超过 200 行轮转）
+
+## 3. 数据模型（core）
+
+```kotlin
+enum class Mode { STRICT_SILENT, FALLBACK, CUSTOM }
+enum class OutputChannel { NONE, VIBRATE, HEADPHONE, SPEAKER }   // LIGHT 预留，MVP 不启用
+enum class RouteState { HEADPHONE, SPEAKER }                     // 以实际出声路由为准
+enum class ConfirmMethod { LONG_PRESS_1S, UNLOCK_SWIPE, SHAKE }  // MVP 只实现 LONG_PRESS_1S
+
+data class Alarm(
+  val id: String, val hour: Int, val minute: Int,
+  val days: Set<DayOfWeek>,            // 空集 = 仅一次
+  val enabled: Boolean, val label: String,
+  val mode: Mode,
+  val deadlineMinutes: Int,            // 0..30，0 = 无兜底
+  val autoResumeHeadphone: Boolean,    // 响铃中重连是否切回耳机
+  val disconnectAlertEnabled: Boolean,
+  val disconnectAlertWindowMinutes: Int, // 默认 30
+  val disconnectAlertDebounceSeconds: Int, // 默认 10
+  val autoVolume: Boolean,             // 响铃前把闹钟音量提到安全值
+)
+```
+
+模式与参数的关系：`STRICT_SILENT` 忽略 `deadlineMinutes`（永不扬声器）；`FALLBACK` 用默认 10 分钟；`CUSTOM` 展开全部参数。
+
+## 4. 规则（与 `02-唤醒引擎与规则.md` 一致，MVP 取值已定）
+
+- **R1** 确认是唯一终止条件。
+- **R2** 到 `T_deadline` 仍未确认 → 升级扬声器（耳机响过不算成功）。
+- **R3** 严格静音模式永不扬声器。
+- **R4** 断连提醒：仅在 `[T_start − 30 分钟, T_start]` 内；断开**持续 10 秒**才触发；**MVP 只震一次**；触发后写事件 + 发通知。
+- **R5** 闹钟走 `STREAM_ALARM`；若当前闹钟音量低于安全值（60%）且 `autoVolume = true`，响铃前调到 60%，并在状态卡标注「已自动调高」。
+- **R6** 确认方式默认长按 1 秒；其余方式 P1。
+- **R7** 任何确认立即停止全部输出并取消已排期的兜底。
+
+### 已定决策（Q1–Q9，2026-12-22 由主控拍板）
+
+| Q | 决策 |
+|---|---|
+| Q1 确认门槛 | 默认长按 1 秒「我醒了」；解锁滑动 / 晃动留到 P1 |
+| Q2 `T_deadline` | 默认 10 分钟，可调 0–30，0 = 无兜底 |
+| Q3 断连提醒默认值 | 窗口 30 分钟、防抖 10 秒、只震一次 |
+| Q4 响铃中重连 | 默认自动切回耳机（可关） |
+| Q5 贪睡 | MVP 不做。语义先定死：贪睡 = 延后型确认——立即终止输出，`T_start` 顺延，`T_deadline` 相对新 `T_start` 重算 |
+| Q6 重复 | 每天 / 工作日 / 自选星期；不做节假日日历 |
+| Q7 铃声 | 内置：系统默认闹铃 URI + 一个内置渐强音；自定义铃声 P1 |
+| Q8 音量 | 见 R5 |
+| Q9 光唤醒 | P1；提前量 L 默认 10 分钟（届时再定） |
+
+## 5. 引擎契约（core）
+
+唤醒引擎是**纯函数 reducer**，无 Android 依赖、无时间来源依赖：
+
+```kotlin
+fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<EngineEffect>>
+```
+
+- `EngineEvent`：`Arm(alarm)` / `Disarm` / `RouteChanged(route)` / `Start`（到 `T_start`）/ `Deadline`（到 `T_deadline`）/ `Confirm`
+- `EngineEffect`：`StartOutput(channel)` / `StopOutput` / `DisconnectAlert` / `Log(event)` / `CancelDeadline`
+- **R1–R7 每条规则至少一个具名单元测试**；边界用例 E1–E12 中可纯逻辑验证的（E1、E2、E3、E9、E10、E11）必须有测试
+- 引擎不得直接读系统时间或音频状态，一律由事件喂入
+
+## 6. 平台层（app）
+
+- **调度**：`AlarmManager.setExactAndAllowWhileIdle` 分别登记 `T_start` 与 `T_deadline`；`SCHEDULE_EXACT_ALARM` 权限缺失时降级为 `setWindow` 并在状态卡提示
+- **路由检测**：`AudioManager.getDevices(GET_DEVICES_OUTPUTS)` 判定耳机设备（有线 / 蓝牙 A2DP / USB）；**以实际设备列表为准，不看连接状态**；`ACTION_HEADSET_PLUG`、`ACTION_AUDIO_BECOMING_NOISY`、蓝牙 A2DP 连接状态广播（Android 12+ 需 `BLUETOOTH_CONNECT`）
+- **响铃**：前台服务（`mediaPlayback`）+ `MediaPlayer`（`USAGE_ALARM`）；**每次开始输出前重新判定路由**，若非耳机则转震动，绝不外放；`ACTION_AUDIO_BECOMING_NOISY` 立即停声
+- **响铃页**：全屏通知（full-screen intent）+ 锁屏可见 Activity
+- **断连提醒**：manifest receiver 收到断开 → 10 秒后复查 → 仍在窗口内且仍未连接 → 震动一次 + 通知
+- **开机恢复**：`BOOT_COMPLETED` 重排所有启用的闹钟
+- **权限**：`SCHEDULE_EXACT_ALARM`、`POST_NOTIFICATIONS`、`VIBRATE`、`RECEIVE_BOOT_COMPLETED`、`WAKE_LOCK`、`FOREGROUND_SERVICE(+mediaPlayback)`、`BLUETOOTH_CONNECT`、`MODIFY_AUDIO_SETTINGS`；**禁止 INTERNET**
+
+## 7. UI 与文案（文案待用户审）
+
+1. **首页 · 闹钟列表**：每条显示时间、重复、模式、当前生效规则一句话（如「耳机响 · 8:10 兜底」）；右下「+」
+2. **编辑闹钟**：时间、重复、模式三选一、进阶折叠（兜底分钟、重连切回、断连提醒开关/窗口/防抖、自动调音量）
+3. **睡前状态卡**（首页顶部）：
+   - 「耳机已连接 ✓ → 将在耳机中响铃，8:10 仍未确认则扬声器兜底」
+   - 「耳机未连接 → 只震动，不出声（8:10 兜底）」 / 严格静音：「只震动，永不出声」
+   - 音量行：「闹钟音量 40%（将自动调高到 60%）」或「闹钟音量 80% ✓」
+   - 按钮：「试跑」
+4. **响铃页**：大字时间 + 通道提示（「正在耳机中响铃」/「未连接耳机，只震动」/「兜底：扬声器响铃」）+ 大按钮「我醒了」+ 提示「长按 1 秒」
+5. **权限引导页**：逐项说明 + 「去设置」按钮
+6. **试跑**：按钮后 10 秒倒计时，规则同真响铃，但不触发兜底扬声器；页面明示「试跑不会外放兜底」
+
+设计方向：夜间使用为主 → 默认深色、暖色强调、大字号、低对比装饰；克制，不做花哨动效。
+
+## 8. 门禁（一条命令）
+
+`./scripts/gate.sh` 依次执行并在任一步失败时退出非 0：
+
+1. `./gradlew :core:test`（引擎与规则单测）
+2. `./gradlew :app:testDebugUnitTest`
+3. `./gradlew detekt ktlintCheck`
+4. `./gradlew :app:assembleDebug`
+5. `scripts/check-deps.sh`：`core` 不得出现 `android.*` 依赖；仓库不得出现 `INTERNET` 权限与联网调用
+
+**门禁必须证明能失败**：M1 里先故意写坏一条断言，确认门禁变红，再恢复。
+
+## 9. 待真机验证（无法在 CI / 模拟器外验证，留给用户）
+
+1. 精确闹钟在目标 ROM 上是否准时（国产 ROM 后台限制）
+2. 蓝牙「已连接但路由不在耳机」的真实表现
+3. 响铃中拔出有线耳机 / 蓝牙断开的广播时延
+4. 音量自动调高是否被系统拦截
+5. 锁屏 full-screen intent 是否正常弹出
+
+## 10. 任务卡划分（每卡一会话）
+
+| 卡 | 内容 | 完成标志 |
+|---|---|---|
+| M1 | 脚手架 + `:core` 引擎 + 单测 + 门禁脚本（含一次故意变红） | `./scripts/gate.sh` 通过并输出 APK 路径 |
+| M2 | 平台层（调度 / 路由 / 响铃服务 / 兜底 / 确认 / 断连提醒 / 开机恢复）+ 列表、编辑、响铃页 | 同上 + 可手动跑通一次响铃 |
+| M3 | 睡前状态卡 + 试跑 + 权限引导 + 事件记录 + Roborazzi 截图 | 截图路径交主控看图 |
+| M4 | 独立评审（只读，不看过程） | 问题清单 |
