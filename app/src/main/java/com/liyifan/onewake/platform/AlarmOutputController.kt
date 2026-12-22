@@ -6,10 +6,13 @@ package com.liyifan.onewake.platform
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.VibrationEffect
+import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.model.RouteState
@@ -79,7 +82,26 @@ class AlarmOutputController(
     private fun startMedia(alarm: Alarm, targetBuiltInSpeaker: Boolean): Boolean {
         stopMedia()
         applyVolumePolicy(alarm)
-        val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: return false
+        val speaker = if (targetBuiltInSpeaker) {
+            val device = routeDetector.findBuiltInSpeakerDevice()
+            if (device == null) {
+                eventLog.record("SPEAKER_ROUTE_UNAVAILABLE", alarm.id)
+                return false
+            }
+            device
+        } else {
+            null
+        }
+        val sources = listOfNotNull(
+            builtInToneUri(),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+        )
+        return sources.any { uri -> playSource(uri, speaker, alarm) }
+    }
+
+    private fun builtInToneUri(): Uri = Uri.parse("android.resource://${appContext.packageName}/${R.raw.ring_crescendo}")
+
+    private fun playSource(uri: Uri, speakerDevice: AudioDeviceInfo?, alarm: Alarm): Boolean {
         val player = MediaPlayer()
         return try {
             player.setAudioAttributes(
@@ -88,20 +110,12 @@ class AlarmOutputController(
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
             )
-            if (targetBuiltInSpeaker) {
-                val speaker = routeDetector.findBuiltInSpeakerDevice()
-                if (speaker == null) {
-                    eventLog.record("SPEAKER_ROUTE_UNAVAILABLE", alarm.id)
-                    player.release()
-                    return false
-                }
-                if (!player.setPreferredDevice(speaker)) {
-                    eventLog.record("SPEAKER_ROUTE_REJECTED", alarm.id)
-                    player.release()
-                    return false
-                }
+            if (speakerDevice != null && !player.setPreferredDevice(speakerDevice)) {
+                eventLog.record("SPEAKER_ROUTE_REJECTED", alarm.id)
+                player.release()
+                return false
             }
-            player.setDataSource(appContext, ringtoneUri)
+            player.setDataSource(appContext, uri)
             player.isLooping = true
             player.prepare()
             player.start()

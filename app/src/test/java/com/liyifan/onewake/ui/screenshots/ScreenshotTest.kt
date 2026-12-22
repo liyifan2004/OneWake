@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen 与样例 Alarm
-// [OUTPUT]: 导出 ScreenshotTest：记录列表、列表降级提示、新建编辑、编辑进阶展开、权限引导、响铃耳机与响铃扬声器共 7 张深色截图
+// [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、TrialScreen、EventLogScreen 与样例数据
+// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连/未连/降级提示）、编辑页（折叠/进阶）、权限引导、响铃页（耳机/扬声器）、试跑（倒计时/试跑中）、事件记录页共 11 张深色截图
 // [POS]: ui/screenshots 的 Roborazzi 截图测试。仅在 recordRoborazzi/verifyRoborazzi 任务下执行；图片输出到 app/src/test/screenshots。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
@@ -9,13 +9,19 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.core.model.OutputChannel
+import com.liyifan.onewake.core.storage.RecordedEvent
 import com.liyifan.onewake.ui.AlarmEditScreen
 import com.liyifan.onewake.ui.AlarmListActions
 import com.liyifan.onewake.ui.AlarmListScreen
+import com.liyifan.onewake.ui.BedtimeStatusUi
+import com.liyifan.onewake.ui.EventLogScreen
 import com.liyifan.onewake.ui.PermissionGuideItem
 import com.liyifan.onewake.ui.PermissionGuideScreen
 import com.liyifan.onewake.ui.RingingScreen
+import com.liyifan.onewake.ui.TrialPhase
+import com.liyifan.onewake.ui.TrialScreen
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import org.junit.Rule
 import org.junit.Test
@@ -47,7 +53,7 @@ class ScreenshotTest {
             days = weekdays,
             enabled = true,
             label = "起床",
-            mode = com.liyifan.onewake.core.model.Mode.FALLBACK,
+            mode = Mode.FALLBACK,
         ),
         Alarm(
             id = "a2",
@@ -56,7 +62,7 @@ class ScreenshotTest {
             days = emptySet(),
             enabled = true,
             label = "开会",
-            mode = com.liyifan.onewake.core.model.Mode.CUSTOM,
+            mode = Mode.CUSTOM,
             deadlineMinutes = 0,
         ),
         Alarm(
@@ -66,27 +72,55 @@ class ScreenshotTest {
             days = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
             enabled = false,
             label = "晨跑",
-            mode = com.liyifan.onewake.core.model.Mode.STRICT_SILENT,
+            mode = Mode.STRICT_SILENT,
         ),
     )
 
+    private val noOpActions = AlarmListActions(
+        onToggleEnabled = { _, _ -> },
+        onAdd = {},
+        onEdit = {},
+        onOpenPermissions = {},
+        onOpenEvents = {},
+        onStartTrial = {},
+    )
+
     @Test
-    fun alarm_list_dark() {
+    fun alarm_list_headphone_dark() {
         composeRule.setContent {
             OneWakeTheme {
                 AlarmListScreen(
                     alarms = sampleAlarms,
-                    exactAlarmDegraded = false,
-                    actions = AlarmListActions(
-                        onToggleEnabled = { _, _ -> },
-                        onAdd = {},
-                        onEdit = {},
-                        onOpenPermissions = {},
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = sampleAlarms.first(),
+                        alarmVolumePercent = 40,
+                        exactAlarmDegraded = false,
                     ),
+                    actions = noOpActions,
                 )
             }
         }
-        composeRule.onRoot().captureRoboImage("alarm_list_dark.png")
+        composeRule.onRoot().captureRoboImage("alarm_list_headphone_dark.png")
+    }
+
+    @Test
+    fun alarm_list_no_headphone_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = sampleAlarms,
+                    status = BedtimeStatusUi(
+                        headphoneConnected = false,
+                        nextAlarm = sampleAlarms.first(),
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                    ),
+                    actions = noOpActions,
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("alarm_list_no_headphone_dark.png")
     }
 
     @Test
@@ -95,13 +129,13 @@ class ScreenshotTest {
             OneWakeTheme {
                 AlarmListScreen(
                     alarms = sampleAlarms,
-                    exactAlarmDegraded = true,
-                    actions = AlarmListActions(
-                        onToggleEnabled = { _, _ -> },
-                        onAdd = {},
-                        onEdit = {},
-                        onOpenPermissions = {},
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = sampleAlarms.first(),
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = true,
                     ),
+                    actions = noOpActions,
                 )
             }
         }
@@ -133,7 +167,7 @@ class ScreenshotTest {
             days = weekdays,
             enabled = true,
             label = "起床",
-            mode = com.liyifan.onewake.core.model.Mode.CUSTOM,
+            mode = Mode.CUSTOM,
             deadlineMinutes = 15,
         )
         composeRule.setContent {
@@ -174,6 +208,7 @@ class ScreenshotTest {
                     alarm = sampleAlarms.first(),
                     channel = OutputChannel.HEADPHONE,
                     onConfirmed = {},
+                    onDisarm = {},
                 )
             }
         }
@@ -188,9 +223,60 @@ class ScreenshotTest {
                     alarm = sampleAlarms.first(),
                     channel = OutputChannel.SPEAKER,
                     onConfirmed = {},
+                    onDisarm = {},
                 )
             }
         }
         composeRule.onRoot().captureRoboImage("ringing_speaker_dark.png")
+    }
+
+    @Test
+    fun trial_countdown_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                TrialScreen(
+                    phase = TrialPhase.COUNTDOWN,
+                    secondsLeft = 10,
+                    channel = OutputChannel.NONE,
+                    alarm = sampleAlarms.first(),
+                    onExit = {},
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("trial_countdown_dark.png")
+    }
+
+    @Test
+    fun trial_simulating_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                TrialScreen(
+                    phase = TrialPhase.SIMULATING,
+                    secondsLeft = 0,
+                    channel = OutputChannel.VIBRATE,
+                    alarm = sampleAlarms.first(),
+                    onExit = {},
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("trial_simulating_dark.png")
+    }
+
+    @Test
+    fun event_log_dark() {
+        val events = listOf(
+            RecordedEvent(1_766_380_800_000L, "TRIAL_FINISHED", "a1"),
+            RecordedEvent(1_766_380_790_000L, "TRIAL_STARTED", "a1"),
+            RecordedEvent(1_766_380_600_000L, "CONFIRMED", "a1"),
+            RecordedEvent(1_766_380_560_000L, "DEADLINE_ESCALATED", "a1"),
+            RecordedEvent(1_766_380_500_000L, "ROUTE_OUTPUT_STOPPED", "a1"),
+            RecordedEvent(1_766_380_500_000L, "VOLUME_RAISED", "a1", "to=60"),
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                EventLogScreen(events = events, onBack = {})
+            }
+        }
+        composeRule.onRoot().captureRoboImage("event_log_dark.png")
     }
 }

@@ -48,11 +48,6 @@ class NotificationHelper(private val context: Context) {
     fun buildRingingNotification(alarm: Alarm, channel: OutputChannel): Notification {
         val channelName = channel.name
         val ringIntent = AlarmIntents.ringActivityPendingIntent(context, alarm.id, channelName)
-        val disarmIntent = AlarmIntents.ringingServicePendingIntent(
-            context,
-            AlarmIntents.ACTION_SERVICE_DISARM,
-            alarm.id,
-        )
         val text = context.getString(channelTextRes(channel))
         return NotificationCompat.Builder(context, CHANNEL_RINGING)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
@@ -66,7 +61,6 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(ringIntent)
             .setFullScreenIntent(ringIntent, true)
             .addAction(0, context.getString(R.string.action_confirm), ringIntent)
-            .addAction(0, context.getString(R.string.action_disarm), disarmIntent)
             .build()
     }
 

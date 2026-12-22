@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode、AlarmFormatting 与 java.time.DayOfWeek
-// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：闹钟列表、规则一句话、开关、精确闹钟降级提示与右下新建按钮
-// [POS]: ui 包的首页列表。MainActivity 提供数据与回调；无状态、无存储依赖。
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode、AlarmFormatting、BedtimeStatusCard 与 java.time.DayOfWeek
+// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：睡前状态卡、闹钟列表、条件句规则、开关与右下新建按钮
+// [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -40,7 +40,7 @@ import java.time.DayOfWeek
 @Composable
 fun AlarmListScreen(
     alarms: List<Alarm>,
-    exactAlarmDegraded: Boolean,
+    status: BedtimeStatusUi,
     actions: AlarmListActions,
     modifier: Modifier = Modifier,
     storageError: String? = null,
@@ -65,10 +65,15 @@ fun AlarmListScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            HomeHeader(onOpenPermissions = actions.onOpenPermissions)
-            if (exactAlarmDegraded) {
-                DegradedExactAlarmBanner(onOpenPermissions = actions.onOpenPermissions)
-            }
+            HomeHeader(
+                onOpenEvents = actions.onOpenEvents,
+                onOpenPermissions = actions.onOpenPermissions,
+            )
+            BedtimeStatusCard(
+                status = status,
+                onOpenPermissions = actions.onOpenPermissions,
+                onStartTrial = actions.onStartTrial,
+            )
             if (storageError != null) {
                 Text(
                     text = storageError,
@@ -91,49 +96,25 @@ fun AlarmListScreen(
 }
 
 @Composable
-private fun HomeHeader(onOpenPermissions: () -> Unit) {
+private fun HomeHeader(onOpenEvents: () -> Unit, onOpenPermissions: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = stringResource(R.string.home_title),
             color = MaterialTheme.colorScheme.onBackground,
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
         )
+        TextButton(onClick = onOpenEvents) {
+            Text(text = stringResource(R.string.home_events_entry))
+        }
         TextButton(onClick = onOpenPermissions) {
             Text(text = stringResource(R.string.home_permissions_entry))
-        }
-    }
-}
-
-@Composable
-private fun DegradedExactAlarmBanner(onOpenPermissions: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.home_exact_alarm_degraded),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onOpenPermissions) {
-                Text(text = stringResource(R.string.home_exact_alarm_degraded_action))
-            }
         }
     }
 }
@@ -171,7 +152,7 @@ private fun AlarmList(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items = alarms, key = { it.id }) { alarm ->

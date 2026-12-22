@@ -1,14 +1,18 @@
-// [INPUT]: 依赖 Compose UI/Material3、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、appContainer()、AlarmRepository、AlarmScheduler、EventLog 与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页切换，负责闹钟持久化、调度与系统设置跳转
-// [POS]: app 模块的入口 Activity。一次性界面状态由 OneWakeStore 持有；所有文件持久化与 AlarmManager 登记通过 AppContainer 完成。
+// [INPUT]: 依赖 Compose UI/Material3、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog 与 Android 权限/设置 Intent
+// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页/试跑页切换，负责实时路由刷新、闹钟持久化、调度与系统设置跳转
+// [POS]: app 模块的入口 Activity。一次性界面状态由 OneWakeStore 持有；路由广播触发 refreshTick 以刷新睡前状态卡与权限状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
 import android.Manifest
+import android.bluetooth.BluetoothA2dp
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,19 +32,32 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.core.model.RouteState
+import com.liyifan.onewake.core.storage.RecordedEvent
 import com.liyifan.onewake.core.storage.StorageException
 import com.liyifan.onewake.ui.AlarmEditScreen
 import com.liyifan.onewake.ui.AlarmListActions
 import com.liyifan.onewake.ui.AlarmListScreen
+import com.liyifan.onewake.ui.BedtimeStatusUi
+import com.liyifan.onewake.ui.EventLogScreen
 import com.liyifan.onewake.ui.PermissionGuideItem
 import com.liyifan.onewake.ui.PermissionGuideScreen
+import com.liyifan.onewake.ui.nextEnabledAlarm
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 class MainActivity : ComponentActivity() {
     private var refreshTick by mutableIntStateOf(0)
+    private var routeReceiverRegistered = false
+
+    private val routeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            refreshTick++
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerRouteReceiver()
         val permissionCallbacks = PermissionCallbacks(
             openExactAlarm = ::openExactAlarmSettings,
             requestNotification = ::requestNotificationPermission,
@@ -63,10 +80,32 @@ class MainActivity : ComponentActivity() {
         refreshTick++
     }
 
+    override fun onDestroy() {
+        if (routeReceiverRegistered) {
+            unregisterReceiver(routeReceiver)
+            routeReceiverRegistered = false
+        }
+        super.onDestroy()
+    }
+
     @Deprecated("兼容旧版权限回调；Activity Result API 迁移在后续卡片处理")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         refreshTick++
+    }
+
+    private fun registerRouteReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+            addAction(Intent.ACTION_HEADSET_PLUG)
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            isPermissionGranted(Manifest.permission.BLUETOOTH_CONNECT)
+        ) {
+            filter.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+        }
+        ContextCompat.registerReceiver(this, routeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        routeReceiverRegistered = true
     }
 
     private fun openExactAlarmSettings() {
@@ -145,6 +184,8 @@ private sealed interface AppScreen {
     data object Home : AppScreen
     data class Edit(val alarm: Alarm?) : AppScreen
     data object Permissions : AppScreen
+    data class Trial(val alarm: Alarm) : AppScreen
+    data object Events : AppScreen
 }
 
 private class OneWakeStore(private val container: AppContainer, private val context: Context) {
@@ -211,6 +252,14 @@ private class OneWakeStore(private val container: AppContainer, private val cont
         screen = AppScreen.Permissions
     }
 
+    fun openEvents() {
+        screen = AppScreen.Events
+    }
+
+    fun openTrial(alarm: Alarm) {
+        screen = AppScreen.Trial(alarm)
+    }
+
     fun backHome() {
         screen = AppScreen.Home
     }
@@ -237,19 +286,30 @@ private fun OneWakeRoot(
 ) {
     val context = LocalContext.current
     val store = remember { OneWakeStore(container, context) }
-    val exactAlarmDegraded = remember(refreshTick) { container.scheduler.isExactAlarmDegraded() }
+    val headphoneConnected = remember(refreshTick) {
+        container.routeDetector.currentRoute() == RouteState.HEADPHONE
+    }
+    val volumePercent = remember(refreshTick) { currentAlarmVolumePercent(context) }
+    val nextAlarm = remember(store.alarms, refreshTick) { nextEnabledAlarm(store.alarms) }
     LaunchedEffect(refreshTick) { store.loadAndReschedule() }
 
     when (val current = store.screen) {
         AppScreen.Home -> AlarmListScreen(
             alarms = store.alarms,
-            exactAlarmDegraded = exactAlarmDegraded,
+            status = BedtimeStatusUi(
+                headphoneConnected = headphoneConnected,
+                nextAlarm = nextAlarm,
+                alarmVolumePercent = volumePercent,
+                exactAlarmDegraded = remember(refreshTick) { container.scheduler.isExactAlarmDegraded() },
+            ),
             storageError = store.storageError,
             actions = AlarmListActions(
                 onToggleEnabled = store::toggleEnabled,
                 onAdd = store::openNew,
                 onEdit = store::openEdit,
                 onOpenPermissions = store::openPermissions,
+                onOpenEvents = store::openEvents,
+                onStartTrial = { nextAlarm?.let(store::openTrial) },
             ),
         )
         is AppScreen.Edit -> AlarmEditScreen(
@@ -263,7 +323,37 @@ private fun OneWakeRoot(
             onBack = store::backHome,
             onAction = { index -> handlePermissionAction(index, permissionCallbacks) },
         )
+        is AppScreen.Trial -> TrialRoute(alarm = current.alarm, onExit = store::backHome)
+        AppScreen.Events -> EventLogRoute(container = container, onBack = store::backHome)
     }
+}
+
+@Composable
+private fun EventLogRoute(container: AppContainer, onBack: () -> Unit) {
+    val load = remember { loadEvents(container) }
+    EventLogScreen(
+        events = load.events,
+        errorMessage = if (load.failed) stringResource(R.string.events_error) else null,
+        onBack = onBack,
+    )
+}
+
+private data class EventLogLoad(val events: List<RecordedEvent>, val failed: Boolean)
+
+private fun loadEvents(container: AppContainer): EventLogLoad = try {
+    val events = container.eventLog.readAll().sortedByDescending { it.timestampMillis }
+    EventLogLoad(events = events, failed = false)
+} catch (_: StorageException) {
+    EventLogLoad(events = emptyList(), failed = true)
+}
+
+private fun currentAlarmVolumePercent(context: Context): Int {
+    val audioManager = context.getSystemService(AudioManager::class.java)
+    val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+    if (maxVolume <= 0) {
+        return 0
+    }
+    return audioManager.getStreamVolume(AudioManager.STREAM_ALARM) * PERCENT_MAX / maxVolume
 }
 
 @Composable
@@ -331,3 +421,4 @@ private const val PERMISSION_INDEX_EXACT = 0
 private const val PERMISSION_INDEX_NOTIFICATION = 1
 private const val PERMISSION_INDEX_BLUETOOTH = 2
 private const val PERMISSION_INDEX_BATTERY = 3
+private const val PERCENT_MAX = 100

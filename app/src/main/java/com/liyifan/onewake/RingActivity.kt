@@ -60,6 +60,7 @@ class RingActivity : ComponentActivity() {
                     alarm = alarm,
                     channel = channel,
                     onConfirmed = ::confirmAlarm,
+                    onDisarm = ::disarmAlarm,
                 )
             }
         }
@@ -95,6 +96,17 @@ class RingActivity : ComponentActivity() {
                 putExtra(AlarmIntents.EXTRA_ALARM_ID, alarmId)
             }
             startService(confirmIntent)
+        }
+        finish()
+    }
+
+    private fun disarmAlarm() {
+        if (alarmId.isNotBlank()) {
+            val disarmIntent = Intent(this, AlarmRingingService::class.java).apply {
+                action = AlarmIntents.ACTION_SERVICE_DISARM
+                putExtra(AlarmIntents.EXTRA_ALARM_ID, alarmId)
+            }
+            startService(disarmIntent)
         }
         finish()
     }

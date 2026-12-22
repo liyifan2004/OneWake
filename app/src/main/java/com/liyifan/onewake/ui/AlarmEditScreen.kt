@@ -257,7 +257,7 @@ private fun AdvancedSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Un
             )
             SliderControl(
                 title = stringResource(R.string.edit_disconnect_debounce),
-                valueText = stringResource(R.string.edit_deadline_value, draft.debounceSeconds),
+                valueText = stringResource(R.string.edit_debounce_value, draft.debounceSeconds),
                 value = draft.debounceSeconds,
                 spec = DEBOUNCE_SLIDER_SPEC,
                 onValueChange = { onDraftChange(draft.copy(debounceSeconds = it)) },

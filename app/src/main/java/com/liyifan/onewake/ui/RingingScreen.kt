@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ fun RingingScreen(
     alarm: Alarm?,
     channel: OutputChannel,
     onConfirmed: () -> Unit,
+    onDisarm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -97,6 +99,12 @@ fun RingingScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge,
             )
+            TextButton(onClick = onDisarm) {
+                Text(
+                    text = stringResource(R.string.action_disarm_and_disable),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

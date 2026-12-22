@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 无外部依赖
-[OUTPUT]: 提供应用名、通知渠道、响铃通知、响铃页、闹钟列表、编辑页、权限引导与断连提醒的全部字符串资源
+[OUTPUT]: 提供应用名、通知渠道、响铃通知、响铃页、首页状态卡、闹钟列表、编辑页、试跑页、事件记录页、权限引导与断连提醒的全部字符串资源
 [POS]: app 模块唯一的字符串资源。Compose UI、通知与服务统一从这里取文案。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -16,13 +16,14 @@
     <string name="ring_text_speaker">兜底：扬声器响铃</string>
     <string name="ring_text_none">闹钟响铃中</string>
     <string name="action_confirm">我醒了</string>
-    <string name="action_disarm">关闭闹钟</string>
+    <string name="action_disarm_and_disable">关闭并停用此闹钟</string>
     <string name="disconnect_notification_title">耳机已断开</string>
     <string name="disconnect_notification_text">闹钟将在 %1$s 响铃，耳机未连接</string>
     <string name="ring_confirm_hint">长按 1 秒</string>
     <string name="ring_label_default">该起床了</string>
 
     <string name="home_title">独醒</string>
+    <string name="home_events_entry">记录</string>
     <string name="home_permissions_entry">权限</string>
     <string name="home_exact_alarm_degraded">精确闹钟权限未授予，已降级为窗口闹钟（可能延迟响铃）</string>
     <string name="home_exact_alarm_degraded_action">去开启</string>
@@ -30,10 +31,25 @@
     <string name="home_empty_title">还没有闹钟</string>
     <string name="home_empty_subtitle">点右下角 + 新建一个只叫醒你的闹钟</string>
     <string name="home_storage_error">读取闹钟数据失败，请检查应用存储</string>
-    <string name="home_alarm_rule_strict">只震动，永不出声</string>
-    <string name="home_alarm_rule_fallback">耳机响 · %1$s 兜底</string>
-    <string name="home_alarm_rule_no_fallback">耳机响 · 无兜底</string>
+    <string name="home_alarm_rule_strict">有耳机则耳机响，无耳机只震动 · 永不出声</string>
+    <string name="home_alarm_rule_fallback">有耳机则耳机响，无耳机只震动 · %1$s 兜底</string>
+    <string name="home_alarm_rule_no_fallback">有耳机则耳机响，无耳机只震动 · 无兜底</string>
     <string name="home_alarm_enabled_desc">启用闹钟</string>
+
+    <string name="status_card_title">睡前状态</string>
+    <string name="status_next_alarm">下一个闹钟 %1$s · %2$s</string>
+    <string name="status_next_alarm_no_label">下一个闹钟 %1$s</string>
+    <string name="status_no_alarm">暂无启用的闹钟，新建并启用后可查看规则</string>
+    <string name="status_ring_headphone_fallback">耳机已连接 ✓ → 将在耳机中响铃，%1$s 仍未确认则扬声器兜底</string>
+    <string name="status_ring_headphone_no_fallback">耳机已连接 ✓ → 将在耳机中响铃，不会外放扬声器</string>
+    <string name="status_ring_headphone_strict">耳机已连接 ✓ → 将在耳机中响铃，永不出声</string>
+    <string name="status_ring_no_headphone_fallback">耳机未连接 → 只震动，不出声（%1$s 兜底）</string>
+    <string name="status_ring_no_headphone_no_fallback">耳机未连接 → 只震动，不出声</string>
+    <string name="status_ring_no_headphone_strict">耳机未连接 → 只震动，永不出声</string>
+    <string name="status_volume_raise">闹钟音量 %1$d%%（将自动调高到 %2$d%%）</string>
+    <string name="status_volume_ok">闹钟音量 %1$d%% ✓</string>
+    <string name="status_volume_plain">闹钟音量 %1$d%%</string>
+    <string name="status_trial_button">试跑</string>
 
     <string name="repeat_once">仅一次</string>
     <string name="repeat_everyday">每天</string>
@@ -64,6 +80,7 @@
     <string name="edit_advanced_hide">收起进阶设置</string>
     <string name="edit_deadline_title">兜底分钟</string>
     <string name="edit_deadline_value">%1$d 分钟</string>
+    <string name="edit_debounce_value">%1$d 秒</string>
     <string name="edit_deadline_fixed_fallback">兜底唤醒：默认 10 分钟</string>
     <string name="edit_deadline_fixed_strict">严格静音：永不扬声器</string>
     <string name="edit_auto_resume">响铃中重连耳机时自动切回耳机</string>
@@ -87,4 +104,23 @@
     <string name="permission_granted">已授予</string>
     <string name="permission_not_granted">未授予</string>
     <string name="permission_open_settings">去设置</string>
+
+    <string name="trial_title">试跑</string>
+    <string name="trial_countdown_text">10 秒后按当前规则试跑一次</string>
+    <string name="trial_countdown_seconds">%1$d</string>
+    <string name="trial_no_speaker_note">试跑不会外放兜底</string>
+    <string name="trial_alarm_summary">按 %1$s 闹钟的当前规则试跑</string>
+    <string name="trial_cancel">取消</string>
+    <string name="trial_simulating_title">试跑中</string>
+    <string name="trial_channel_headphone">正在耳机中试跑</string>
+    <string name="trial_channel_vibrate">未连接耳机，只震动（试跑）</string>
+    <string name="trial_channel_none">试跑准备中</string>
+    <string name="trial_finish_button">结束试跑</string>
+    <string name="trial_finished_title">试跑完成</string>
+    <string name="trial_back">返回</string>
+
+    <string name="events_title">事件记录</string>
+    <string name="events_back">返回</string>
+    <string name="events_empty">暂无事件记录</string>
+    <string name="events_error">读取事件记录失败</string>
 </resources>
