@@ -72,6 +72,9 @@ data class Alarm(
 - **R5** 闹钟走 `STREAM_ALARM`；若当前闹钟音量低于安全值（60%）且 `autoVolume = true`，响铃前调到 60%，并在状态卡标注「已自动调高」。
 - **R6** 确认方式默认长按 1 秒；其余方式 P1。
 - **R7** 任何确认立即停止全部输出并取消已排期的兜底。
+- **R8** 确认只在 `RINGING` 阶段生效；`ARMED` 阶段的 Confirm 一律忽略（想提前取消请用「关闭闹钟」，那是 Disarm 不是 Confirm）。
+- **R9** 兜底一旦触发，**不再回退到耳机**：扬声器持续到确认为止，即使耳机中途重连。
+- **R10** 兜底阶段必须把输出**显式路由到内置扬声器**（`setPreferredDevice`），即使耳机仍连接——否则系统会把兜底铃声送进耳机，兜底就失效了。
 
 ### 已定决策（Q1–Q9，2026-12-22 由主控拍板）
 
@@ -95,16 +98,18 @@ data class Alarm(
 fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<EngineEffect>>
 ```
 
-- `EngineEvent`：`Arm(alarm)` / `Disarm` / `RouteChanged(route)` / `Start`（到 `T_start`）/ `Deadline`（到 `T_deadline`）/ `Confirm`
+- `EngineEvent`：`Arm(alarm)` / `Disarm` / `RouteChanged(route)` / `Start`（到 `T_start`）/ `Deadline`（到 `T_deadline`）/ `Confirm(method, holdMillis)` / `AlertWindowOpened` / `AlertWindowClosed` / `DisconnectDebounceElapsed`
+  - 后三个事件是 M1 实现时为让 R4（断连提醒）与 R6（长按防误触）能在纯引擎里被测试而加的，**已认可**（2026-12-22）
 - `EngineEffect`：`StartOutput(channel)` / `StopOutput` / `DisconnectAlert` / `Log(event)` / `CancelDeadline`
-- **R1–R7 每条规则至少一个具名单元测试**；边界用例 E1–E12 中可纯逻辑验证的（E1、E2、E3、E9、E10、E11）必须有测试
+- **R1–R10 每条规则至少一个具名单元测试**；边界用例 E1–E14 中可纯逻辑验证的（E1、E2、E3、E9、E10、E11、E13、E14）必须有测试
 - 引擎不得直接读系统时间或音频状态，一律由事件喂入
+- 事件记录轮转语义：始终只保留最新 200 行（原子重写，丢弃最旧），不另存备份文件
 
 ## 6. 平台层（app）
 
 - **调度**：`AlarmManager.setExactAndAllowWhileIdle` 分别登记 `T_start` 与 `T_deadline`；`SCHEDULE_EXACT_ALARM` 权限缺失时降级为 `setWindow` 并在状态卡提示
 - **路由检测**：`AudioManager.getDevices(GET_DEVICES_OUTPUTS)` 判定耳机设备（有线 / 蓝牙 A2DP / USB）；**以实际设备列表为准，不看连接状态**；`ACTION_HEADSET_PLUG`、`ACTION_AUDIO_BECOMING_NOISY`、蓝牙 A2DP 连接状态广播（Android 12+ 需 `BLUETOOTH_CONNECT`）
-- **响铃**：前台服务（`mediaPlayback`）+ `MediaPlayer`（`USAGE_ALARM`）；**每次开始输出前重新判定路由**，若非耳机则转震动，绝不外放；`ACTION_AUDIO_BECOMING_NOISY` 立即停声
+- **响铃**：前台服务（`mediaPlayback`）+ `MediaPlayer`（`USAGE_ALARM`）；**每次开始输出前重新判定路由**，若非耳机则转震动，绝不外放；`ACTION_AUDIO_BECOMING_NOISY` 立即停声；兜底阶段按 R10 显式路由到内置扬声器
 - **响铃页**：全屏通知（full-screen intent）+ 锁屏可见 Activity
 - **断连提醒**：manifest receiver 收到断开 → 10 秒后复查 → 仍在窗口内且仍未连接 → 震动一次 + 通知
 - **开机恢复**：`BOOT_COMPLETED` 重排所有启用的闹钟
