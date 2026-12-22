@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/Alarm/Mode/RouteState、AlarmOutputController、AppContainer、TrialPhase 与 Compose mutableStateOf
-// [OUTPUT]: 提供 TrialSession：10 秒倒计时后的试跑引擎会话，严格静音模式保证绝不触发兜底扬声器
-// [POS]: app 模块的试跑状态持有者。TrialRoute 驱动其生命周期并按阶段渲染 TrialScreen。
+// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/Alarm/Mode/RouteState、platform 包 AlarmOutput/AlarmOutputController、AppContainer、TrialPhase 与 Compose mutableStateOf
+// [OUTPUT]: 提供 TrialSession：10 秒倒计时后的试跑引擎会话，严格静音模式保证绝不触发兜底扬声器；结束或进入后台时停止输出并恢复试跑调高的音量
+// [POS]: app 模块的试跑状态持有者。TrialRoute 驱动其生命周期并按阶段渲染 TrialScreen；输出通过 AlarmOutput 接口注入以便测试。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -17,6 +17,7 @@ import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.model.RouteState
+import com.liyifan.onewake.platform.AlarmOutput
 import com.liyifan.onewake.platform.AlarmOutputController
 import com.liyifan.onewake.ui.TrialPhase
 
@@ -24,6 +25,7 @@ class TrialSession(
     private val container: AppContainer,
     private val alarm: Alarm,
     context: Context,
+    private val output: AlarmOutput = AlarmOutputController(context, container.eventLog, container.routeDetector),
 ) {
     var phase by mutableStateOf(TrialPhase.COUNTDOWN)
         private set
@@ -32,7 +34,6 @@ class TrialSession(
     var channel by mutableStateOf(OutputChannel.NONE)
         private set
 
-    private val outputController = AlarmOutputController(context, container.eventLog, container.routeDetector)
     private val trialAlarm = alarm.copy(mode = Mode.STRICT_SILENT)
     private var engineState = SessionState()
 
@@ -48,7 +49,7 @@ class TrialSession(
         }
         engineState = SessionState()
         dispatch(EngineEvent.Arm(trialAlarm))
-        dispatch(EngineEvent.RouteChanged(container.routeDetector.currentRoute()))
+        dispatch(EngineEvent.RouteChanged(container.routeDetector.currentRoute(alarm.bluetoothDevicesAreSpeakers)))
         dispatch(EngineEvent.Start)
         container.eventLog.record("TRIAL_STARTED", alarm.id)
         phase = TrialPhase.SIMULATING
@@ -64,14 +65,27 @@ class TrialSession(
         if (phase != TrialPhase.SIMULATING) {
             return
         }
-        outputController.stopAll()
-        channel = OutputChannel.NONE
+        stopOutput()
         container.eventLog.record("TRIAL_FINISHED", alarm.id)
         phase = TrialPhase.FINISHED
     }
 
+    fun stopFromBackground() {
+        if (phase == TrialPhase.FINISHED) {
+            return
+        }
+        stopOutput()
+        container.eventLog.record("TRIAL_STOPPED", alarm.id)
+        phase = TrialPhase.FINISHED
+    }
+
     fun cleanup() {
-        outputController.stopAll()
+        stopOutput()
+    }
+
+    private fun stopOutput() {
+        output.stopAll()
+        output.restoreRaisedVolume()
         channel = OutputChannel.NONE
     }
 
@@ -85,11 +99,11 @@ class TrialSession(
         when (effect) {
             is EngineEffect.StartOutput -> startOutput(effect.channel)
             EngineEffect.StopOutput -> {
-                outputController.stopAll()
+                output.stopAll()
                 channel = OutputChannel.NONE
             }
             is EngineEffect.Log -> container.eventLog.record("TRIAL_${effect.event.name}", alarm.id)
-            EngineEffect.DisconnectAlert -> outputController.vibrateOnce()
+            EngineEffect.DisconnectAlert -> output.vibrateOnce()
             EngineEffect.CancelDeadline -> Unit
         }
     }
@@ -99,7 +113,7 @@ class TrialSession(
             return
         }
         channel = output
-        outputController.start(output, trialAlarm)
+        this.output.start(output, trialAlarm)
     }
 
     companion object {

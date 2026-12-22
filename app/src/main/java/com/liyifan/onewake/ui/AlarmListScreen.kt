@@ -75,12 +75,7 @@ fun AlarmListScreen(
                 onStartTrial = actions.onStartTrial,
             )
             if (storageError != null) {
-                Text(
-                    text = storageError,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+                StorageErrorRow(storageError = storageError, onReset = actions.onResetStorage)
             }
             if (alarms.isEmpty()) {
                 EmptyAlarms(modifier = Modifier.weight(1f))
@@ -91,6 +86,26 @@ fun AlarmListScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun StorageErrorRow(storageError: String, onReset: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = storageError,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onReset) {
+            Text(text = stringResource(R.string.home_storage_reset_action))
         }
     }
 }

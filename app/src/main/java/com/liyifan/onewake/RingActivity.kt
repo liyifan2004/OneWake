@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose 运行时、OneWakeTheme、RingingScreen、AlarmIntents、appContainer()、AlarmRepository 与 StorageException
-// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃 Activity，显示时间、通道提示与长按 1 秒确认按钮
-// [POS]: app 模块的响铃页宿主。由全屏通知拉起；监听服务广播更新通道；长按确认后向 AlarmRingingService 发送 Confirm 并结束。
+// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃 Activity，显示时间、通道提示（耳机时带设备名）与长按 1 秒确认按钮
+// [POS]: app 模块的响铃页宿主。由全屏通知拉起；监听服务广播更新通道并按当前路由取耳机设备名；长按确认后向 AlarmRingingService 发送 Confirm 并结束。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -29,6 +29,7 @@ class RingActivity : ComponentActivity() {
     private var alarmId: String = ""
     private var alarm by mutableStateOf<Alarm?>(null)
     private var channel by mutableStateOf(OutputChannel.NONE)
+    private var headphoneDeviceName by mutableStateOf<String?>(null)
 
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -36,6 +37,7 @@ class RingActivity : ComponentActivity() {
                 return
             }
             channel = parseChannel(intent.getStringExtra(AlarmIntents.EXTRA_CHANNEL))
+            refreshHeadphoneDeviceName()
             val ringing = intent.getBooleanExtra(AlarmIntents.EXTRA_RINGING, true)
             if (!ringing && !isFinishing) {
                 finish()
@@ -48,6 +50,7 @@ class RingActivity : ComponentActivity() {
         showOnLockScreen()
         applyIntent(intent)
         alarm = loadAlarm(alarmId)
+        refreshHeadphoneDeviceName()
         ContextCompat.registerReceiver(
             this,
             stateReceiver,
@@ -61,6 +64,7 @@ class RingActivity : ComponentActivity() {
                     channel = channel,
                     onConfirmed = ::confirmAlarm,
                     onDisarm = ::disarmAlarm,
+                    headphoneDeviceName = headphoneDeviceName,
                 )
             }
         }
@@ -71,6 +75,7 @@ class RingActivity : ComponentActivity() {
         setIntent(intent)
         applyIntent(intent)
         alarm = loadAlarm(alarmId)
+        refreshHeadphoneDeviceName()
     }
 
     override fun onDestroy() {
@@ -121,6 +126,15 @@ class RingActivity : ComponentActivity() {
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
             )
+        }
+    }
+
+    private fun refreshHeadphoneDeviceName() {
+        val currentAlarm = alarm
+        headphoneDeviceName = if (channel == OutputChannel.HEADPHONE && currentAlarm != null) {
+            appContainer().routeDetector.currentHeadphoneDeviceName(currentAlarm.bluetoothDevicesAreSpeakers)
+        } else {
+            null
         }
     }
 

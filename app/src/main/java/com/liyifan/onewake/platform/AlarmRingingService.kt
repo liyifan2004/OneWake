@@ -48,7 +48,7 @@ class AlarmRingingService : Service() {
                 }
                 handleRouteChange(RouteState.SPEAKER)
             } else {
-                handleRouteChange(container.routeDetector.currentRoute())
+                handleRouteChange(container.routeDetector.currentRoute(currentAlarm?.bluetoothDevicesAreSpeakers == true))
             }
         }
     }
@@ -141,7 +141,7 @@ class AlarmRingingService : Service() {
     private fun startSession(alarm: Alarm) {
         engineState = SessionState()
         dispatch(EngineEvent.Arm(alarm))
-        dispatch(EngineEvent.RouteChanged(container.routeDetector.currentRoute()))
+        dispatch(EngineEvent.RouteChanged(container.routeDetector.currentRoute(alarm.bluetoothDevicesAreSpeakers)))
         sessionStartAtMillis = System.currentTimeMillis()
         dispatch(EngineEvent.Start)
         if (engineState.phase != SessionPhase.RINGING) {
@@ -170,7 +170,7 @@ class AlarmRingingService : Service() {
             engineState = SessionState()
             return
         }
-        engineState = SessionRecovery.restoreRingingState(alarm, container.routeDetector.currentRoute())
+        engineState = SessionRecovery.restoreRingingState(alarm, container.routeDetector.currentRoute(alarm.bluetoothDevicesAreSpeakers))
         container.sessionStore.startRingingSession(alarm.id, sessionStartAtMillis)
         dispatch(EngineEvent.Deadline)
         scheduleAfterDeadline(alarm)
@@ -258,7 +258,8 @@ class AlarmRingingService : Service() {
     }
 
     private fun startOutput(channel: OutputChannel, alarm: Alarm) {
-        if (channel == OutputChannel.HEADPHONE && container.routeDetector.currentRoute() != RouteState.HEADPHONE) {
+        val route = container.routeDetector.currentRoute(alarm.bluetoothDevicesAreSpeakers)
+        if (channel == OutputChannel.HEADPHONE && route != RouteState.HEADPHONE) {
             handleRouteChange(RouteState.SPEAKER)
             return
         }

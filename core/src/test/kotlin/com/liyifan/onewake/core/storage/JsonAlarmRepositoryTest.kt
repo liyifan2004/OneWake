@@ -41,6 +41,7 @@ class JsonAlarmRepositoryTest {
                 disconnectAlertWindowMinutes = 15,
                 disconnectAlertDebounceSeconds = 5,
                 autoVolume = false,
+                bluetoothDevicesAreSpeakers = true,
             ),
             alarm(id = "a2", days = emptySet(), mode = Mode.STRICT_SILENT),
         )
@@ -86,6 +87,7 @@ class JsonAlarmRepositoryTest {
         assertTrue(loaded.autoResumeHeadphone)
         assertTrue(loaded.autoVolume)
         assertTrue(loaded.disconnectAlertEnabled)
+        assertFalse(loaded.bluetoothDevicesAreSpeakers)
     }
 
     @Test
@@ -140,5 +142,95 @@ class JsonAlarmRepositoryTest {
 
         assertTrue(file.exists())
         assertFalse(File(file.parentFile, "${file.name}.tmp").exists())
+    }
+
+    @Test
+    fun corrupt_file_is_quarantined_with_timestamp_and_throws_without_backup() {
+        val file = File(temporaryFolder.root, "alarms.json")
+        val repository = JsonAlarmRepository(file, clock = { FIXED_MILLIS })
+        file.writeText("{ not json")
+
+        val error = runCatching { repository.loadAll() }.exceptionOrNull()
+
+        assertTrue(error is StorageException)
+        val quarantined = File(temporaryFolder.root, "alarms.json.corrupt-$FIXED_MILLIS")
+        assertTrue(quarantined.exists())
+        assertEquals("{ not json", quarantined.readText())
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun corrupt_file_with_valid_backup_recovers_backup_and_quarantines_corrupt() {
+        val (repository, file) = repository()
+        repository.saveAll(listOf(alarm(id = "a1")))
+        repository.saveAll(listOf(alarm(id = "a1"), alarm(id = "a2")))
+        file.writeText("{ not json")
+
+        val loaded = repository.loadAll()
+
+        assertEquals(listOf("a1"), loaded.map { it.id })
+        assertTrue(File(temporaryFolder.root, "alarms.json.bak").exists())
+        assertTrue(temporaryFolder.root.listFiles().orEmpty().any { it.name.startsWith("alarms.json.corrupt-") })
+        assertEquals(listOf("a1"), repository.loadAll().map { it.id })
+    }
+
+    @Test
+    fun save_all_keeps_previous_valid_file_as_backup() {
+        val (repository, file) = repository()
+        repository.saveAll(listOf(alarm(id = "a1")))
+        repository.saveAll(listOf(alarm(id = "a2")))
+
+        val backup = File(temporaryFolder.root, "alarms.json.bak")
+        assertTrue(backup.exists())
+        assertTrue(backup.readText().contains("\"a1\""))
+        assertEquals(listOf("a2"), repository.loadAll().map { it.id })
+        assertTrue(file.exists())
+    }
+
+    @Test
+    fun missing_main_file_restores_from_valid_backup() {
+        val (repository, file) = repository()
+        repository.saveAll(listOf(alarm(id = "a1")))
+        repository.saveAll(listOf(alarm(id = "a2")))
+        file.delete()
+
+        val loaded = repository.loadAll()
+
+        assertEquals(listOf("a1"), loaded.map { it.id })
+        assertTrue(file.exists())
+    }
+
+    @Test
+    fun save_after_corrupt_main_does_not_overwrite_backup_with_corrupt_content() {
+        val (repository, file) = repository()
+        repository.saveAll(listOf(alarm(id = "a1")))
+        repository.saveAll(listOf(alarm(id = "a2")))
+        file.writeText("{ not json")
+
+        repository.saveAll(listOf(alarm(id = "a3")))
+
+        val backup = File(temporaryFolder.root, "alarms.json.bak")
+        assertTrue(backup.readText().contains("\"a1\""))
+        assertFalse(backup.readText().contains("\"a3\""))
+        assertEquals(listOf("a3"), repository.loadAll().map { it.id })
+    }
+
+    @Test
+    fun reset_removes_main_and_backup_and_allows_saving_again() {
+        val (repository, file) = repository()
+        repository.saveAll(listOf(alarm(id = "a1")))
+        repository.saveAll(listOf(alarm(id = "a2")))
+
+        repository.reset()
+
+        assertFalse(file.exists())
+        assertFalse(File(temporaryFolder.root, "alarms.json.bak").exists())
+        assertTrue(repository.loadAll().isEmpty())
+        repository.saveAll(listOf(alarm(id = "a3")))
+        assertEquals(listOf("a3"), repository.loadAll().map { it.id })
+    }
+
+    companion object {
+        private const val FIXED_MILLIS = 1_766_380_800_000L
     }
 }

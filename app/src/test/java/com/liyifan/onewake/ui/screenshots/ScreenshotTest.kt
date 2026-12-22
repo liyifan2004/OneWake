@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、TrialScreen、EventLogScreen 与样例数据
-// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连/未连/降级提示）、编辑页（折叠/进阶）、权限引导、响铃页（耳机/扬声器）、试跑（倒计时/试跑中）、事件记录页共 11 张深色截图
+// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置）、编辑页（折叠/进阶含蓝牙音箱开关）、权限引导（五项）、响铃页（耳机含设备名/扬声器）、试跑（倒计时/试跑中）、事件记录页共 13 张深色截图
 // [POS]: ui/screenshots 的 Roborazzi 截图测试。仅在 recordRoborazzi/verifyRoborazzi 任务下执行；图片输出到 app/src/test/screenshots。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
@@ -96,6 +96,7 @@ class ScreenshotTest {
                         nextAlarm = sampleAlarms.first(),
                         alarmVolumePercent = 40,
                         exactAlarmDegraded = false,
+                        headphoneDeviceName = "AirPods",
                     ),
                     actions = noOpActions,
                 )
@@ -140,6 +141,26 @@ class ScreenshotTest {
             }
         }
         composeRule.onRoot().captureRoboImage("alarm_list_degraded_dark.png")
+    }
+
+    @Test
+    fun alarm_list_storage_error_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = emptyList(),
+                    status = BedtimeStatusUi(
+                        headphoneConnected = false,
+                        nextAlarm = null,
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                    ),
+                    actions = noOpActions,
+                    storageError = "读取闹钟数据失败，已隔离损坏文件",
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("alarm_list_storage_error_dark.png")
     }
 
     @Test
@@ -188,7 +209,8 @@ class ScreenshotTest {
     fun permission_guide_dark() {
         val items = listOf(
             PermissionGuideItem("精确闹钟", "用于准点触发闹钟；未授予时降级为窗口闹钟。", true, "去设置"),
-            PermissionGuideItem("通知", "用于响铃全屏通知与断连提醒。", false, "去设置"),
+            PermissionGuideItem("通知", "用于响铃全屏通知与断连提醒；未授予时响铃会直接打开响铃页。", false, "去设置"),
+            PermissionGuideItem("全屏通知", "用于在锁屏上直接弹出响铃页；Android 14+ 未授予时锁屏不会自动弹出。", false, "去设置"),
             PermissionGuideItem("蓝牙耳机", "用于识别蓝牙耳机的连接与断开。", true, "去设置"),
             PermissionGuideItem("电池优化白名单", "防止系统在后台杀掉响铃服务。", false, "去设置"),
         )
@@ -209,6 +231,7 @@ class ScreenshotTest {
                     channel = OutputChannel.HEADPHONE,
                     onConfirmed = {},
                     onDisarm = {},
+                    headphoneDeviceName = "AirPods",
                 )
             }
         }

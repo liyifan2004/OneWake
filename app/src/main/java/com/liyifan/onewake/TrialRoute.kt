@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/Alarm/Mode/RouteState、AlarmOutputController、appContainer()、TrialScreen 与系统路由广播
-// [OUTPUT]: 提供 TrialRoute 可组合函数：驱动 TrialSession 的 10 秒倒计时、试跑与结束清理
-// [POS]: app 模块的试跑界面宿主。监听路由广播转交 TrialSession，返回时清理输出并按阶段渲染 TrialScreen。
+// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/Alarm/Mode/RouteState、AlarmOutputController、appContainer()、TrialScreen、系统路由广播与 Lifecycle
+// [OUTPUT]: 提供 TrialRoute 可组合函数：驱动 TrialSession 的 10 秒倒计时、试跑与结束清理；ON_STOP 进入后台即停止试跑并返回
+// [POS]: app 模块的试跑界面宿主。监听路由广播转交 TrialSession，返回或进入后台时清理输出并恢复音量，按阶段渲染 TrialScreen。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -16,9 +16,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.RouteState
 import com.liyifan.onewake.ui.TrialPhase
@@ -30,6 +35,9 @@ fun TrialRoute(alarm: Alarm, onExit: () -> Unit) {
     val context = LocalContext.current
     val container = remember { context.appContainer() }
     val session = remember(alarm.id) { TrialSession(container, alarm, context) }
+    val currentOnExit by rememberUpdatedState(onExit)
+
+    StopTrialOnBackground(session = session, onStopped = currentOnExit)
 
     DisposableEffect(session, session.phase) {
         if (session.phase != TrialPhase.SIMULATING) {
@@ -40,7 +48,7 @@ fun TrialRoute(alarm: Alarm, onExit: () -> Unit) {
                 val route = if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
                     RouteState.SPEAKER
                 } else {
-                    container.routeDetector.currentRoute()
+                    container.routeDetector.currentRoute(alarm.bluetoothDevicesAreSpeakers)
                 }
                 session.onRouteChanged(route)
             }
@@ -75,7 +83,7 @@ fun TrialRoute(alarm: Alarm, onExit: () -> Unit) {
 
     BackHandler {
         session.cleanup()
-        onExit()
+        currentOnExit()
     }
 
     TrialScreen(
@@ -85,9 +93,24 @@ fun TrialRoute(alarm: Alarm, onExit: () -> Unit) {
         alarm = alarm,
         onExit = {
             session.cleanup()
-            onExit()
+            currentOnExit()
         },
     )
+}
+
+@Composable
+private fun StopTrialOnBackground(session: TrialSession, onStopped: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, session) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                session.stopFromBackground()
+                onStopped()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 }
 
 private fun trialRouteFilter(context: Context): IntentFilter {

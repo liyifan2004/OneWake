@@ -53,7 +53,11 @@ fun BedtimeStatusCard(
             NextAlarmLine(alarm = nextAlarm)
             if (nextAlarm != null) {
                 Text(
-                    text = ringPlanText(connected = status.headphoneConnected, alarm = nextAlarm),
+                    text = ringPlanText(
+                        connected = status.headphoneConnected,
+                        deviceName = status.headphoneDeviceName,
+                        alarm = nextAlarm,
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodyLarge,
                 )
@@ -116,6 +120,31 @@ private fun DegradedLine(onOpenPermissions: () -> Unit) {
 }
 
 @Composable
+private fun ringPlanText(connected: Boolean, deviceName: String?, alarm: Alarm): String {
+    val name = deviceName?.takeIf { it.isNotBlank() }
+    return if (connected && name != null) {
+        namedRingPlanText(name = name, alarm = alarm)
+    } else {
+        ringPlanText(connected = connected, alarm = alarm)
+    }
+}
+
+@Composable
+private fun namedRingPlanText(name: String, alarm: Alarm): String {
+    val strict = alarm.mode == Mode.STRICT_SILENT
+    val hasFallback = !strict && alarm.effectiveDeadlineMinutes() > 0
+    return when {
+        hasFallback -> stringResource(
+            R.string.status_ring_headphone_fallback_named,
+            name,
+            formatDeadlineTime(alarm),
+        )
+        strict -> stringResource(R.string.status_ring_headphone_strict_named, name)
+        else -> stringResource(R.string.status_ring_headphone_no_fallback_named, name)
+    }
+}
+
+@Composable
 private fun ringPlanText(connected: Boolean, alarm: Alarm): String {
     val strict = alarm.mode == Mode.STRICT_SILENT
     val hasFallback = !strict && alarm.effectiveDeadlineMinutes() > 0
@@ -131,7 +160,7 @@ private fun ringPlanText(connected: Boolean, alarm: Alarm): String {
             formatDeadlineTime(alarm),
         )
         strict -> stringResource(R.string.status_ring_no_headphone_strict)
-        else -> stringResource(R.string.status_ring_no_headphone_no_fallback)
+        else -> stringResource(R.string.status_ring_no_headphone_fallback)
     }
 }
 

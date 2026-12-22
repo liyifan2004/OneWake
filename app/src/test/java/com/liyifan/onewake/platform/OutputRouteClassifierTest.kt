@@ -66,4 +66,28 @@ class OutputRouteClassifierTest {
         assertTrue(classifier.isHeadphoneType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP))
         assertTrue(classifier.isHeadphoneType(AudioDeviceInfo.TYPE_USB_HEADSET))
     }
+
+    @Test
+    fun bluetooth_as_speaker_treats_a2dp_and_ble_as_not_headphone() {
+        val bluetoothTypes = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+
+        assertEquals(RouteState.HEADPHONE, classifier.classify(bluetoothTypes, bluetoothAsSpeaker = false))
+        assertEquals(RouteState.SPEAKER, classifier.classify(bluetoothTypes, bluetoothAsSpeaker = true))
+        assertFalse(classifier.isHeadphoneType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, bluetoothAsSpeaker = true))
+        assertFalse(classifier.isHeadphoneType(AudioDeviceInfo.TYPE_BLE_HEADSET, bluetoothAsSpeaker = true))
+        assertNull(classifier.findHeadphoneIndex(listOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), bluetoothAsSpeaker = true))
+    }
+
+    @Test
+    fun bluetooth_as_speaker_still_accepts_wired_or_usb_headphone() {
+        val mixed = listOf(
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        )
+
+        assertEquals(RouteState.HEADPHONE, classifier.classify(mixed.toSet(), bluetoothAsSpeaker = true))
+        assertEquals(2, classifier.findHeadphoneIndex(mixed, bluetoothAsSpeaker = true))
+        assertTrue(classifier.isHeadphoneType(AudioDeviceInfo.TYPE_USB_HEADSET, bluetoothAsSpeaker = true))
+    }
 }

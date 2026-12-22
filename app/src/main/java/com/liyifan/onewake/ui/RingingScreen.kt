@@ -59,6 +59,7 @@ fun RingingScreen(
     onConfirmed: () -> Unit,
     onDisarm: () -> Unit,
     modifier: Modifier = Modifier,
+    headphoneDeviceName: String? = null,
 ) {
     Box(
         modifier = modifier
@@ -85,7 +86,7 @@ fun RingingScreen(
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
-                text = stringResource(channelTextRes(channel)),
+                text = channelText(channel, headphoneDeviceName),
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
@@ -239,6 +240,16 @@ private fun ConfirmButtonVisual(progress: Float, label: String) {
             fontSize = 28.sp,
             fontWeight = FontWeight.Medium,
         )
+    }
+}
+
+@Composable
+private fun channelText(channel: OutputChannel, headphoneDeviceName: String?): String {
+    val name = headphoneDeviceName?.takeIf { it.isNotBlank() }
+    return if (channel == OutputChannel.HEADPHONE && name != null) {
+        stringResource(R.string.ring_text_headphone_named, name)
+    } else {
+        stringResource(channelTextRes(channel))
     }
 }
 

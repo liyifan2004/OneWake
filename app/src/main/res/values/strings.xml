@@ -12,6 +12,7 @@
     <string name="disconnect_channel_name">耳机断开提醒</string>
     <string name="ring_notification_title">独醒 · 闹钟响铃</string>
     <string name="ring_text_headphone">正在耳机中响铃</string>
+    <string name="ring_text_headphone_named">正在耳机中响铃（%1$s）</string>
     <string name="ring_text_vibrate">未连接耳机，只震动</string>
     <string name="ring_text_speaker">兜底：扬声器响铃</string>
     <string name="ring_text_none">闹钟响铃中</string>
@@ -30,7 +31,8 @@
     <string name="home_add_alarm">新建闹钟</string>
     <string name="home_empty_title">还没有闹钟</string>
     <string name="home_empty_subtitle">点右下角 + 新建一个只叫醒你的闹钟</string>
-    <string name="home_storage_error">读取闹钟数据失败，请检查应用存储</string>
+    <string name="home_storage_error">读取闹钟数据失败，已隔离损坏文件</string>
+    <string name="home_storage_reset_action">重置数据</string>
     <string name="home_alarm_rule_strict">有耳机则耳机响，无耳机只震动 · 永不外放扬声器</string>
     <string name="home_alarm_rule_fallback">有耳机则耳机响，无耳机只震动 · %1$s 兜底</string>
     <string name="home_alarm_rule_no_fallback">有耳机则耳机响，无耳机只震动 · 无兜底</string>
@@ -41,8 +43,11 @@
     <string name="status_next_alarm_no_label">下一个闹钟 %1$s</string>
     <string name="status_no_alarm">暂无启用的闹钟，新建并启用后可查看规则</string>
     <string name="status_ring_headphone_fallback">耳机已连接 ✓ → 将在耳机中响铃，%1$s 仍未确认则扬声器兜底</string>
+    <string name="status_ring_headphone_fallback_named">耳机已连接 ✓（%1$s） → 将在耳机中响铃，%2$s 仍未确认则扬声器兜底</string>
     <string name="status_ring_headphone_no_fallback">耳机已连接 ✓ → 将在耳机中响铃，不会外放扬声器</string>
+    <string name="status_ring_headphone_no_fallback_named">耳机已连接 ✓（%1$s） → 将在耳机中响铃，不会外放扬声器</string>
     <string name="status_ring_headphone_strict">耳机已连接 ✓ → 将在耳机中响铃，永不外放扬声器</string>
+    <string name="status_ring_headphone_strict_named">耳机已连接 ✓（%1$s） → 将在耳机中响铃，永不外放扬声器</string>
     <string name="status_ring_no_headphone_fallback">耳机未连接 → 只震动，不出声（%1$s 兜底）</string>
     <string name="status_ring_no_headphone_no_fallback">耳机未连接 → 只震动，不出声</string>
     <string name="status_ring_no_headphone_strict">耳机未连接 → 只震动，永不出声</string>
@@ -84,6 +89,7 @@
     <string name="edit_deadline_fixed_fallback">兜底唤醒：默认 10 分钟</string>
     <string name="edit_deadline_fixed_strict">严格静音：永不扬声器</string>
     <string name="edit_auto_resume">响铃中重连耳机时自动切回耳机</string>
+    <string name="edit_bluetooth_as_speaker">把蓝牙音频设备当作音箱</string>
     <string name="edit_disconnect_alert">断连提醒</string>
     <string name="edit_disconnect_window">提醒窗口（分钟）</string>
     <string name="edit_disconnect_debounce">防抖（秒）</string>
@@ -97,10 +103,12 @@
     <string name="permission_exact_desc">用于准点触发闹钟；未授予时降级为窗口闹钟。</string>
     <string name="permission_notification_title">通知</string>
     <string name="permission_notification_desc">用于响铃全屏通知与断连提醒；未授予时响铃会直接打开响铃页。</string>
+    <string name="permission_fullscreen_title">全屏通知</string>
+    <string name="permission_fullscreen_desc">用于在锁屏上直接弹出响铃页；Android 14+ 未授予时锁屏不会自动弹出。</string>
     <string name="permission_bluetooth_title">蓝牙耳机</string>
     <string name="permission_bluetooth_desc">用于识别蓝牙耳机的连接与断开。</string>
     <string name="permission_battery_title">电池优化白名单</string>
-    <string name="permission_battery_desc">防止系统在后台杀掉响铃服务。</string>
+    <string name="permission_battery_desc">防止系统在后台杀掉响铃服务；点下方按钮申请加入白名单。</string>
     <string name="permission_granted">已授予</string>
     <string name="permission_not_granted">未授予</string>
     <string name="permission_open_settings">去设置</string>

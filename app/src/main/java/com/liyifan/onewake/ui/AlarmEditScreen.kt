@@ -37,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -245,6 +247,11 @@ private fun AdvancedSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Un
             onCheckedChange = { onDraftChange(draft.copy(autoResumeHeadphone = it)) },
         )
         SwitchRow(
+            title = stringResource(R.string.edit_bluetooth_as_speaker),
+            checked = draft.bluetoothDevicesAreSpeakers,
+            onCheckedChange = { onDraftChange(draft.copy(bluetoothDevicesAreSpeakers = it)) },
+        )
+        SwitchRow(
             title = stringResource(R.string.edit_disconnect_alert),
             checked = draft.disconnectAlertEnabled,
             onCheckedChange = { onDraftChange(draft.copy(disconnectAlertEnabled = it)) },
@@ -333,7 +340,11 @@ private fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = title },
+        )
     }
 }
 
@@ -402,6 +413,7 @@ private data class AlarmDraft(
     val debounceSeconds: Int,
     val autoVolume: Boolean,
     val enabled: Boolean,
+    val bluetoothDevicesAreSpeakers: Boolean,
 ) {
     fun toAlarm(): Alarm = Alarm(
         id = id ?: UUID.randomUUID().toString(),
@@ -417,6 +429,7 @@ private data class AlarmDraft(
         disconnectAlertWindowMinutes = windowMinutes,
         disconnectAlertDebounceSeconds = debounceSeconds,
         autoVolume = autoVolume,
+        bluetoothDevicesAreSpeakers = bluetoothDevicesAreSpeakers,
     )
 }
 
@@ -435,6 +448,7 @@ private fun newDraft(): AlarmDraft = AlarmDraft(
     debounceSeconds = Alarm.DEFAULT_DISCONNECT_ALERT_DEBOUNCE_SECONDS,
     autoVolume = true,
     enabled = true,
+    bluetoothDevicesAreSpeakers = false,
 )
 
 private fun Alarm.toDraft(): AlarmDraft = AlarmDraft(
@@ -452,6 +466,7 @@ private fun Alarm.toDraft(): AlarmDraft = AlarmDraft(
     debounceSeconds = disconnectAlertDebounceSeconds,
     autoVolume = autoVolume,
     enabled = enabled,
+    bluetoothDevicesAreSpeakers = bluetoothDevicesAreSpeakers,
 )
 
 private fun choiceFor(days: Set<DayOfWeek>): RepeatChoice = when {

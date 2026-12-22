@@ -31,6 +31,7 @@ data class Alarm(
     val disconnectAlertWindowMinutes: Int = DEFAULT_DISCONNECT_ALERT_WINDOW_MINUTES,
     val disconnectAlertDebounceSeconds: Int = DEFAULT_DISCONNECT_ALERT_DEBOUNCE_SECONDS,
     val autoVolume: Boolean = true,
+    val bluetoothDevicesAreSpeakers: Boolean = false,
 ) {
     init {
         require(id.isNotBlank()) { "闹钟 id 不能为空" }

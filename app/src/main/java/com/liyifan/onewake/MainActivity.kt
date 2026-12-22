@@ -1,10 +1,11 @@
 // [INPUT]: 依赖 Compose UI/Material3、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog 与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页/试跑页切换，负责实时路由刷新、闹钟持久化、调度与系统设置跳转
+// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页/试跑页切换，负责实时路由刷新（含耳机设备名与蓝牙作音箱开关）、闹钟持久化、损坏重置、调度与五项权限系统设置跳转
 // [POS]: app 模块的入口 Activity。一次性界面状态由 OneWakeStore 持有；路由广播触发 refreshTick 以刷新睡前状态卡与权限状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
 import android.Manifest
+import android.app.NotificationManager
 import android.bluetooth.BluetoothA2dp
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
         val permissionCallbacks = PermissionCallbacks(
             openExactAlarm = ::openExactAlarmSettings,
             requestNotification = ::requestNotificationPermission,
+            openFullScreenIntent = ::openFullScreenIntentSettings,
             requestBluetooth = ::requestBluetoothPermission,
             openBattery = ::openBatteryOptimizationSettings,
         )
@@ -133,6 +135,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openFullScreenIntentSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            openSettings { Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, packageUri()) }
+        } else {
+            openAppDetails()
+        }
+    }
+
     private fun requestBluetoothPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !isPermissionGranted(Manifest.permission.BLUETOOTH_CONNECT)
@@ -148,7 +158,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openBatteryOptimizationSettings() {
-        openSettings { Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }
+        openSettings { Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri()) }
     }
 
     private fun openAppDetails() {
@@ -176,6 +186,7 @@ class MainActivity : ComponentActivity() {
 private data class PermissionCallbacks(
     val openExactAlarm: () -> Unit,
     val requestNotification: () -> Unit,
+    val openFullScreenIntent: () -> Unit,
     val requestBluetooth: () -> Unit,
     val openBattery: () -> Unit,
 )
@@ -197,8 +208,18 @@ private class OneWakeStore(private val container: AppContainer, private val cont
         try {
             val loaded = container.alarmRepository.loadAll()
             alarms = loaded
-            storageError = null
             container.scheduler.scheduleAll(loaded)
+        } catch (_: StorageException) {
+            setStorageError()
+        }
+    }
+
+    fun resetStorage() {
+        try {
+            container.alarmRepository.reset()
+            container.eventLog.record("STORAGE_RESET")
+            alarms = emptyList()
+            storageError = null
         } catch (_: StorageException) {
             setStorageError()
         }
@@ -240,28 +261,8 @@ private class OneWakeStore(private val container: AppContainer, private val cont
         }
     }
 
-    fun openNew() {
-        screen = AppScreen.Edit(null)
-    }
-
-    fun openEdit(alarm: Alarm) {
-        screen = AppScreen.Edit(alarm)
-    }
-
-    fun openPermissions() {
-        screen = AppScreen.Permissions
-    }
-
-    fun openEvents() {
-        screen = AppScreen.Events
-    }
-
-    fun openTrial(alarm: Alarm) {
-        screen = AppScreen.Trial(alarm)
-    }
-
-    fun backHome() {
-        screen = AppScreen.Home
+    fun navigate(target: AppScreen) {
+        screen = target
     }
 
     private fun reload() {
@@ -286,11 +287,15 @@ private fun OneWakeRoot(
 ) {
     val context = LocalContext.current
     val store = remember { OneWakeStore(container, context) }
-    val headphoneConnected = remember(refreshTick) {
-        container.routeDetector.currentRoute() == RouteState.HEADPHONE
+    val nextAlarm = remember(store.alarms, refreshTick) { nextEnabledAlarm(store.alarms) }
+    val bluetoothAsSpeaker = nextAlarm?.bluetoothDevicesAreSpeakers == true
+    val headphoneConnected = remember(refreshTick, bluetoothAsSpeaker) {
+        container.routeDetector.currentRoute(bluetoothAsSpeaker) == RouteState.HEADPHONE
+    }
+    val headphoneDeviceName = remember(refreshTick, bluetoothAsSpeaker) {
+        container.routeDetector.currentHeadphoneDeviceName(bluetoothAsSpeaker)
     }
     val volumePercent = remember(refreshTick) { currentAlarmVolumePercent(context) }
-    val nextAlarm = remember(store.alarms, refreshTick) { nextEnabledAlarm(store.alarms) }
     LaunchedEffect(refreshTick) { store.loadAndReschedule() }
 
     when (val current = store.screen) {
@@ -301,30 +306,32 @@ private fun OneWakeRoot(
                 nextAlarm = nextAlarm,
                 alarmVolumePercent = volumePercent,
                 exactAlarmDegraded = remember(refreshTick) { container.scheduler.isExactAlarmDegraded() },
+                headphoneDeviceName = headphoneDeviceName,
             ),
             storageError = store.storageError,
             actions = AlarmListActions(
                 onToggleEnabled = store::toggleEnabled,
-                onAdd = store::openNew,
-                onEdit = store::openEdit,
-                onOpenPermissions = store::openPermissions,
-                onOpenEvents = store::openEvents,
-                onStartTrial = { nextAlarm?.let(store::openTrial) },
+                onAdd = { store.navigate(AppScreen.Edit(null)) },
+                onEdit = { alarm -> store.navigate(AppScreen.Edit(alarm)) },
+                onOpenPermissions = { store.navigate(AppScreen.Permissions) },
+                onOpenEvents = { store.navigate(AppScreen.Events) },
+                onStartTrial = { nextAlarm?.let { alarm -> store.navigate(AppScreen.Trial(alarm)) } },
+                onResetStorage = store::resetStorage,
             ),
         )
         is AppScreen.Edit -> AlarmEditScreen(
             initialAlarm = current.alarm,
-            onBack = store::backHome,
+            onBack = { store.navigate(AppScreen.Home) },
             onSave = store::save,
             onDelete = store::delete,
         )
         AppScreen.Permissions -> PermissionGuideScreen(
             items = buildPermissionItems(container, context, refreshTick),
-            onBack = store::backHome,
+            onBack = { store.navigate(AppScreen.Home) },
             onAction = { index -> handlePermissionAction(index, permissionCallbacks) },
         )
-        is AppScreen.Trial -> TrialRoute(alarm = current.alarm, onExit = store::backHome)
-        AppScreen.Events -> EventLogRoute(container = container, onBack = store::backHome)
+        is AppScreen.Trial -> TrialRoute(alarm = current.alarm, onExit = { store.navigate(AppScreen.Home) })
+        AppScreen.Events -> EventLogRoute(container = container, onBack = { store.navigate(AppScreen.Home) })
     }
 }
 
@@ -365,6 +372,7 @@ private fun buildPermissionItems(
     val actionLabel = stringResource(R.string.permission_open_settings)
     val exactGranted = remember(refreshTick) { container.scheduler.canScheduleExactAlarms() }
     val notificationGranted = remember(refreshTick) { isNotificationGranted(context) }
+    val fullScreenGranted = remember(refreshTick) { isFullScreenIntentGranted(context) }
     val bluetoothGranted = remember(refreshTick) { isBluetoothGranted(context) }
     val batteryGranted = remember(refreshTick) { isIgnoringBatteryOptimizations(context) }
     return listOf(
@@ -378,6 +386,12 @@ private fun buildPermissionItems(
             title = stringResource(R.string.permission_notification_title),
             description = stringResource(R.string.permission_notification_desc),
             granted = notificationGranted,
+            actionLabel = actionLabel,
+        ),
+        PermissionGuideItem(
+            title = stringResource(R.string.permission_fullscreen_title),
+            description = stringResource(R.string.permission_fullscreen_desc),
+            granted = fullScreenGranted,
             actionLabel = actionLabel,
         ),
         PermissionGuideItem(
@@ -399,6 +413,7 @@ private fun handlePermissionAction(index: Int, callbacks: PermissionCallbacks) {
     when (index) {
         PERMISSION_INDEX_EXACT -> callbacks.openExactAlarm()
         PERMISSION_INDEX_NOTIFICATION -> callbacks.requestNotification()
+        PERMISSION_INDEX_FULLSCREEN -> callbacks.openFullScreenIntent()
         PERMISSION_INDEX_BLUETOOTH -> callbacks.requestBluetooth()
         PERMISSION_INDEX_BATTERY -> callbacks.openBattery()
     }
@@ -407,6 +422,14 @@ private fun handlePermissionAction(index: Int, callbacks: PermissionCallbacks) {
 private fun isNotificationGranted(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
     PackageManager.PERMISSION_GRANTED
+
+private fun isFullScreenIntentGranted(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        return true
+    }
+    val notificationManager = context.getSystemService(NotificationManager::class.java)
+    return notificationManager.canUseFullScreenIntent()
+}
 
 private fun isBluetoothGranted(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
     ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
@@ -419,6 +442,7 @@ private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
 
 private const val PERMISSION_INDEX_EXACT = 0
 private const val PERMISSION_INDEX_NOTIFICATION = 1
-private const val PERMISSION_INDEX_BLUETOOTH = 2
-private const val PERMISSION_INDEX_BATTERY = 3
+private const val PERMISSION_INDEX_FULLSCREEN = 2
+private const val PERMISSION_INDEX_BLUETOOTH = 3
+private const val PERMISSION_INDEX_BATTERY = 4
 private const val PERCENT_MAX = 100
