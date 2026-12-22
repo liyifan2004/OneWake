@@ -45,6 +45,34 @@ class WakeEngineTest {
     }
 
     @Test
+    fun r1_only_confirm_ends_ringing_phase() {
+        val ringing = ringingInHeadphone()
+        val nonTerminatingEvents = listOf(
+            EngineEvent.RouteChanged(RouteState.SPEAKER),
+            EngineEvent.RouteChanged(RouteState.HEADPHONE),
+            EngineEvent.Start,
+            EngineEvent.Deadline,
+            EngineEvent.AlertWindowOpened,
+            EngineEvent.AlertWindowClosed,
+            EngineEvent.DisconnectDebounceElapsed,
+            EngineEvent.Confirm(method = ConfirmMethod.LONG_PRESS_1S, holdMillis = 500),
+            EngineEvent.Confirm(method = ConfirmMethod.SHAKE, holdMillis = 5000),
+        )
+
+        nonTerminatingEvents.forEach { event ->
+            val next = reduce(ringing, event).first
+            assertEquals("事件不得终止响铃：$event", SessionPhase.RINGING, next.phase)
+        }
+        assertEquals(SessionPhase.CONFIRMED, reduce(ringing, EngineEvent.Confirm()).first.phase)
+    }
+
+    private fun ringingInHeadphone(): SessionState {
+        var state = reduce(SessionState(), EngineEvent.Arm(alarm())).first
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first
+        return reduce(state, EngineEvent.Start).first
+    }
+
+    @Test
     fun r2_deadline_escalates_to_speaker_even_if_headphone_rang() {
         var state = reduce(SessionState(), EngineEvent.Arm(alarm(mode = Mode.FALLBACK))).first
         state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first

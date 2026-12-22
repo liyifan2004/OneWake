@@ -5,6 +5,7 @@
 package com.liyifan.onewake.core.engine
 
 import com.liyifan.onewake.core.model.ConfirmMethod
+import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.model.RouteState
 import com.liyifan.onewake.core.testutil.alarm
@@ -40,13 +41,19 @@ class EdgeCasesTest {
     }
 
     @Test
-    fun e3_wired_headphone_unplug_behaves_same_as_e2() {
-        val ringing = ringingInHeadphone()
-        val changed = reduce(ringing, EngineEvent.RouteChanged(RouteState.SPEAKER))
+    fun e3_wired_headphone_unplug_in_strict_silent_stops_sound_and_keeps_vibrate_only() {
+        var state = reduce(SessionState(), EngineEvent.Arm(alarm(mode = Mode.STRICT_SILENT))).first
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first
+        state = reduce(state, EngineEvent.Start).first
+        val changed = reduce(state, EngineEvent.RouteChanged(RouteState.SPEAKER))
 
+        assertEquals(SessionPhase.RINGING, changed.first.phase)
         assertEquals(OutputChannel.VIBRATE, changed.first.activeChannel)
         val audioEffects = changed.second.filterNot { it is EngineEffect.Log }
         assertEquals(listOf(EngineEffect.StopOutput, EngineEffect.StartOutput(OutputChannel.VIBRATE)), audioEffects)
+        val deadline = reduce(changed.first, EngineEvent.Deadline)
+        assertTrue(deadline.second.startOutputChannels().isEmpty())
+        assertTrue(deadline.second.contains(EngineEffect.Log(EngineLogEvent.DEADLINE_IGNORED)))
     }
 
     @Test

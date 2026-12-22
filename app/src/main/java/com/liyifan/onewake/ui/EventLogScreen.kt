@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 RecordedEvent 与 java.time
-// [OUTPUT]: 提供 EventLogScreen 事件记录页（最近 200 条，按时间倒序）与 formatEventTime/eventTypeLabel
-// [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入；本文件只负责展示。
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 RecordedEvent/Alarm 与 java.time
+// [OUTPUT]: 提供 EventLogScreen 事件记录页（最近 200 条，按时间倒序）、alarmDisplayName、formatEventTime 与 eventTypeLabel（含试跑事件本地化）
+// [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入，同时传入当前闹钟用于把 alarmId 显示为时间 + 备注。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.R
+import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.storage.RecordedEvent
 import java.time.Instant
 import java.time.ZoneId
@@ -39,6 +40,7 @@ fun EventLogScreen(
     onBack: () -> Unit,
     errorMessage: String? = null,
     modifier: Modifier = Modifier,
+    alarms: List<Alarm> = emptyList(),
 ) {
     BackHandler(onBack = onBack)
     Column(
@@ -54,7 +56,7 @@ fun EventLogScreen(
                 text = stringResource(R.string.events_empty),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            else -> EventLogList(events = events)
+            else -> EventLogList(events = events, alarms = alarms)
         }
     }
 }
@@ -90,20 +92,20 @@ private fun EventLogMessage(text: String, color: androidx.compose.ui.graphics.Co
 }
 
 @Composable
-private fun EventLogList(events: List<RecordedEvent>) {
+private fun EventLogList(events: List<RecordedEvent>, alarms: List<Alarm>) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsIndexed(events) { _, event ->
-            EventLogRow(event = event)
+            EventLogRow(event = event, alarms = alarms)
         }
     }
 }
 
 @Composable
-private fun EventLogRow(event: RecordedEvent) {
+private fun EventLogRow(event: RecordedEvent, alarms: List<Alarm>) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -130,7 +132,7 @@ private fun EventLogRow(event: RecordedEvent) {
                 )
             }
             val meta = buildList {
-                event.alarmId?.takeIf { it.isNotBlank() }?.let { add("闹钟 $it") }
+                event.alarmId?.takeIf { it.isNotBlank() }?.let { add("闹钟 ${alarmDisplayName(it, alarms)}") }
                 event.detail.takeIf { it.isNotBlank() }?.let { add(it) }
             }.joinToString(" · ")
             if (meta.isNotBlank()) {
@@ -146,9 +148,19 @@ private fun EventLogRow(event: RecordedEvent) {
 
 fun formatEventTime(millis: Long, zoneId: ZoneId = ZoneId.systemDefault()): String = Instant.ofEpochMilli(millis).atZone(zoneId).format(EVENT_TIME_FORMATTER)
 
-fun eventTypeLabel(type: String): String = EVENT_TYPE_LABELS[type] ?: type.removePrefix("TRIAL_")
+fun alarmDisplayName(alarmId: String, alarms: List<Alarm>): String {
+    val alarm = alarms.firstOrNull { it.id == alarmId } ?: return alarmId.take(SHORT_ALARM_ID_LENGTH)
+    val time = formatAlarmTime(alarm.hour, alarm.minute)
+    return if (alarm.label.isBlank()) time else "$time · ${alarm.label}"
+}
+
+fun eventTypeLabel(type: String): String = EVENT_TYPE_LABELS[type]
+    ?: if (type.startsWith("TRIAL_")) TRIAL_FALLBACK_LABEL else type
 
 private val EVENT_TIME_FORMATTER = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")
+
+private const val SHORT_ALARM_ID_LENGTH = 8
+private const val TRIAL_FALLBACK_LABEL = "试跑事件"
 
 private val EVENT_TYPE_LABELS = mapOf(
     "ARMED" to "已布防",
@@ -171,8 +183,22 @@ private val EVENT_TYPE_LABELS = mapOf(
     "SPEAKER_ROUTE_UNAVAILABLE" to "扬声器路由不可用",
     "SPEAKER_ROUTE_REJECTED" to "扬声器路由被拒绝",
     "AUDIO_ERROR" to "音频错误",
+    "HEADPHONE_ROUTE_REJECTED" to "耳机路由被拒绝",
+    "HEADPHONE_ROUTE_MISMATCH" to "耳机路由不匹配",
+    "VOLUME_RESTORED" to "恢复试跑前音量",
     "STORAGE_ERROR" to "存储错误",
+    "STORAGE_RESET" to "重置闹钟数据",
     "BOOT_RESCHEDULED" to "重新登记闹钟",
+    "TRIAL_ARMED" to "试跑布防",
+    "TRIAL_DISARMED" to "试跑关闭",
+    "TRIAL_ROUTE_CHANGED" to "试跑路由变化",
     "TRIAL_STARTED" to "试跑开始",
+    "TRIAL_ROUTE_OUTPUT_STOPPED" to "试跑耳机断开转震动",
+    "TRIAL_HEADPHONE_RESUMED" to "试跑切回耳机",
+    "TRIAL_DEADLINE_ESCALATED" to "试跑兜底扬声器",
+    "TRIAL_DEADLINE_IGNORED" to "试跑忽略兜底",
+    "TRIAL_DISCONNECT_ALERT" to "试跑断连提醒",
+    "TRIAL_CONFIRMED" to "试跑确认",
     "TRIAL_FINISHED" to "试跑结束",
+    "TRIAL_STOPPED" to "试跑停止",
 )

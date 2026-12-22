@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 java.time.DayOfWeek 与 DayOfWeekSetSerializer
-// [OUTPUT]: 提供 Mode、OutputChannel、RouteState、ConfirmMethod、Alarm 以及 Alarm.effectiveDeadlineMinutes()
+// [OUTPUT]: 提供 Mode、OutputChannel、RouteState、ConfirmMethod、Alarm（含 bluetoothDevicesAreSpeakers）以及 Alarm.effectiveDeadlineMinutes()
 // [POS]: model 包的核心数据模型。引擎、规则与仓库都围绕 Alarm 与这些枚举工作；本文件不依赖 Android 或时间来源。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.model

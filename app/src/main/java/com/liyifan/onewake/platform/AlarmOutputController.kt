@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 android.media.MediaPlayer/AudioAttributes/RingtoneManager/AudioManager、core 包 Alarm/OutputChannel、AlarmVolumeManager 与 RouteDetector、EventLog
+// [INPUT]: 依赖 android.media.AudioAttributes/AudioDeviceInfo/AudioManager/RingtoneManager、AlarmMediaPlayer、core 包 Alarm/OutputChannel、AlarmVolumeManager 与 RouteDetector、EventLog
 // [OUTPUT]: 提供 AlarmOutputController（实现 AlarmOutput）：按通道启动耳机/扬声器/震动输出、停止全部输出、立即停声、R5 音量策略与试跑音量恢复
-// [POS]: platform 包的输出执行器。耳机通道绑定命中的耳机设备并在播放后校验 getRoutedDevice()（R11）；兜底显式绑定内置扬声器（R10）；失败回退震动，绝不外放。
+// [POS]: platform 包的输出执行器。通过 AlarmMediaPlayer 绑定设备：耳机通道绑定命中的耳机并在播放后校验 routedDevice（R11，蓝牙设备按音箱开关过滤）；兜底显式绑定内置扬声器（R10）；失败回退震动，绝不外放。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -8,7 +8,6 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.VibrationEffect
@@ -22,12 +21,13 @@ class AlarmOutputController(
     context: Context,
     private val eventLog: EventLog,
     private val routeDetector: RouteDetector,
+    private val playerFactory: () -> AlarmMediaPlayer = { AndroidAlarmMediaPlayer() },
 ) : AlarmOutput {
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(AudioManager::class.java)
     private val volumeManager = AlarmVolumeManager(audioManager, eventLog)
     private val routeClassifier = OutputRouteClassifier()
-    private var mediaPlayer: MediaPlayer? = null
+    private var mediaPlayer: AlarmMediaPlayer? = null
 
     override fun start(channel: OutputChannel, alarm: Alarm) {
         when (channel) {
@@ -103,7 +103,7 @@ class AlarmOutputController(
     private fun builtInToneUri(): Uri = Uri.parse("android.resource://${appContext.packageName}/${R.raw.ring_crescendo}")
 
     private fun playSource(uri: Uri, device: AudioDeviceInfo, target: OutputTarget, alarm: Alarm): Boolean {
-        val player = MediaPlayer()
+        val player = playerFactory()
         return try {
             player.setAudioAttributes(
                 AudioAttributes.Builder()
@@ -117,11 +117,10 @@ class AlarmOutputController(
                 return false
             }
             player.setDataSource(appContext, uri)
-            player.isLooping = true
+            player.setLooping(true)
             player.prepare()
             player.start()
-            val routedType = player.routedDevice?.type
-            if (target == OutputTarget.HEADPHONE && !routeClassifier.isHeadphoneType(routedType, alarm.bluetoothDevicesAreSpeakers)) {
+            if (target == OutputTarget.HEADPHONE && !routeClassifier.isHeadphoneType(player.routedDeviceType(), alarm.bluetoothDevicesAreSpeakers)) {
                 eventLog.record("HEADPHONE_ROUTE_MISMATCH", alarm.id)
                 stopAndRelease(player)
                 return false
@@ -143,7 +142,7 @@ class AlarmOutputController(
         }
     }
 
-    private fun stopAndRelease(player: MediaPlayer) {
+    private fun stopAndRelease(player: AlarmMediaPlayer) {
         try {
             player.stop()
         } catch (_: IllegalStateException) {
@@ -152,7 +151,7 @@ class AlarmOutputController(
         player.release()
     }
 
-    private fun failMedia(player: MediaPlayer, alarm: Alarm, error: Exception) {
+    private fun failMedia(player: AlarmMediaPlayer, alarm: Alarm, error: Exception) {
         eventLog.record("AUDIO_ERROR", alarm.id, error.javaClass.simpleName)
         player.release()
     }

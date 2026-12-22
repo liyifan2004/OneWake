@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose UI/Material3、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog 与 Android 权限/设置 Intent
 // [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页/试跑页切换，负责实时路由刷新（含耳机设备名与蓝牙作音箱开关）、闹钟持久化、损坏重置、调度与五项权限系统设置跳转
-// [POS]: app 模块的入口 Activity。一次性界面状态由 OneWakeStore 持有；路由广播触发 refreshTick 以刷新睡前状态卡与权限状态。
+// [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；路由广播触发 refreshTick 以刷新睡前状态卡与权限状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.RouteState
 import com.liyifan.onewake.core.storage.RecordedEvent
@@ -49,6 +51,13 @@ import com.liyifan.onewake.ui.theme.OneWakeTheme
 class MainActivity : ComponentActivity() {
     private var refreshTick by mutableIntStateOf(0)
     private var routeReceiverRegistered = false
+    private val store: OneWakeViewModel by lazy {
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = OneWakeViewModel(appContainer(), applicationContext) as T
+        }
+        ViewModelProvider(this, factory)[OneWakeViewModel::class.java]
+    }
 
     private val routeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -70,6 +79,7 @@ class MainActivity : ComponentActivity() {
             OneWakeTheme {
                 OneWakeRoot(
                     container = appContainer(),
+                    store = store,
                     refreshTick = refreshTick,
                     permissionCallbacks = permissionCallbacks,
                 )
@@ -199,7 +209,10 @@ private sealed interface AppScreen {
     data object Events : AppScreen
 }
 
-private class OneWakeStore(private val container: AppContainer, private val context: Context) {
+private class OneWakeViewModel(
+    private val container: AppContainer,
+    private val context: Context,
+) : ViewModel() {
     var screen by mutableStateOf<AppScreen>(AppScreen.Home)
     var alarms by mutableStateOf(emptyList<Alarm>())
     var storageError by mutableStateOf<String?>(null)
@@ -282,11 +295,11 @@ private class OneWakeStore(private val container: AppContainer, private val cont
 @Composable
 private fun OneWakeRoot(
     container: AppContainer,
+    store: OneWakeViewModel,
     refreshTick: Int,
     permissionCallbacks: PermissionCallbacks,
 ) {
     val context = LocalContext.current
-    val store = remember { OneWakeStore(container, context) }
     val nextAlarm = remember(store.alarms, refreshTick) { nextEnabledAlarm(store.alarms) }
     val bluetoothAsSpeaker = nextAlarm?.bluetoothDevicesAreSpeakers == true
     val headphoneConnected = remember(refreshTick, bluetoothAsSpeaker) {
@@ -331,17 +344,22 @@ private fun OneWakeRoot(
             onAction = { index -> handlePermissionAction(index, permissionCallbacks) },
         )
         is AppScreen.Trial -> TrialRoute(alarm = current.alarm, onExit = { store.navigate(AppScreen.Home) })
-        AppScreen.Events -> EventLogRoute(container = container, onBack = { store.navigate(AppScreen.Home) })
+        AppScreen.Events -> EventLogRoute(
+            container = container,
+            alarms = store.alarms,
+            onBack = { store.navigate(AppScreen.Home) },
+        )
     }
 }
 
 @Composable
-private fun EventLogRoute(container: AppContainer, onBack: () -> Unit) {
+private fun EventLogRoute(container: AppContainer, alarms: List<Alarm>, onBack: () -> Unit) {
     val load = remember { loadEvents(container) }
     EventLogScreen(
         events = load.events,
         errorMessage = if (load.failed) stringResource(R.string.events_error) else null,
         onBack = onBack,
+        alarms = alarms,
     )
 }
 

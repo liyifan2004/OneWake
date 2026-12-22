@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 storage 包 EventLog/RecordedEvent/Clock 与 JUnit TemporaryFolder
-// [OUTPUT]: 提供事件记录 JSON Lines 写入、坏行跳过与超过 200 行轮转的测试
-// [POS]: storage 包事件记录测试。验证固定时钟时间戳与只保留最新 200 条。
+// [OUTPUT]: 提供事件记录 JSON Lines 写入、坏行跳过、超过 200 行轮转与并发追加不丢事件的测试
+// [POS]: storage 包事件记录测试。验证固定时钟时间戳、只保留最新 200 条与互斥串行写入。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
 
@@ -10,6 +10,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CountDownLatch
 
 class EventLogTest {
     @get:Rule
@@ -70,6 +71,32 @@ class EventLogTest {
         val events = log.readAll()
 
         assertEquals(listOf("ARMED", "STARTED"), events.map { it.type })
+    }
+
+    @Test
+    fun concurrent_appends_are_serialized_and_lose_no_event() {
+        val file = File(temporaryFolder.root, "events.log")
+        val log = EventLog(file, fixedClock, maxLines = 200)
+        val startGate = CountDownLatch(1)
+        val threadCount = 4
+        val perThread = 30
+        val threads = (0 until threadCount).map { thread ->
+            Thread {
+                startGate.await()
+                repeat(perThread) { index ->
+                    log.append(RecordedEvent(timestampMillis = index.toLong(), type = "T", detail = "t$thread-$index"))
+                }
+            }.also { it.start() }
+        }
+
+        startGate.countDown()
+        threads.forEach { it.join() }
+
+        val events = log.readAll()
+        assertEquals(threadCount * perThread, events.size)
+        assertEquals(threadCount * perThread, events.map { it.detail }.toSet().size)
+        val leftoverTemps = file.parentFile.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }
+        assertTrue(leftoverTemps.isEmpty())
     }
 
     @Test

@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Material3、foundation/gestures、ui.semantics、R.string、core 包 Alarm/OutputChannel/ConfirmPolicy
 // [OUTPUT]: 提供 RingingScreen 与 WakeConfirmButton（触摸与无障碍语义都需保持长按 1 秒才确认）
-// [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；通道提示随引擎当前输出通道变化；语义 onClick 与触摸共用同一长按时序，不能绕过 R6。
+// [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；通道提示随引擎当前输出通道变化并在耳机通道显示设备名；语义 onClick 与触摸共用同一长按时序，不能绕过 R6。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 

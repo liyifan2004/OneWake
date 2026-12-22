@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 Alarm/Mode、AlarmFormatting 与 java.time.DayOfWeek/UUID
-// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一与进阶折叠参数，系统返回键回到首页
-// [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并回传 Alarm。
+// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一、进阶折叠参数（含蓝牙音频设备当作音箱开关），系统返回键回到首页；草稿用 rememberSaveable 在配置变更后保留
+// [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -32,7 +32,9 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,9 +61,11 @@ fun AlarmEditScreen(
     initiallyAdvancedExpanded: Boolean = false,
 ) {
     BackHandler(onBack = onBack)
-    var draft by remember(initialAlarm?.id) { mutableStateOf(initialAlarm?.toDraft() ?: newDraft()) }
-    var advancedExpanded by remember(initialAlarm?.id) { mutableStateOf(initiallyAdvancedExpanded) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    var draft by rememberSaveable(initialAlarm?.id, stateSaver = AlarmDraftSaver) {
+        mutableStateOf(initialAlarm?.toDraft() ?: newDraft())
+    }
+    var advancedExpanded by rememberSaveable(initialAlarm?.id) { mutableStateOf(initiallyAdvancedExpanded) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -432,6 +436,51 @@ private data class AlarmDraft(
         bluetoothDevicesAreSpeakers = bluetoothDevicesAreSpeakers,
     )
 }
+
+private val AlarmDraftSaver: Saver<AlarmDraft, Any> = mapSaver(
+    save = { draft ->
+        mapOf(
+            "id" to (draft.id ?: ""),
+            "hour" to draft.hour,
+            "minute" to draft.minute,
+            "label" to draft.label,
+            "days" to draft.days.joinToString(",") { day -> day.name },
+            "repeatChoice" to draft.repeatChoice.name,
+            "mode" to draft.mode.name,
+            "deadlineMinutes" to draft.deadlineMinutes,
+            "autoResumeHeadphone" to draft.autoResumeHeadphone,
+            "disconnectAlertEnabled" to draft.disconnectAlertEnabled,
+            "windowMinutes" to draft.windowMinutes,
+            "debounceSeconds" to draft.debounceSeconds,
+            "autoVolume" to draft.autoVolume,
+            "enabled" to draft.enabled,
+            "bluetoothDevicesAreSpeakers" to draft.bluetoothDevicesAreSpeakers,
+        )
+    },
+    restore = { values ->
+        AlarmDraft(
+            id = (values["id"] as String).ifEmpty { null },
+            hour = values["hour"] as Int,
+            minute = values["minute"] as Int,
+            label = values["label"] as String,
+            days = (values["days"] as String)
+                .split(",")
+                .filter { it.isNotBlank() }
+                .map { DayOfWeek.valueOf(it) }
+                .toSet(),
+            repeatChoice = RepeatChoice.valueOf(values["repeatChoice"] as String),
+            mode = Mode.valueOf(values["mode"] as String),
+            deadlineMinutes = values["deadlineMinutes"] as Int,
+            autoResumeHeadphone = values["autoResumeHeadphone"] as Boolean,
+            disconnectAlertEnabled = values["disconnectAlertEnabled"] as Boolean,
+            windowMinutes = values["windowMinutes"] as Int,
+            debounceSeconds = values["debounceSeconds"] as Int,
+            autoVolume = values["autoVolume"] as Boolean,
+            enabled = values["enabled"] as Boolean,
+            bluetoothDevicesAreSpeakers = values["bluetoothDevicesAreSpeakers"] as Boolean,
+        )
+    },
+)
 
 private fun newDraft(): AlarmDraft = AlarmDraft(
     id = null,

@@ -297,7 +297,7 @@ class ScreenshotTest {
         )
         composeRule.setContent {
             OneWakeTheme {
-                EventLogScreen(events = events, onBack = {})
+                EventLogScreen(events = events, onBack = {}, alarms = sampleAlarms)
             }
         }
         composeRule.onRoot().captureRoboImage("event_log_dark.png")

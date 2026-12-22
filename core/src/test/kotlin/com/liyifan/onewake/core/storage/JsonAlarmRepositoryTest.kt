@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 storage 包 JsonAlarmRepository/StorageException 与 testutil 夹具
-// [OUTPUT]: 提供闹钟 JSON 仓库的读写、默认值、损坏处理与 upsert/delete 测试
-// [POS]: storage 包仓库测试。验证原子写入后无残留临时文件、坏文件抛出用户可识别异常。
+// [OUTPUT]: 提供闹钟 JSON 仓库的读写、默认值、损坏隔离/备份恢复/重置、并发 upsert 不丢更新与唯一临时文件测试
+// [POS]: storage 包仓库测试。验证原子写入后无残留临时文件、坏文件隔离为 corrupt-<时间戳> 并抛出用户可识别异常。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
 
@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.time.DayOfWeek
+import java.util.concurrent.CountDownLatch
 
 class JsonAlarmRepositoryTest {
     @get:Rule
@@ -228,6 +229,41 @@ class JsonAlarmRepositoryTest {
         assertTrue(repository.loadAll().isEmpty())
         repository.saveAll(listOf(alarm(id = "a3")))
         assertEquals(listOf("a3"), repository.loadAll().map { it.id })
+    }
+
+    @Test
+    fun concurrent_upserts_are_serialized_and_lose_no_update() {
+        val (repository, file) = repository()
+        val startGate = CountDownLatch(1)
+        val threadCount = 8
+        val perThread = 25
+        val threads = (0 until threadCount).map { thread ->
+            Thread {
+                startGate.await()
+                repeat(perThread) { index ->
+                    repository.upsert(alarm(id = "c-$thread-$index"))
+                }
+            }.also { it.start() }
+        }
+
+        startGate.countDown()
+        threads.forEach { it.join() }
+
+        val loaded = repository.loadAll()
+        assertEquals(threadCount * perThread, loaded.size)
+        assertEquals(threadCount * perThread, loaded.map { it.id }.toSet().size)
+        val leftoverTemps = file.parentFile.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }
+        assertTrue(leftoverTemps.isEmpty())
+    }
+
+    @Test
+    fun save_leaves_no_temporary_suffix_files_behind() {
+        val (repository, file) = repository()
+        repository.upsert(alarm(id = "a1"))
+        repository.upsert(alarm(id = "a2"))
+
+        val leftoverTemps = file.parentFile.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }
+        assertTrue(leftoverTemps.isEmpty())
     }
 
     companion object {

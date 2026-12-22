@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode、AlarmFormatting、BedtimeStatusCard 与 java.time.DayOfWeek
-// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：睡前状态卡、闹钟列表、条件句规则、开关与右下新建按钮
+// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：睡前状态卡、闹钟列表、条件句规则、开关、右下新建按钮与存储错误时的「重置数据」入口
 // [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
