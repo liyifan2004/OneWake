@@ -1,0 +1,25 @@
+module: core/
+level: L2
+parent: ../CLAUDE.md
+
+members:
+  build.gradle.kts: 纯 Kotlin JVM 模块构建，依赖 kotlinx.serialization 与 JUnit，无任何 Android 依赖
+  src/main/kotlin/com/liyifan/onewake/core/model/Alarm.kt: 数据模型 Alarm 与 Mode/OutputChannel/RouteState/ConfirmMethod 枚举，含 effectiveDeadlineMinutes 模式解析与参数校验
+  src/main/kotlin/com/liyifan/onewake/core/model/DayOfWeekSerializers.kt: java.time.DayOfWeek 与 Set<DayOfWeek> 的 JSON 序列化适配
+  src/main/kotlin/com/liyifan/onewake/core/engine/Engine.kt: 唤醒引擎纯函数 reducer（reduce），处理 Arm/Disarm/RouteChanged/Start/Deadline/Confirm 与断连提醒事件，产出 EngineEffect
+  src/main/kotlin/com/liyifan/onewake/core/rules/ConfirmPolicy.kt: R6 确认门槛纯规则（长按 1000ms）
+  src/main/kotlin/com/liyifan/onewake/core/rules/VolumePolicy.kt: R5 安全音量纯规则（低于 60% 且开关开启时提升到 60%）
+  src/main/kotlin/com/liyifan/onewake/core/storage/Clock.kt: 时钟接口 Clock 与 SystemClock 默认实现
+  src/main/kotlin/com/liyifan/onewake/core/storage/AlarmRepository.kt: 闹钟仓库接口与 StorageException
+  src/main/kotlin/com/liyifan/onewake/core/storage/JsonAlarmRepository.kt: JSON 文件闹钟仓库，临时文件加原子 rename
+  src/main/kotlin/com/liyifan/onewake/core/storage/EventLog.kt: JSON Lines 事件记录，超过 200 行保留最新 200 条
+  src/test/kotlin/com/liyifan/onewake/core/engine/WakeEngineTest.kt: R1/R2/R3/R6/R7 规则测试
+  src/test/kotlin/com/liyifan/onewake/core/engine/DisconnectAlertTest.kt: R4 与 E9 断连提醒测试
+  src/test/kotlin/com/liyifan/onewake/core/engine/EdgeCasesTest.kt: E1/E2/E3/E10/E11 边界测试
+  src/test/kotlin/com/liyifan/onewake/core/rules/VolumePolicyTest.kt: R5 测试
+  src/test/kotlin/com/liyifan/onewake/core/model/AlarmTest.kt: 模式与兜底分钟解析、参数校验测试
+  src/test/kotlin/com/liyifan/onewake/core/storage/JsonAlarmRepositoryTest.kt: 仓库读写、损坏文件与 upsert/delete 测试
+  src/test/kotlin/com/liyifan/onewake/core/storage/EventLogTest.kt: 事件记录与轮转测试
+  src/test/kotlin/com/liyifan/onewake/core/testutil/TestAlarms.kt: 测试夹具 alarm() 与效果辅助函数
+
+protocol: 变更时更新此头部，然后检查 CLAUDE.md

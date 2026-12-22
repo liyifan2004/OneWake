@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+[INPUT]: 无外部依赖
+[OUTPUT]: 提供应用名文案 app_name
+[POS]: app 模块唯一的字符串资源。M2 扩 UI 文案时在此追加。
+[PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+-->
+<resources>
+    <string name="app_name">独醒</string>
+</resources>
