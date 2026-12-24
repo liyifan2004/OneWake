@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3、foundation/gestures、ui.semantics、ui.graphics.Color、R.string、core 包 Alarm/OutputChannel/ConfirmPolicy 与 LightWakeScreen 的配色函数
-// [OUTPUT]: 提供 RingingScreen 与 WakeConfirmButton（触摸与无障碍语义都需保持长按 1 秒才确认），支持光唤醒暖色背景下的配色覆盖与「再睡 N 分钟」次要按钮（canSnooze 为 true 时显示，单击即可）
+// [OUTPUT]: 提供 RingingScreen 与 WakeConfirmButton（触摸与无障碍语义都需保持长按 1 秒才确认，可指定按钮尺寸供首页响铃卡复用），支持光唤醒暖色背景下的配色覆盖与「再睡 N 分钟」次要按钮（canSnooze 为 true 时显示，单击即可）
 // [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；通道提示随引擎当前输出通道变化并在耳机通道显示设备名；语义 onClick 与触摸共用同一长按时序，不能绕过 R6；光唤醒开启时以 lightProgress 延续渐变背景与深色内容，避免屏幕突然变黑；贪睡按钮与「关闭并停用此闹钟」明确区分，达上限时隐藏。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
@@ -134,6 +135,7 @@ fun WakeConfirmButton(
     trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     accentColor: Color = MaterialTheme.colorScheme.primary,
+    buttonSize: Dp = CONFIRM_BUTTON_SIZE,
 ) {
     val holdState = remember { ConfirmHoldState() }
     val currentOnConfirmed by rememberUpdatedState(onConfirmed)
@@ -147,7 +149,7 @@ fun WakeConfirmButton(
 
     Box(
         modifier = modifier
-            .size(CONFIRM_BUTTON_SIZE)
+            .size(buttonSize)
             .clip(CircleShape)
             .semantics {
                 role = Role.Button

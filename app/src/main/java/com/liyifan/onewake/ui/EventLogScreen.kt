@@ -1,11 +1,12 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 RecordedEvent/Alarm 与 java.time
-// [OUTPUT]: 提供 EventLogScreen 事件记录页（最近 200 条，按时间倒序）、alarmDisplayName、formatEventTime 与 eventTypeLabel（含试跑事件本地化）
-// [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入，同时传入当前闹钟用于把 alarmId 显示为时间 + 备注。
+// [OUTPUT]: 提供 EventLogScreen 事件记录页（最近 200 条按时间倒序、按闹钟筛选、带确认的「清空记录」）、alarmDisplayName、formatEventTime 与 eventTypeLabel（含试跑与贪睡事件本地化）
+// [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入，同时传入当前闹钟用于筛选与把 alarmId 显示为时间 + 备注；清空由外部回调执行。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,12 +17,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -41,28 +49,54 @@ fun EventLogScreen(
     errorMessage: String? = null,
     modifier: Modifier = Modifier,
     alarms: List<Alarm> = emptyList(),
+    onClear: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
+    var selectedAlarmId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showClearDialog by rememberSaveable { mutableStateOf(false) }
+    val visibleEvents = if (selectedAlarmId == null) events else events.filter { it.alarmId == selectedAlarmId }
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding(),
     ) {
-        EventLogHeader(onBack = onBack)
+        EventLogHeader(
+            onBack = onBack,
+            canClear = onClear != null && events.isNotEmpty() && errorMessage == null,
+            onRequestClear = { showClearDialog = true },
+        )
         when {
             errorMessage != null -> EventLogMessage(text = errorMessage, color = MaterialTheme.colorScheme.error)
-            events.isEmpty() -> EventLogMessage(
+            events.isNotEmpty() && alarms.isNotEmpty() -> AlarmFilterRow(
+                alarms = alarms,
+                selectedAlarmId = selectedAlarmId,
+                onSelect = { selectedAlarmId = it },
+            )
+            else -> Unit
+        }
+        when {
+            errorMessage != null -> Unit
+            visibleEvents.isEmpty() -> EventLogMessage(
                 text = stringResource(R.string.events_empty),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            else -> EventLogList(events = events, alarms = alarms)
+            else -> EventLogList(events = visibleEvents, alarms = alarms)
         }
+    }
+    if (showClearDialog && onClear != null) {
+        ClearEventsDialog(
+            onDismiss = { showClearDialog = false },
+            onConfirm = {
+                showClearDialog = false
+                onClear()
+            },
+        )
     }
 }
 
 @Composable
-private fun EventLogHeader(onBack: () -> Unit) {
+private fun EventLogHeader(onBack: () -> Unit, canClear: Boolean, onRequestClear: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -77,8 +111,61 @@ private fun EventLogHeader(onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
         )
+        if (canClear) {
+            TextButton(onClick = onRequestClear) {
+                Text(text = stringResource(R.string.events_clear))
+            }
+        }
     }
+}
+
+@Composable
+private fun AlarmFilterRow(
+    alarms: List<Alarm>,
+    selectedAlarmId: String?,
+    onSelect: (String?) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = selectedAlarmId == null,
+            onClick = { onSelect(null) },
+            label = { Text(text = stringResource(R.string.events_filter_all)) },
+        )
+        alarms.forEach { alarm ->
+            FilterChip(
+                selected = selectedAlarmId == alarm.id,
+                onClick = { onSelect(alarm.id) },
+                label = { Text(text = alarmDisplayName(alarm.id, alarms)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClearEventsDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.events_clear_confirm_title)) },
+        text = { Text(text = stringResource(R.string.events_clear_confirm_text)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(text = stringResource(R.string.events_clear_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.events_cancel))
+            }
+        },
+    )
 }
 
 @Composable

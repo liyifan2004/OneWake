@@ -39,6 +39,8 @@
     <string name="home_alarm_rule_fallback">有耳机则耳机响，无耳机只震动 · %1$s 兜底</string>
     <string name="home_alarm_rule_no_fallback">有耳机则耳机响，无耳机只震动 · 无兜底</string>
     <string name="home_alarm_enabled_desc">启用闹钟</string>
+    <string name="home_ringing_title">正在响铃</string>
+    <string name="home_ringing_hint">长按 1 秒确认我已醒</string>
 
     <string name="status_card_title">睡前状态</string>
     <string name="status_next_alarm">下一个闹钟 %1$s · %2$s</string>
@@ -148,4 +150,11 @@
     <string name="events_back">返回</string>
     <string name="events_empty">暂无事件记录</string>
     <string name="events_error">读取事件记录失败</string>
+    <string name="events_clear">清空记录</string>
+    <string name="events_clear_confirm_title">清空事件记录？</string>
+    <string name="events_clear_confirm_text">清空后无法恢复。</string>
+    <string name="events_clear_confirm">清空</string>
+    <string name="events_cancel">取消</string>
+    <string name="events_clear_failed">清空事件记录失败</string>
+    <string name="events_filter_all">全部</string>
 </resources>

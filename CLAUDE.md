@@ -12,8 +12,8 @@
 | `core/` | 纯 Kotlin JVM：数据模型、唤醒引擎（纯函数 reducer）、闹钟仓库 |
 | `app/` | Android：调度、路由检测、响铃服务、Compose UI、自适应图标资源 |
 | `scripts/gate.sh` | 一条命令跑完门禁 |
-| `scripts/release.sh` | 本地发版：门禁 → assembleRelease → apksigner 校验，输出 APK 路径、SHA-256 与签名主体，并向根 `CHANGELOG.md` 追加版本条目 |
-| `CHANGELOG.md` | 发版记录，由 `scripts/release.sh` 追加 |
+| `scripts/release.sh` | 本地发版：门禁 → assembleRelease → apksigner 校验，输出 APK 路径、SHA-256 与签名主体，并向根 `CHANGELOG.md` 前置版本条目 |
+| `CHANGELOG.md` | 发版记录（最新在最上方），由 `scripts/release.sh` 前置 |
 | `scripts/render-icons.sh` | 从 `design/icons/final/*.svg` 渲染 mipmap 与预览 PNG |
 
 ## 环境

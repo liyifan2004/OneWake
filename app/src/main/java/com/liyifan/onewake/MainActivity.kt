@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose UI/Material3、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog 与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页/试跑页切换，负责实时路由刷新（含耳机设备名与蓝牙作音箱开关）、闹钟持久化、损坏重置、调度与五项权限系统设置跳转
-// [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；路由广播触发 refreshTick 以刷新睡前状态卡与权限状态。
+// [INPUT]: 依赖 Compose UI/Material3、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService 与 Android 权限/设置 Intent
+// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页（含清空记录）/试跑页切换，负责实时路由与响铃状态刷新（首页正在响铃卡与长按确认）、闹钟持久化、损坏重置、调度与五项权限系统设置跳转
+// [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；路由与响铃状态广播触发 refreshTick 以刷新睡前状态卡、正在响铃卡、事件记录与权限状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -38,6 +38,8 @@ import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.RouteState
 import com.liyifan.onewake.core.storage.RecordedEvent
 import com.liyifan.onewake.core.storage.StorageException
+import com.liyifan.onewake.platform.AlarmIntents
+import com.liyifan.onewake.platform.AlarmRingingService
 import com.liyifan.onewake.ui.AlarmEditScreen
 import com.liyifan.onewake.ui.AlarmListActions
 import com.liyifan.onewake.ui.AlarmListScreen
@@ -82,6 +84,7 @@ class MainActivity : ComponentActivity() {
                     store = store,
                     refreshTick = refreshTick,
                     permissionCallbacks = permissionCallbacks,
+                    onConfirmRinging = ::confirmRingingAlarm,
                 )
             }
         }
@@ -106,10 +109,19 @@ class MainActivity : ComponentActivity() {
         refreshTick++
     }
 
+    private fun confirmRingingAlarm(alarm: Alarm) {
+        val intent = Intent(this, AlarmRingingService::class.java).apply {
+            action = AlarmIntents.ACTION_SERVICE_CONFIRM
+            putExtra(AlarmIntents.EXTRA_ALARM_ID, alarm.id)
+        }
+        startService(intent)
+    }
+
     private fun registerRouteReceiver() {
         val filter = IntentFilter().apply {
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
             addAction(Intent.ACTION_HEADSET_PLUG)
+            addAction(AlarmIntents.ACTION_RING_STATE_CHANGED)
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             isPermissionGranted(Manifest.permission.BLUETOOTH_CONNECT)
@@ -298,9 +310,14 @@ private fun OneWakeRoot(
     store: OneWakeViewModel,
     refreshTick: Int,
     permissionCallbacks: PermissionCallbacks,
+    onConfirmRinging: (Alarm) -> Unit,
 ) {
     val context = LocalContext.current
     val nextAlarm = remember(store.alarms, refreshTick) { nextEnabledAlarm(store.alarms) }
+    val ringingAlarm = remember(store.alarms, refreshTick) {
+        val ringingId = container.sessionStore.activeRingingSession()?.alarmId
+        store.alarms.firstOrNull { it.id == ringingId }
+    }
     val bluetoothAsSpeaker = nextAlarm?.bluetoothDevicesAreSpeakers == true
     val headphoneConnected = remember(refreshTick, bluetoothAsSpeaker) {
         container.routeDetector.currentRoute(bluetoothAsSpeaker) == RouteState.HEADPHONE
@@ -322,6 +339,8 @@ private fun OneWakeRoot(
                 headphoneDeviceName = headphoneDeviceName,
             ),
             storageError = store.storageError,
+            ringingAlarm = ringingAlarm,
+            onConfirmRinging = { ringingAlarm?.let(onConfirmRinging) },
             actions = AlarmListActions(
                 onToggleEnabled = store::toggleEnabled,
                 onAdd = { store.navigate(AppScreen.Edit(null)) },
@@ -354,13 +373,31 @@ private fun OneWakeRoot(
 
 @Composable
 private fun EventLogRoute(container: AppContainer, alarms: List<Alarm>, onBack: () -> Unit) {
-    val load = remember { loadEvents(container) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var clearFailed by remember { mutableStateOf(false) }
+    val load = remember(refreshKey) { loadEvents(container) }
+    val errorMessage = when {
+        clearFailed -> stringResource(R.string.events_clear_failed)
+        load.failed -> stringResource(R.string.events_error)
+        else -> null
+    }
     EventLogScreen(
         events = load.events,
-        errorMessage = if (load.failed) stringResource(R.string.events_error) else null,
+        errorMessage = errorMessage,
         onBack = onBack,
         alarms = alarms,
+        onClear = {
+            clearFailed = !clearEvents(container)
+            refreshKey++
+        },
     )
+}
+
+private fun clearEvents(container: AppContainer): Boolean = try {
+    container.eventLog.clear()
+    true
+} catch (_: StorageException) {
+    false
 }
 
 private data class EventLogLoad(val events: List<RecordedEvent>, val failed: Boolean)
