@@ -189,3 +189,23 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 | M4 | 独立评审（只读，不看过程） | 问题清单（已归档到 `08-评审-M4-2026-12-22.md`） |
 | M5 | 修评审的阻断 + 高危项（08 的 1–9、11、14、15、23、24），落地 R11–R15 | 门禁全绿 + 每条修复有对应测试或说明 |
 | M6 | 修评审的中危项（08 的 10、12、13、16、17、18、19、20） | 同上 |
+| M7 | 图标（自适应图标资源）+ 发版流水线（keystore、release.sh、版本号） | 门禁全绿 + release APK 产出 |
+| M8 | 光唤醒 + 贪睡 | 同上 + 截图 |
+| M9 | 断连提醒间隔重复 + 自定义铃声 + 首页感知「正在响铃」+ 事件历史页 | 同上 + 截图 |
+
+## 11. 图标与发版（2026-12-24）
+
+### 11.1 图标
+
+- 源文件：`design/icons/`（三款候选 + `preview.png` 实寸对比：200 / 120 / 48 / 29 / 24px，浅底与深底）
+- **采用候选 A「耳机闹钟」**（头梁 + 两只耳罩 + 表盘 + 指针 + 两条腿）：唯一在 24px 仍能读出「耳机 + 闹钟」的方案
+  - A-min 更干净，但小尺寸容易被读成音箱 / 相机；C（同心环）语义最弱，像靶子
+- 颜色：背景 `#14110F`，主色 `#F2B36B`，指针 `#EDE3D6`
+- 实现要求：Android 自适应图标（前景 vector + 纯色背景），前景内容收进 108dp 画布的 66dp 安全区；同时提供 legacy / round 兜底；24px 轮廓不散这条结论必须保持；实现时可整体加粗约 15%
+
+### 11.2 发版
+
+- 版本号：`appVersionName` 放 `gradle/libs.versions.toml`（唯一来源），`appVersionCode` 常量在 `app/build.gradle.kts`
+- 签名：`keystore/onewake-release.jks` + `keystore.properties`（均在 `.gitignore`）
+- `scripts/release.sh <x.y.z> "<说明>"`：**只做本地构建 + 签名 + 校验**（跑门禁、`assembleRelease`、输出 APK 路径与签名信息），**不推送远端、不建 GitHub Release**——那一步需要用户明确点头
+- 门禁增加一步：release 构建可产出且签名有效
