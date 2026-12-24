@@ -19,6 +19,7 @@ object AlarmIntents {
     const val ACTION_SERVICE_DEADLINE = "com.liyifan.onewake.action.SERVICE_DEADLINE"
     const val ACTION_SERVICE_CONFIRM = "com.liyifan.onewake.action.SERVICE_CONFIRM"
     const val ACTION_SERVICE_DISARM = "com.liyifan.onewake.action.SERVICE_DISARM"
+    const val ACTION_SERVICE_SNOOZE = "com.liyifan.onewake.action.SERVICE_SNOOZE"
 
     const val ACTION_RING_STATE_CHANGED = "com.liyifan.onewake.action.RING_STATE_CHANGED"
     const val ACTION_OPEN_LIGHT_WAKE = "com.liyifan.onewake.action.OPEN_LIGHT_WAKE"

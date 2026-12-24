@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 model 包的 Alarm 与 java.time 的 ZoneId、Instant、LocalTime、ZonedDateTime
-// [OUTPUT]: 提供 AlarmSchedule.nextTriggerMillis、deadlineMillisOrNull、lightWakeTriggerMillisOrNull 与 isWithinDisconnectAlertWindow
+// [OUTPUT]: 提供 AlarmSchedule.nextTriggerMillis、deadlineMillisOrNull、lightWakeTriggerMillisOrNull、isWithinDisconnectAlertWindow 与 isWithinDisconnectAlertWindowForStart
 // [POS]: schedule 包的纯时间计算。平台调度器与断连提醒共用；不读系统时钟，时间由调用方传入。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.schedule
@@ -58,7 +58,16 @@ object AlarmSchedule {
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): Boolean {
         val nextStart = nextTriggerMillis(alarm, nowMillis, zoneId)
+        return isWithinDisconnectAlertWindowForStart(alarm, nextStart, nowMillis)
+    }
+
+    /** 贪睡顺延后按新的 T_start 重算断连提醒窗口。 */
+    fun isWithinDisconnectAlertWindowForStart(
+        alarm: Alarm,
+        startMillis: Long,
+        nowMillis: Long,
+    ): Boolean {
         val windowMillis = alarm.disconnectAlertWindowMinutes * MILLIS_PER_MINUTE
-        return nextStart - nowMillis in 0..windowMillis
+        return startMillis - nowMillis in 0..windowMillis
     }
 }

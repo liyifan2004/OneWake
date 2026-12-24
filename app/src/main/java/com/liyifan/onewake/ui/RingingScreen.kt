@@ -1,9 +1,10 @@
 // [INPUT]: 依赖 Compose Material3、foundation/gestures、ui.semantics、ui.graphics.Color、R.string、core 包 Alarm/OutputChannel/ConfirmPolicy 与 LightWakeScreen 的配色函数
-// [OUTPUT]: 提供 RingingScreen 与 WakeConfirmButton（触摸与无障碍语义都需保持长按 1 秒才确认），支持光唤醒暖色背景下的配色覆盖
-// [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；通道提示随引擎当前输出通道变化并在耳机通道显示设备名；语义 onClick 与触摸共用同一长按时序，不能绕过 R6；光唤醒开启时以 lightProgress 延续渐变背景与深色内容，避免屏幕突然变黑。
+// [OUTPUT]: 提供 RingingScreen 与 WakeConfirmButton（触摸与无障碍语义都需保持长按 1 秒才确认），支持光唤醒暖色背景下的配色覆盖与「再睡 N 分钟」次要按钮（canSnooze 为 true 时显示，单击即可）
+// [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；通道提示随引擎当前输出通道变化并在耳机通道显示设备名；语义 onClick 与触摸共用同一长按时序，不能绕过 R6；光唤醒开启时以 lightProgress 延续渐变背景与深色内容，避免屏幕突然变黑；贪睡按钮与「关闭并停用此闹钟」明确区分，达上限时隐藏。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -17,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,6 +65,9 @@ fun RingingScreen(
     modifier: Modifier = Modifier,
     headphoneDeviceName: String? = null,
     lightProgress: Float? = null,
+    snoozeMinutes: Int = 0,
+    canSnooze: Boolean = false,
+    onSnooze: (() -> Unit)? = null,
 ) {
     val palette = ringingPalette(lightProgress)
     Box(
@@ -107,6 +113,9 @@ fun RingingScreen(
                 color = palette.secondary,
                 style = MaterialTheme.typography.bodyLarge,
             )
+            if (canSnooze && onSnooze != null && snoozeMinutes > 0) {
+                SnoozeButton(minutes = snoozeMinutes, accent = palette.accent, onClick = onSnooze)
+            }
             TextButton(onClick = onDisarm) {
                 Text(
                     text = stringResource(R.string.action_disarm_and_disable),
@@ -266,6 +275,20 @@ private fun ConfirmButtonVisual(
 }
 
 @Composable
+private fun SnoozeButton(minutes: Int, accent: Color, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
+        border = BorderStroke(1.dp, accent.copy(alpha = SNOOZE_BORDER_ALPHA)),
+    ) {
+        Text(
+            text = stringResource(R.string.ring_snooze_button, minutes),
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+}
+
+@Composable
 private fun channelText(channel: OutputChannel, headphoneDeviceName: String?): String {
     val name = headphoneDeviceName?.takeIf { it.isNotBlank() }
     return if (channel == OutputChannel.HEADPHONE && name != null) {
@@ -318,3 +341,4 @@ private val CONFIRM_BUTTON_SIZE = 200.dp
 private val RING_STROKE_WIDTH = 10.dp
 private const val SECONDARY_ALPHA = 0.78f
 private const val CONFIRM_TRACK_ALPHA = 0.14f
+private const val SNOOZE_BORDER_ALPHA = 0.55f

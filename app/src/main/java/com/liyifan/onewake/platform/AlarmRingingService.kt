@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmRepository、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakeSessionStore、EventLog、AlarmIntents 与 RingActivity
-// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）、处理路由广播并在确认/关闭后收尾
-// [POS]: platform 包的响铃执行中心。所有路径先 startForeground 再停止；无通知权限时直接拉起 RingActivity（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；Start 时持久化会话并登记下一次重复（R13）；确认后停止输出、取消兜底并重排下次闹钟。
+// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmRepository/SnoozePolicy/SnoozePlan、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakeSessionStore、EventLog、AlarmIntents 与 RingActivity
+// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）与贪睡计数、处理路由广播并在确认/贪睡/关闭后收尾
+// [POS]: platform 包的响铃执行中心。所有路径先 startForeground 再停止；无通知权限时直接拉起 RingActivity（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；Start 时持久化会话并登记下一次重复（R13）；贪睡时立即停输出、取消兜底、记录 SNOOZED 并登记顺延后的 T_start/T_deadline；确认或关闭后清空贪睡计数。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -28,7 +28,12 @@ import com.liyifan.onewake.core.engine.reduce
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.model.RouteState
+import com.liyifan.onewake.core.rules.SnoozePlan
+import com.liyifan.onewake.core.rules.SnoozePolicy
 import com.liyifan.onewake.core.storage.StorageException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 class AlarmRingingService : Service() {
     private lateinit var container: com.liyifan.onewake.AppContainer
@@ -72,6 +77,7 @@ class AlarmRingingService : Service() {
             AlarmIntents.ACTION_SERVICE_START, AlarmIntents.ACTION_SERVICE_DEADLINE -> handleTriggerAction(action, alarmId)
             AlarmIntents.ACTION_SERVICE_CONFIRM -> handleConfirm(alarmId)
             AlarmIntents.ACTION_SERVICE_DISARM -> handleDisarm(alarmId)
+            AlarmIntents.ACTION_SERVICE_SNOOZE -> handleSnooze(alarmId)
             else -> stopRinging()
         }
         if (engineState.phase == SessionPhase.CONFIRMED || engineState.phase == SessionPhase.IDLE) {
@@ -140,7 +146,8 @@ class AlarmRingingService : Service() {
 
     private fun startSession(alarm: Alarm) {
         engineState = SessionState()
-        dispatch(EngineEvent.Arm(alarm))
+        val snoozeCount = container.sessionStore.snoozeState(alarm.id)?.count ?: 0
+        dispatch(EngineEvent.Arm(alarm, snoozeCount))
         dispatch(EngineEvent.RouteChanged(container.routeDetector.currentRoute(alarm.bluetoothDevicesAreSpeakers)))
         sessionStartAtMillis = System.currentTimeMillis()
         dispatch(EngineEvent.Start)
@@ -189,6 +196,7 @@ class AlarmRingingService : Service() {
         dispatch(EngineEvent.Confirm())
         if (engineState.phase == SessionPhase.CONFIRMED) {
             container.sessionStore.clearRingingSession()
+            container.sessionStore.clearSnooze(alarm.id)
             finishAlarmAfterConfirm(alarm)
         }
     }
@@ -200,9 +208,41 @@ class AlarmRingingService : Service() {
             return
         }
         container.sessionStore.clearRingingSession()
+        container.sessionStore.clearSnooze(alarmId)
         val alarm = loadAlarm(alarmId) ?: return
         container.eventLog.record(EngineLogEvent.CONFIRMED.name, alarm.id)
         finishAlarmAfterConfirm(alarm)
+    }
+
+    private fun handleSnooze(alarmId: String) {
+        val activeAlarm = currentAlarm?.takeIf { it.id == alarmId }
+        if (activeAlarm != null && engineState.phase == SessionPhase.RINGING) {
+            dispatch(EngineEvent.Snooze(System.currentTimeMillis()))
+            return
+        }
+        val alarm = activeAlarm ?: loadAlarm(alarmId)
+        if (alarm == null) {
+            handleNoActiveSession()
+            return
+        }
+        val snoozeCount = container.sessionStore.snoozeState(alarmId)?.count ?: 0
+        val plan = SnoozePolicy.plan(alarm, System.currentTimeMillis(), snoozeCount) ?: return
+        outputController.stopAll()
+        container.scheduler.cancelDeadline(alarmId)
+        applySnoozePlan(alarm, plan)
+        engineState = SessionState()
+    }
+
+    private fun applySnoozePlan(alarm: Alarm, plan: SnoozePlan) {
+        container.sessionStore.recordSnooze(alarm.id, plan.nextStartMillis, plan.snoozeCount)
+        container.sessionStore.clearRingingSession()
+        container.scheduler.schedule(alarm)
+        container.eventLog.record(EngineLogEvent.SNOOZED.name, alarm.id, formatSnoozeDetail(plan))
+    }
+
+    private fun formatSnoozeDetail(plan: SnoozePlan): String {
+        val nextStart = Instant.ofEpochMilli(plan.nextStartMillis).atZone(ZoneId.systemDefault()).format(SNOOZE_TIME_FORMATTER)
+        return "第${plan.snoozeCount}次 · 新 T_start $nextStart"
     }
 
     private fun handleDisarm(alarmId: String) {
@@ -218,6 +258,7 @@ class AlarmRingingService : Service() {
             engineState = SessionState()
         }
         container.sessionStore.clearRingingSession()
+        container.sessionStore.clearSnooze(alarm.id)
         disableAlarm(alarm)
     }
 
@@ -253,6 +294,7 @@ class AlarmRingingService : Service() {
                 }
                 is EngineEffect.Log -> container.eventLog.record(effect.event.name, alarm.id)
                 EngineEffect.CancelDeadline -> container.scheduler.cancelDeadline(alarm.id)
+                is EngineEffect.ScheduleSnooze -> applySnoozePlan(alarm, effect.plan)
             }
         }
     }
@@ -354,5 +396,6 @@ class AlarmRingingService : Service() {
     companion object {
         private const val WAKE_LOCK_TAG = "OneWake:alarm-ringing"
         private const val WAKE_LOCK_TIMEOUT_MILLIS = 30 * 60 * 1000L
+        private val SNOOZE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
     }
 }

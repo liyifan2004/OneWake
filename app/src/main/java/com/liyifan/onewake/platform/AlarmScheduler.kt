@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 android.app.AlarmManager、core 包 Alarm/AlarmSchedule 与 AlarmIntents
 // [OUTPUT]: 提供 AlarmScheduler：schedule/cancel/cancelDeadline/scheduleAll/onSessionStarted/onDeadlineElapsed/scheduleDisconnectRecheck/cancelDisconnectRecheck 与 canScheduleExactAlarms；启用光唤醒时同时登记 T_start − L 的亮屏入口
-// [POS]: platform 包的调度器。T_start、T_deadline 与光唤醒入口分别登记；常规刷新跳过正在响铃的闹钟（R13）；无精确闹钟权限时降级为 setWindow 供 UI 提示。
+// [POS]: platform 包的调度器。T_start、T_deadline 与光唤醒入口分别登记；常规刷新跳过正在响铃的闹钟（R13）并保留贪睡顺延的触发时刻（不重复登记光唤醒）；无精确闹钟权限时降级为 setWindow 供 UI 提示。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -15,6 +15,7 @@ class AlarmScheduler(
     private val alarmManager: AlarmManager = context.getSystemService(AlarmManager::class.java),
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val ringingAlarmId: () -> String? = { null },
+    private val snoozedStartMillis: (String) -> Long? = { null },
 ) {
     fun canScheduleExactAlarms(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
 
@@ -27,6 +28,12 @@ class AlarmScheduler(
         }
         cancel(alarm.id)
         if (!alarm.enabled) {
+            return
+        }
+        val pendingSnooze = snoozedStartMillis(alarm.id)?.takeIf { it > nowMillis }
+        if (pendingSnooze != null) {
+            scheduleStart(alarm, pendingSnooze, scheduleLight = false)
+            scheduleDeadlineIfAny(alarm, pendingSnooze)
             return
         }
         val nextStart = AlarmSchedule.nextTriggerMillis(alarm, nowMillis)
@@ -87,9 +94,11 @@ class AlarmScheduler(
         scheduleStart(alarm, AlarmSchedule.nextTriggerMillis(alarm, afterMillis))
     }
 
-    private fun scheduleStart(alarm: Alarm, startAtMillis: Long) {
+    private fun scheduleStart(alarm: Alarm, startAtMillis: Long, scheduleLight: Boolean = true) {
         scheduleTrigger(AlarmIntents.startPendingIntent(context, alarm.id), startAtMillis)
-        scheduleLightIfAny(alarm, startAtMillis)
+        if (scheduleLight) {
+            scheduleLightIfAny(alarm, startAtMillis)
+        }
     }
 
     private fun scheduleLightIfAny(alarm: Alarm, startAtMillis: Long) {

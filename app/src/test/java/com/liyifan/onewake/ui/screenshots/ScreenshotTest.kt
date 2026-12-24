@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen 与样例数据
-// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置）、编辑页（折叠/进阶含蓝牙音箱开关）、权限引导（五项）、响铃页（耳机含设备名/扬声器/贪睡按钮/光唤醒背景）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页共 18 张深色截图
+// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项）、权限引导（五项）、响铃页（耳机含设备名/扬声器/贪睡按钮/光唤醒背景）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页共 18 张深色截图
 // [POS]: ui/screenshots 的 Roborazzi 截图测试。仅在 recordRoborazzi/verifyRoborazzi 任务下执行；图片输出到 app/src/test/screenshots。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
@@ -207,6 +207,29 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h1600dp-xhdpi")
+    fun alarm_edit_light_wake_dark() {
+        val alarm = sampleAlarms.first().copy(
+            lightWakeEnabled = true,
+            lightWakeLeadMinutes = 10,
+            snoozeMinutes = 5,
+            snoozeMaxCount = 0,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = alarm,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = {},
+                    initiallyAdvancedExpanded = true,
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("alarm_edit_light_wake_dark.png")
+    }
+
+    @Test
     fun permission_guide_dark() {
         val items = listOf(
             PermissionGuideItem("精确闹钟", "用于准点触发闹钟；未授予时降级为窗口闹钟。", true, "去设置"),
@@ -252,6 +275,25 @@ class ScreenshotTest {
             }
         }
         composeRule.onRoot().captureRoboImage("ringing_speaker_dark.png")
+    }
+
+    @Test
+    fun ringing_snooze_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                RingingScreen(
+                    alarm = sampleAlarms.first(),
+                    channel = OutputChannel.HEADPHONE,
+                    onConfirmed = {},
+                    onDisarm = {},
+                    headphoneDeviceName = "AirPods",
+                    snoozeMinutes = 5,
+                    canSnooze = true,
+                    onSnooze = {},
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("ringing_snooze_dark.png")
     }
 
     @Test

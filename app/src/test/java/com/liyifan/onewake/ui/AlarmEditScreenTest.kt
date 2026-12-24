@@ -112,4 +112,26 @@ class AlarmEditScreenTest {
         assertTrue(saved?.lightWakeEnabled == true)
         assertEquals(15, saved?.lightWakeLeadMinutes)
     }
+
+    @Test
+    fun snooze_defaults_to_five_minutes_and_three_rounds() {
+        var saved: Alarm? = null
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = { saved = it },
+                    onDelete = {},
+                    initiallyAdvancedExpanded = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("保存").performClick()
+
+        assertNotNull(saved)
+        assertEquals(5, saved?.snoozeMinutes)
+        assertEquals(3, saved?.snoozeMaxCount)
+    }
 }

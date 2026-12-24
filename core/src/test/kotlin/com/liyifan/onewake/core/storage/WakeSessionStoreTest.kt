@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 storage 包的 WakeSessionStore 与 RingingSession、JUnit 与 TemporaryFolder
-// [OUTPUT]: 提供 R12 响铃会话持久化与 R4 断连已提醒标记持久化的单元测试
+// [OUTPUT]: 提供 R12 响铃会话持久化、R4 断连已提醒标记与贪睡顺延记录持久化的单元测试
 // [POS]: storage 包会话存储测试。验证跨实例可恢复、清空、损坏文件回退与原子写入。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
@@ -67,6 +67,33 @@ class WakeSessionStoreTest {
 
         target.writeText("{ not json")
         assertNull(WakeSessionStore(target).activeRingingSession())
+    }
+
+    @Test
+    fun snooze_state_is_persisted_per_alarm_and_cleared_independently() {
+        val store = WakeSessionStore(file())
+        store.recordSnooze(alarmId = "a1", nextStartMillis = 5_000L, count = 2)
+        store.recordSnooze(alarmId = "a2", nextStartMillis = 9_000L, count = 1)
+
+        val reopened = WakeSessionStore(file())
+        assertEquals(SnoozeState(nextStartMillis = 5_000L, count = 2), reopened.snoozeState("a1"))
+        assertEquals(SnoozeState(nextStartMillis = 9_000L, count = 1), reopened.snoozeState("a2"))
+
+        reopened.clearSnooze("a1")
+        assertNull(WakeSessionStore(file()).snoozeState("a1"))
+        assertEquals(9_000L, WakeSessionStore(file()).snoozeState("a2")?.nextStartMillis)
+    }
+
+    @Test
+    fun snooze_state_survives_clear_ringing_session() {
+        val store = WakeSessionStore(file())
+        store.startRingingSession(alarmId = "a1", startAtMillis = 100L)
+        store.recordSnooze(alarmId = "a1", nextStartMillis = 5_000L, count = 1)
+
+        store.clearRingingSession()
+
+        assertNull(WakeSessionStore(file()).activeRingingSession())
+        assertEquals(1, WakeSessionStore(file()).snoozeState("a1")?.count)
     }
 
     @Test

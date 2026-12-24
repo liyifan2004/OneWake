@@ -18,6 +18,7 @@
     <string name="ring_text_none">闹钟响铃中</string>
     <string name="action_confirm">我醒了</string>
     <string name="action_disarm_and_disable">关闭并停用此闹钟</string>
+    <string name="ring_snooze_button">再睡 %1$d 分钟</string>
     <string name="disconnect_notification_title">耳机已断开</string>
     <string name="disconnect_notification_text">闹钟将在 %1$s 响铃，耳机未连接</string>
     <string name="ring_confirm_hint">长按 1 秒</string>
@@ -99,6 +100,9 @@
     <string name="edit_light_wake_switch">开启光唤醒</string>
     <string name="edit_light_wake_lead_option">提前 %1$d 分钟</string>
     <string name="edit_light_wake_risk">开启后会提前点亮屏幕：从黑渐亮到暖白、不出声。耗电会增加，OLED 屏幕长时间高亮有烧屏风险。</string>
+    <string name="edit_snooze_minutes">再睡时长（分钟）</string>
+    <string name="edit_snooze_max">贪睡次数上限（0 = 不显示按钮）</string>
+    <string name="edit_snooze_count_value">%1$d 次</string>
     <string name="edit_time_confirm">确定</string>
     <string name="edit_time_cancel">取消</string>
 

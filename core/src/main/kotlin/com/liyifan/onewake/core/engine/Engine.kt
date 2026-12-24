@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 model 包的 Alarm、Mode、OutputChannel、RouteState、ConfirmMethod 与 rules 包的 ConfirmPolicy
-// [OUTPUT]: 提供 SessionPhase、SessionState、EngineEvent、EngineEffect、EngineLogEvent 与纯函数 reduce(state, event)
-// [POS]: engine 包的唯一状态机。规则 R1–R4、R6、R7 在此落地；不读系统时间、不读音频状态，一切由事件喂入。
+// [INPUT]: 依赖 model 包的 Alarm、Mode、OutputChannel、RouteState、ConfirmMethod 与 rules 包的 ConfirmPolicy、SnoozePolicy/SnoozePlan
+// [OUTPUT]: 提供 SessionPhase、SessionState、EngineEvent（含 Snooze）、EngineEffect（含 ScheduleSnooze）、EngineLogEvent 与纯函数 reduce(state, event)
+// [POS]: engine 包的唯一状态机。规则 R1–R4、R6、R7 与贪睡终止（停止全部输出、取消兜底、产出顺延计划）在此落地；不读系统时间、不读音频状态，一切由事件喂入。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.engine
 
@@ -10,6 +10,8 @@ import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.model.RouteState
 import com.liyifan.onewake.core.rules.ConfirmPolicy
+import com.liyifan.onewake.core.rules.SnoozePlan
+import com.liyifan.onewake.core.rules.SnoozePolicy
 
 enum class SessionPhase { IDLE, ARMED, RINGING, CONFIRMED }
 
@@ -24,6 +26,7 @@ enum class EngineLogEvent {
     DEADLINE_IGNORED,
     DISCONNECT_ALERT,
     CONFIRMED,
+    SNOOZED,
 }
 
 data class SessionState(
@@ -34,10 +37,11 @@ data class SessionState(
     val alertWindowOpen: Boolean = false,
     val disconnectAlertPending: Boolean = false,
     val disconnectAlertSent: Boolean = false,
+    val snoozeCount: Int = 0,
 )
 
 sealed interface EngineEvent {
-    data class Arm(val alarm: Alarm) : EngineEvent
+    data class Arm(val alarm: Alarm, val snoozeCount: Int = 0) : EngineEvent
 
     data object Disarm : EngineEvent
 
@@ -57,6 +61,8 @@ sealed interface EngineEvent {
     data object AlertWindowClosed : EngineEvent
 
     data object DisconnectDebounceElapsed : EngineEvent
+
+    data class Snooze(val nowMillis: Long) : EngineEvent
 }
 
 sealed interface EngineEffect {
@@ -69,10 +75,12 @@ sealed interface EngineEffect {
     data class Log(val event: EngineLogEvent) : EngineEffect
 
     data object CancelDeadline : EngineEffect
+
+    data class ScheduleSnooze(val plan: SnoozePlan) : EngineEffect
 }
 
 fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<EngineEffect>> = when (event) {
-    is EngineEvent.Arm -> handleArm(state, event.alarm)
+    is EngineEvent.Arm -> handleArm(state, event)
     EngineEvent.Disarm -> handleDisarm(state)
     is EngineEvent.RouteChanged -> handleRouteChanged(state, event.route)
     EngineEvent.Start -> handleStart(state)
@@ -81,16 +89,18 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
     EngineEvent.AlertWindowOpened -> handleAlertWindowOpened(state)
     EngineEvent.AlertWindowClosed -> handleAlertWindowClosed(state)
     EngineEvent.DisconnectDebounceElapsed -> handleDisconnectDebounceElapsed(state)
+    is EngineEvent.Snooze -> handleSnooze(state, event)
 }
 
-private fun handleArm(state: SessionState, alarm: Alarm): Pair<SessionState, List<EngineEffect>> {
+private fun handleArm(state: SessionState, event: EngineEvent.Arm): Pair<SessionState, List<EngineEffect>> {
     val next = state.copy(
         phase = SessionPhase.ARMED,
-        alarm = alarm,
+        alarm = event.alarm,
         activeChannel = OutputChannel.NONE,
         alertWindowOpen = false,
         disconnectAlertPending = false,
         disconnectAlertSent = false,
+        snoozeCount = event.snoozeCount,
     )
     return next to listOf(EngineEffect.Log(EngineLogEvent.ARMED))
 }
@@ -218,6 +228,28 @@ private fun handleConfirm(state: SessionState, event: EngineEvent.Confirm): Pair
         activeChannel = OutputChannel.NONE,
         alertWindowOpen = false,
         disconnectAlertPending = false,
+    )
+    return next to effects
+}
+
+private fun handleSnooze(state: SessionState, event: EngineEvent.Snooze): Pair<SessionState, List<EngineEffect>> {
+    val alarm = state.alarm ?: return state to emptyList()
+    if (state.phase != SessionPhase.RINGING) {
+        return state to emptyList()
+    }
+    val plan = SnoozePolicy.plan(alarm, event.nowMillis, state.snoozeCount) ?: return state to emptyList()
+    val effects = mutableListOf<EngineEffect>()
+    if (state.activeChannel != OutputChannel.NONE) {
+        effects += EngineEffect.StopOutput
+    }
+    effects += EngineEffect.CancelDeadline
+    effects += EngineEffect.ScheduleSnooze(plan)
+    val next = state.copy(
+        phase = SessionPhase.CONFIRMED,
+        activeChannel = OutputChannel.NONE,
+        alertWindowOpen = false,
+        disconnectAlertPending = false,
+        snoozeCount = plan.snoozeCount,
     )
     return next to effects
 }

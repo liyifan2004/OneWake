@@ -317,7 +317,26 @@ private fun AdvancedSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Un
             checked = draft.autoVolume,
             onCheckedChange = { onDraftChange(draft.copy(autoVolume = it)) },
         )
+        SnoozeControls(draft = draft, onDraftChange = onDraftChange)
     }
+}
+
+@Composable
+private fun SnoozeControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+    SliderControl(
+        title = stringResource(R.string.edit_snooze_minutes),
+        valueText = stringResource(R.string.edit_deadline_value, draft.snoozeMinutes),
+        value = draft.snoozeMinutes,
+        spec = SNOOZE_MINUTES_SLIDER_SPEC,
+        onValueChange = { onDraftChange(draft.copy(snoozeMinutes = it)) },
+    )
+    SliderControl(
+        title = stringResource(R.string.edit_snooze_max),
+        valueText = stringResource(R.string.edit_snooze_count_value, draft.snoozeMaxCount),
+        value = draft.snoozeMaxCount,
+        spec = SNOOZE_MAX_SLIDER_SPEC,
+        onValueChange = { onDraftChange(draft.copy(snoozeMaxCount = it)) },
+    )
 }
 
 @Composable
@@ -456,6 +475,8 @@ private data class AlarmDraft(
     val bluetoothDevicesAreSpeakers: Boolean,
     val lightWakeEnabled: Boolean,
     val lightWakeLeadMinutes: Int,
+    val snoozeMinutes: Int,
+    val snoozeMaxCount: Int,
 ) {
     fun toAlarm(): Alarm = Alarm(
         id = id ?: UUID.randomUUID().toString(),
@@ -474,6 +495,8 @@ private data class AlarmDraft(
         bluetoothDevicesAreSpeakers = bluetoothDevicesAreSpeakers,
         lightWakeEnabled = lightWakeEnabled,
         lightWakeLeadMinutes = lightWakeLeadMinutes,
+        snoozeMinutes = snoozeMinutes,
+        snoozeMaxCount = snoozeMaxCount,
     )
 }
 
@@ -497,6 +520,8 @@ private val AlarmDraftSaver: Saver<AlarmDraft, Any> = mapSaver(
             "bluetoothDevicesAreSpeakers" to draft.bluetoothDevicesAreSpeakers,
             "lightWakeEnabled" to draft.lightWakeEnabled,
             "lightWakeLeadMinutes" to draft.lightWakeLeadMinutes,
+            "snoozeMinutes" to draft.snoozeMinutes,
+            "snoozeMaxCount" to draft.snoozeMaxCount,
         )
     },
     restore = { values ->
@@ -522,6 +547,8 @@ private val AlarmDraftSaver: Saver<AlarmDraft, Any> = mapSaver(
             bluetoothDevicesAreSpeakers = values["bluetoothDevicesAreSpeakers"] as Boolean,
             lightWakeEnabled = values["lightWakeEnabled"] as Boolean,
             lightWakeLeadMinutes = values["lightWakeLeadMinutes"] as Int,
+            snoozeMinutes = values["snoozeMinutes"] as Int,
+            snoozeMaxCount = values["snoozeMaxCount"] as Int,
         )
     },
 )
@@ -544,6 +571,8 @@ private fun newDraft(): AlarmDraft = AlarmDraft(
     bluetoothDevicesAreSpeakers = false,
     lightWakeEnabled = false,
     lightWakeLeadMinutes = Alarm.DEFAULT_LIGHT_WAKE_LEAD_MINUTES,
+    snoozeMinutes = Alarm.DEFAULT_SNOOZE_MINUTES,
+    snoozeMaxCount = Alarm.DEFAULT_SNOOZE_MAX_COUNT,
 )
 
 private fun Alarm.toDraft(): AlarmDraft = AlarmDraft(
@@ -564,6 +593,8 @@ private fun Alarm.toDraft(): AlarmDraft = AlarmDraft(
     bluetoothDevicesAreSpeakers = bluetoothDevicesAreSpeakers,
     lightWakeEnabled = lightWakeEnabled,
     lightWakeLeadMinutes = lightWakeLeadMinutes,
+    snoozeMinutes = snoozeMinutes,
+    snoozeMaxCount = snoozeMaxCount,
 )
 
 private fun choiceFor(days: Set<DayOfWeek>): RepeatChoice = when {
@@ -620,3 +651,5 @@ private const val DEFAULT_MINUTE = 30
 private val DEADLINE_SLIDER_SPEC = SliderSpec(0f..30f, 29)
 private val WINDOW_SLIDER_SPEC = SliderSpec(5f..60f, 10)
 private val DEBOUNCE_SLIDER_SPEC = SliderSpec(1f..30f, 28)
+private val SNOOZE_MINUTES_SLIDER_SPEC = SliderSpec(1f..20f, 18)
+private val SNOOZE_MAX_SLIDER_SPEC = SliderSpec(0f..10f, 9)

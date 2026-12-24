@@ -105,6 +105,7 @@ class TrialSession(
             is EngineEffect.Log -> container.eventLog.record("TRIAL_${effect.event.name}", alarm.id)
             EngineEffect.DisconnectAlert -> output.vibrateOnce()
             EngineEffect.CancelDeadline -> Unit
+            is EngineEffect.ScheduleSnooze -> Unit
         }
     }
 

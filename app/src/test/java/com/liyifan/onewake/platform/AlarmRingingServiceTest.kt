@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 AlarmRingingService、AlarmIntents、RingActivity、appContainer()、core 包 Alarm/AlarmSchedule/Mode、Robolectric ShadowAlarmManager/ShadowService/ShadowApplication 与 java.time
-// [OUTPUT]: 提供 R12 响铃会话持久化与恢复、Start 时登记下次重复、所有早退路径先 startForeground（评审 2）与 R14 无通知权限直接拉起响铃页测试
+// [OUTPUT]: 提供 R12 响铃会话持久化与恢复、Start 时登记下次重复、所有早退路径先 startForeground（评审 2）、R14 无通知权限直接拉起响铃页与贪睡（顺延、deadline 重算、上限、严格静音、SNOOZED 事件）测试
 // [POS]: app 测试的响铃服务测试。用 Robolectric 创建真实 Service 与 OneWakeApplication 容器，验证服务接线。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -84,7 +84,12 @@ class AlarmRingingServiceTest {
         service.onDestroy()
     }
 
-    private fun repeatingAlarm(id: String, mode: Mode = Mode.FALLBACK): Alarm = Alarm(
+    private fun repeatingAlarm(
+        id: String,
+        mode: Mode = Mode.FALLBACK,
+        snoozeMinutes: Int = Alarm.DEFAULT_SNOOZE_MINUTES,
+        snoozeMaxCount: Int = Alarm.DEFAULT_SNOOZE_MAX_COUNT,
+    ): Alarm = Alarm(
         id = id,
         hour = 7,
         minute = 30,
@@ -92,6 +97,8 @@ class AlarmRingingServiceTest {
         enabled = true,
         label = "起床",
         mode = mode,
+        snoozeMinutes = snoozeMinutes,
+        snoozeMaxCount = snoozeMaxCount,
     )
 
     private fun serviceIntent(action: String, alarmId: String): Intent = Intent(application, AlarmRingingService::class.java).apply {
@@ -212,5 +219,69 @@ class AlarmRingingServiceTest {
         service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_START, alarm.id), 0, 1)
 
         assertNull(Shadows.shadowOf(service).nextStartedActivity)
+    }
+
+    @Test
+    fun snooze_schedules_new_start_recomputes_deadline_and_logs_snoozed() {
+        val alarm = repeatingAlarm("svc-snooze", snoozeMinutes = 5)
+        container.alarmRepository.saveAll(listOf(alarm))
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_START, alarm.id), 0, 1)
+        val before = System.currentTimeMillis()
+
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_SNOOZE, alarm.id), 0, 1)
+
+        val after = System.currentTimeMillis()
+        val state = container.sessionStore.snoozeState(alarm.id)
+        assertEquals(1, state?.count)
+        val nextStart = state?.nextStartMillis ?: error("missing snoozed start")
+        assertTrue(nextStart in (before + 5 * 60_000L)..(after + 5 * 60_000L))
+        assertNull(container.sessionStore.activeRingingSession())
+        assertEquals(nextStart, scheduledTrigger(alarm.id, AlarmIntents.ACTION_ALARM_START))
+        assertEquals(nextStart + 10 * 60_000L, scheduledTrigger(alarm.id, AlarmIntents.ACTION_ALARM_DEADLINE))
+        val snoozedEvents = container.eventLog.readAll().filter { it.type == "SNOOZED" }
+        assertEquals(1, snoozedEvents.size)
+        assertTrue(snoozedEvents.single().detail.contains("第1次"))
+        assertTrue(Shadows.shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test
+    fun snooze_blocks_at_upper_limit() {
+        val alarm = repeatingAlarm("svc-snooze-limit", snoozeMaxCount = 1)
+        container.alarmRepository.saveAll(listOf(alarm))
+        container.sessionStore.recordSnooze(alarm.id, nextStartMillis = System.currentTimeMillis() - 1_000L, count = 1)
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_START, alarm.id), 0, 1)
+
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_SNOOZE, alarm.id), 0, 1)
+
+        assertEquals(1, container.sessionStore.snoozeState(alarm.id)?.count)
+        assertTrue(container.eventLog.readAll().none { it.type == "SNOOZED" })
+        assertNotNull(container.sessionStore.activeRingingSession())
+    }
+
+    @Test
+    fun strict_silent_snooze_works_without_deadline() {
+        val alarm = repeatingAlarm("svc-snooze-strict", mode = Mode.STRICT_SILENT)
+        container.alarmRepository.saveAll(listOf(alarm))
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_START, alarm.id), 0, 1)
+
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_SNOOZE, alarm.id), 0, 1)
+
+        val state = container.sessionStore.snoozeState(alarm.id)
+        assertEquals(1, state?.count)
+        assertEquals(state?.nextStartMillis, scheduledTrigger(alarm.id, AlarmIntents.ACTION_ALARM_START))
+        assertNull(scheduledTrigger(alarm.id, AlarmIntents.ACTION_ALARM_DEADLINE))
+        assertEquals(1, container.eventLog.readAll().count { it.type == "SNOOZED" })
+    }
+
+    @Test
+    fun confirm_clears_snooze_count() {
+        val alarm = repeatingAlarm("svc-snooze-confirm")
+        container.alarmRepository.saveAll(listOf(alarm))
+        container.sessionStore.recordSnooze(alarm.id, nextStartMillis = System.currentTimeMillis() - 1_000L, count = 2)
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_START, alarm.id), 0, 1)
+
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_CONFIRM, alarm.id), 0, 1)
+
+        assertNull(container.sessionStore.snoozeState(alarm.id))
     }
 }

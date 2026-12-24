@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 本地发版构建：门禁 → assembleRelease → apksigner 校验 → 输出 APK 路径、SHA-256 与签名主体。
+# 本地发版构建：门禁 → assembleRelease → apksigner 校验 → 输出 APK 路径、SHA-256 与签名主体 → 追加 CHANGELOG.md。
 # 用法：./scripts/release.sh <x.y.z> "<说明>"
 # 只做本地构建与校验；不推送远端、不建 GitHub Release。
 set -euo pipefail
@@ -99,6 +99,13 @@ info_file="$root/app/build/outputs/apk/release/release-info.txt"
     echo "built_at=$(date '+%Y-%m-%d %H:%M:%S %z')"
 } > "$info_file"
 
+changelog_file="$root/CHANGELOG.md"
+entry_date="$(date '+%Y-%m-%d')"
+if [ ! -f "$changelog_file" ]; then
+    printf '# 更新日志\n' > "$changelog_file"
+fi
+printf '\n## %s — %s\n\n%s\n' "$version" "$entry_date" "$notes" >> "$changelog_file"
+
 echo ""
 echo "==> 发版产物（仅本地）"
 echo "APK:       $apk"
@@ -108,3 +115,4 @@ echo "签名主体:  $signer_dn"
 echo "版本:      $version"
 echo "说明:      $notes"
 echo "产物记录:  $info_file"
+echo "更新日志:  $changelog_file"

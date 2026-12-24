@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 kotlinx.serialization.json、writeTextAtomically 与 java.io.File
-// [OUTPUT]: 提供 RingingSession 与 WakeSessionStore：持久化 R12 响铃会话（alarmId、T_start）与 R4 断连已提醒时间戳，读改写互斥串行
-// [POS]: storage 包的会话存储。响铃服务、断连复查与调度器共享；文件缺失或损坏退回空状态，写入失败抛 StorageException。
+// [OUTPUT]: 提供 RingingSession、SnoozeState 与 WakeSessionStore：持久化 R12 响铃会话（alarmId、T_start）、R4 断连已提醒时间戳与贪睡顺延记录（alarmId、nextStartMillis、count），读改写互斥串行
+// [POS]: storage 包的会话存储。响铃服务、断连复查、调度器与响铃页共享；文件缺失或损坏退回空状态，写入失败抛 StorageException。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
 
@@ -17,9 +17,16 @@ data class RingingSession(
 )
 
 @Serializable
+data class SnoozeState(
+    val nextStartMillis: Long,
+    val count: Int,
+)
+
+@Serializable
 internal data class WakeSessionSnapshot(
     val ringing: RingingSession? = null,
     val disconnectAlertedAt: Map<String, Long> = emptyMap(),
+    val snoozes: Map<String, SnoozeState> = emptyMap(),
 )
 
 class WakeSessionStore(
@@ -51,6 +58,24 @@ class WakeSessionStore(
         synchronized(lock) {
             val current = load()
             save(current.copy(disconnectAlertedAt = current.disconnectAlertedAt + (alarmId to atMillis)))
+        }
+    }
+
+    fun snoozeState(alarmId: String): SnoozeState? = synchronized(lock) { load().snoozes[alarmId] }
+
+    fun recordSnooze(alarmId: String, nextStartMillis: Long, count: Int) {
+        synchronized(lock) {
+            val current = load()
+            save(current.copy(snoozes = current.snoozes + (alarmId to SnoozeState(nextStartMillis, count))))
+        }
+    }
+
+    fun clearSnooze(alarmId: String) {
+        synchronized(lock) {
+            val current = load()
+            if (current.snoozes.containsKey(alarmId)) {
+                save(current.copy(snoozes = current.snoozes - alarmId))
+            }
         }
     }
 

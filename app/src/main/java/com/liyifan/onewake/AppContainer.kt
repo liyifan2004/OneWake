@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 storage 包的 JsonAlarmRepository/EventLog/WakeSessionStore、platform 包的 AlarmScheduler/RouteDetector/NotificationHelper 与 java.io.File
 // [OUTPUT]: 提供 OneWakeApplication 与 Context.appContainer() 扩展，统一持有闹钟仓库、事件记录、会话存储、调度器、路由检测器与通知助手
-// [POS]: app 模块的依赖容器。Application 启动时创建单例，Activity、Service 与 Receiver 通过 appContainer() 取用；调度器通过会话存储跳过正在响铃的闹钟（R13）。
+// [POS]: app 模块的依赖容器。Application 启动时创建单例，Activity、Service 与 Receiver 通过 appContainer() 取用；调度器通过会话存储跳过正在响铃的闹钟（R13）并保留贪睡顺延的 T_start。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -24,6 +24,7 @@ class AppContainer(context: Context) {
     val scheduler: AlarmScheduler = AlarmScheduler(
         context = appContext,
         ringingAlarmId = { sessionStore.activeRingingSession()?.alarmId },
+        snoozedStartMillis = { alarmId -> sessionStore.snoozeState(alarmId)?.nextStartMillis },
     )
     val routeDetector: RouteDetector = RouteDetector(appContext)
     val notifications: NotificationHelper = NotificationHelper(appContext)

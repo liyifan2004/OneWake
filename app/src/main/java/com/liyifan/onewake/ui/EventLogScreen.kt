@@ -174,6 +174,7 @@ private val EVENT_TYPE_LABELS = mapOf(
     "DISCONNECT_ALERT" to "断连提醒",
     "DISCONNECT_DETECTED" to "检测到耳机断开",
     "CONFIRMED" to "已确认",
+    "SNOOZED" to "贪睡",
     "ALARM_SAVED" to "保存闹钟",
     "ALARM_ENABLED" to "启用闹钟",
     "ALARM_DISABLED" to "停用闹钟",

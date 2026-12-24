@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 AlarmScheduler、AlarmIntents、core 包 Alarm/AlarmSchedule/Mode、Robolectric ShadowAlarmManager 与 java.time
-// [OUTPUT]: 提供 R13 调度测试：常规刷新跳过响铃中闹钟、Start 时登记下次重复且保留当前 deadline、deadline 槽位轮换
+// [OUTPUT]: 提供 R13 调度测试：常规刷新跳过响铃中闹钟、Start 时登记下次重复且保留当前 deadline、deadline 槽位轮换、光唤醒 T_start − L 与贪睡顺延调度
 // [POS]: app 测试的调度器测试。用 Robolectric 虚拟 AlarmManager 验证实际登记的时刻与槽位。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -32,12 +32,14 @@ class AlarmSchedulerTest {
     private val zone: ZoneId = ZoneId.systemDefault()
 
     private var ringingId: String? = null
+    private var pendingSnoozeStart: Long? = null
     private var nowMillis: Long = localMillis(2026, 12, 22, 6, 0)
     private val scheduler = AlarmScheduler(
         context = context,
         alarmManager = alarmManager,
         clock = { nowMillis },
         ringingAlarmId = { ringingId },
+        snoozedStartMillis = { pendingSnoozeStart },
     )
 
     private fun localMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long = ZonedDateTime.of(year, month, day, hour, minute, 0, 0, zone).toInstant().toEpochMilli()
@@ -209,5 +211,51 @@ class AlarmSchedulerTest {
         scheduler.onSessionStarted(alarm, startAt)
 
         assertEquals(localMillis(2026, 12, 23, 7, 10), lightTrigger("a1"))
+    }
+
+    @Test
+    fun snoozed_start_registers_new_start_and_recomputed_deadline() {
+        val alarm = dailyAlarm(mode = Mode.FALLBACK)
+        val snoozedStart = nowMillis + 5 * 60_000L
+        pendingSnoozeStart = snoozedStart
+
+        scheduler.schedule(alarm)
+
+        assertEquals(snoozedStart, startTrigger("a1"))
+        assertEquals(snoozedStart + 10 * 60_000L, deadlineTrigger("a1"))
+    }
+
+    @Test
+    fun snoozed_start_cancels_light_wake() {
+        val alarm = dailyAlarm(lightWakeEnabled = true, lightWakeLeadMinutes = 10)
+        scheduler.schedule(alarm)
+        assertTrue(lightTrigger("a1") != null)
+        pendingSnoozeStart = nowMillis + 5 * 60_000L
+
+        scheduler.schedule(alarm)
+
+        assertNull(lightTrigger("a1"))
+    }
+
+    @Test
+    fun regular_reschedule_preserves_pending_snooze_start_without_light() {
+        val alarm = dailyAlarm(lightWakeEnabled = true, lightWakeLeadMinutes = 10)
+        pendingSnoozeStart = nowMillis + 5 * 60_000L
+
+        scheduler.schedule(alarm)
+
+        assertEquals(pendingSnoozeStart, startTrigger("a1"))
+        assertEquals(pendingSnoozeStart!! + 10 * 60_000L, deadlineTrigger("a1"))
+        assertNull(lightTrigger("a1"))
+    }
+
+    @Test
+    fun stale_snooze_start_does_not_override_next_regular_trigger() {
+        val alarm = dailyAlarm()
+        pendingSnoozeStart = nowMillis - 1_000L
+
+        scheduler.schedule(alarm)
+
+        assertEquals(localMillis(2026, 12, 22, 7, 30), startTrigger("a1"))
     }
 }

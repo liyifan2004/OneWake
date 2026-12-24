@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose 运行时、OneWakeTheme、RingingScreen、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp、AlarmIntents、appContainer()、AlarmRepository 与 StorageException
-// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变）在 T_start 后不关闭直接承接响铃页
-// [POS]: app 模块的响铃与光唤醒页宿主。光唤醒由 AlarmIntents.lightWakePendingIntent 直接拉起，响铃由全屏通知拉起；监听服务广播切换通道并在离开时恢复系统亮度。
+// [INPUT]: 依赖 Compose 运行时、OneWakeTheme、RingingScreen、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp/SnoozePolicy、AlarmIntents、appContainer()、AlarmRepository 与 StorageException
+// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变）在 T_start 后不关闭直接承接响铃页，以及「再睡 N 分钟」贪睡按钮（读取会话存储计数，达上限隐藏）
+// [POS]: app 模块的响铃与光唤醒页宿主。光唤醒由 AlarmIntents.lightWakePendingIntent 直接拉起，响铃由全屏通知拉起；监听服务广播切换通道并在离开时恢复系统亮度；确认、贪睡或关闭后结束 Activity 并交还系统熄屏。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -25,6 +26,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.rules.LightRamp
+import com.liyifan.onewake.core.rules.SnoozePolicy
 import com.liyifan.onewake.core.storage.StorageException
 import com.liyifan.onewake.platform.AlarmIntents
 import com.liyifan.onewake.platform.AlarmRingingService
@@ -39,6 +41,7 @@ class RingActivity : ComponentActivity() {
     private var channel by mutableStateOf(OutputChannel.NONE)
     private var headphoneDeviceName by mutableStateOf<String?>(null)
     private var ringing by mutableStateOf(false)
+    private var snoozeCount by mutableIntStateOf(0)
     private var lightStartMillis: Long? by mutableStateOf(null)
     private var lightTotalMillis: Long = 0L
     private var lightProgress by mutableFloatStateOf(0f)
@@ -56,6 +59,7 @@ class RingActivity : ComponentActivity() {
             refreshHeadphoneDeviceName()
             val isRinging = intent.getBooleanExtra(AlarmIntents.EXTRA_RINGING, true)
             ringing = isRinging
+            refreshSnoozeCount()
             if (!isRinging && !isFinishing) {
                 finish()
             }
@@ -74,6 +78,7 @@ class RingActivity : ComponentActivity() {
         enterLightModeIfNeeded()
         refreshHeadphoneDeviceName()
         refreshRingingState()
+        refreshSnoozeCount()
         ContextCompat.registerReceiver(
             this,
             stateReceiver,
@@ -83,16 +88,20 @@ class RingActivity : ComponentActivity() {
         receiverRegistered = true
         setContent {
             OneWakeTheme {
+                val currentAlarm = alarm
                 if (lightMode && !ringing) {
-                    LightWakeScreen(progress = lightProgress, alarm = alarm)
+                    LightWakeScreen(progress = lightProgress, alarm = currentAlarm)
                 } else {
                     RingingScreen(
-                        alarm = alarm,
+                        alarm = currentAlarm,
                         channel = channel,
                         onConfirmed = ::confirmAlarm,
                         onDisarm = ::disarmAlarm,
                         headphoneDeviceName = headphoneDeviceName,
                         lightProgress = if (lightMode) lightProgress else null,
+                        snoozeMinutes = currentAlarm?.snoozeMinutes ?: 0,
+                        canSnooze = currentAlarm != null && SnoozePolicy.canSnooze(currentAlarm, snoozeCount),
+                        onSnooze = ::snoozeAlarm,
                     )
                 }
                 val startMillis = lightStartMillis
@@ -116,6 +125,7 @@ class RingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshRingingState()
+        refreshSnoozeCount()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -130,6 +140,7 @@ class RingActivity : ComponentActivity() {
         enterLightModeIfNeeded()
         refreshHeadphoneDeviceName()
         refreshRingingState()
+        refreshSnoozeCount()
     }
 
     override fun onDestroy() {
@@ -207,6 +218,17 @@ class RingActivity : ComponentActivity() {
         }
     }
 
+    private fun refreshSnoozeCount() {
+        if (alarmId.isBlank()) {
+            return
+        }
+        snoozeCount = try {
+            appContainer().sessionStore.snoozeState(alarmId)?.count ?: 0
+        } catch (_: StorageException) {
+            0
+        }
+    }
+
     private fun loadAlarm(id: String): Alarm? = try {
         appContainer().alarmRepository.loadAll().firstOrNull { it.id == id }
     } catch (_: StorageException) {
@@ -231,6 +253,17 @@ class RingActivity : ComponentActivity() {
                 putExtra(AlarmIntents.EXTRA_ALARM_ID, alarmId)
             }
             startService(disarmIntent)
+        }
+        finish()
+    }
+
+    private fun snoozeAlarm() {
+        if (alarmId.isNotBlank()) {
+            val snoozeIntent = Intent(this, AlarmRingingService::class.java).apply {
+                action = AlarmIntents.ACTION_SERVICE_SNOOZE
+                putExtra(AlarmIntents.EXTRA_ALARM_ID, alarmId)
+            }
+            startService(snoozeIntent)
         }
         finish()
     }
