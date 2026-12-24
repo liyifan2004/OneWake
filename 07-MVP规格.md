@@ -209,7 +209,7 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 - 签名：`keystore/onewake-release.jks` + `keystore.properties`（均在 `.gitignore`）
 - `scripts/release.sh <x.y.z> "<说明>"`：**只做本地构建 + 签名 + 校验**（跑门禁、`assembleRelease`、输出 APK 路径与签名信息），**不推送远端、不建 GitHub Release**——那一步需要用户明确点头
 - `versionCode` 手工递增（常量在 `app/build.gradle.kts`），不自动写回
-- `release.sh` 每次运行向仓库根 `CHANGELOG.md` 追加一条 `## <版本> — <日期>` + 说明（M8 顺手实现）
+- `release.sh` 每次运行向仓库根 `CHANGELOG.md` **前置**一条 `## <版本> — <日期>` + 说明（最新在最上方；M8 已实现追加，M9 改为前置）
 - release 校验（签名有效、版本号一致）只作为 `release.sh` 的强制步骤，**不进 `scripts/gate.sh`**，避免日常门禁变慢
 
 ## 12. P1 功能规格（2026-12-24）
@@ -230,7 +230,7 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 
 ### 12.2 贪睡（M8）
 
-- **语义**（2026-12-20 已定）：贪睡 = **延后型确认**——立即终止当前全部输出并取消本次兜底；`T_start` 顺延 N 分钟；`T_deadline` 相对新 `T_start` 重算（沿用该闹钟的兜底分钟）；断连提醒窗口随之重算。
+- **语义**（2026-12-20 已定，2026-12-24 细化）：贪睡 = **延后型确认**——立即终止当前全部输出并取消本次兜底；新 `T_start` = **点击时刻 + N 分钟**（不是旧 `T_start` + N）；`T_deadline` 相对新 `T_start` 重算（沿用该闹钟的兜底分钟）；断连提醒窗口随之重算。
 - **参数**：N 默认 5 分钟，可调 1–20；贪睡次数上限 M 默认 3，可调 0–10，0 = 不显示贪睡按钮。
 - 到达上限后贪睡按钮消失，只剩「我醒了」。
 - 严格静音模式下贪睡同样有效。
@@ -244,3 +244,4 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 - **自定义铃声**：系统铃声选择器（`RingtoneManager.ACTION_RINGTONE_PICKER`，`TYPE_ALARM`），存 URI；读取失败回退内置渐强音。
 - **首页感知「正在响铃」**：首页顶部显示「正在响铃」卡 + 长按 1 秒「我醒了」。
 - **事件记录**：按闹钟筛选 + 「清空记录」。
+- **补图**：新增一张「光唤醒承接的响铃页 + 贪睡按钮」亮底截图，确认贪睡按钮在暖白背景上可读（M8 的亮底截图夹具没开贪睡，缺这一格）。
