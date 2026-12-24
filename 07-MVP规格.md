@@ -208,4 +208,39 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 - 版本号：`appVersionName` 放 `gradle/libs.versions.toml`（唯一来源），`appVersionCode` 常量在 `app/build.gradle.kts`
 - 签名：`keystore/onewake-release.jks` + `keystore.properties`（均在 `.gitignore`）
 - `scripts/release.sh <x.y.z> "<说明>"`：**只做本地构建 + 签名 + 校验**（跑门禁、`assembleRelease`、输出 APK 路径与签名信息），**不推送远端、不建 GitHub Release**——那一步需要用户明确点头
-- 门禁增加一步：release 构建可产出且签名有效
+- `versionCode` 手工递增（常量在 `app/build.gradle.kts`），不自动写回
+- `release.sh` 每次运行向仓库根 `CHANGELOG.md` 追加一条 `## <版本> — <日期>` + 说明（M8 顺手实现）
+- release 校验（签名有效、版本号一致）只作为 `release.sh` 的强制步骤，**不进 `scripts/gate.sh`**，避免日常门禁变慢
+
+## 12. P1 功能规格（2026-12-24）
+
+### 12.1 光唤醒（M8）
+
+- **定位**：输出阶梯的最低一档，**不发出任何声音**。`T_start` 前 L 分钟开始，屏幕自动亮起并从黑渐亮到暖白。
+- **开关与参数**：每个闹钟一个开关「光唤醒」，**默认关**；提前量 L ∈ {0=关, 5, 10, 15, 20} 分钟，默认 10。
+- **行为**
+  1. `T_start − L` 由 AlarmManager 触发，启动光唤醒页（锁屏可见、`setTurnScreenOn`、全屏沉浸）。
+  2. 背景色从 `#000000` 渐变到暖白 `#FFF1DC`；窗口亮度（`screenBrightness`）从 0.02f 渐变到 1.0f，**不改系统亮度**。
+  3. 曲线：前 3 秒升到 8%，之后缓入到 `T_start` 时 100%。曲线是 core 里的纯函数 `LightRamp.progress(elapsedMillis, totalMillis)`，必须有单测（0、边界、超界、L=0）。
+  4. 到 `T_start`：光唤醒页**不关闭**，直接作为响铃页背景（避免屏幕突然变黑），响铃通道按 R1–R15 正常进行。
+  5. 确认或贪睡后立即结束并交还系统熄屏。
+  6. 光不改变任何时间点：断连提醒、兜底、确认规则与光无关。
+- **约束**：L ≤ 20 分钟；页面提示「请将手机屏幕朝上放置」；开关说明里写明耗电与 OLED 烧屏风险。
+- **待真机验证**：锁屏亮屏是否被 ROM 拦截、渐变是否平滑、耗电。
+
+### 12.2 贪睡（M8）
+
+- **语义**（2026-12-20 已定）：贪睡 = **延后型确认**——立即终止当前全部输出并取消本次兜底；`T_start` 顺延 N 分钟；`T_deadline` 相对新 `T_start` 重算（沿用该闹钟的兜底分钟）；断连提醒窗口随之重算。
+- **参数**：N 默认 5 分钟，可调 1–20；贪睡次数上限 M 默认 3，可调 0–10，0 = 不显示贪睡按钮。
+- 到达上限后贪睡按钮消失，只剩「我醒了」。
+- 严格静音模式下贪睡同样有效。
+- **UI**：响铃页次要按钮「再睡 N 分钟」，**单击**即可（它不撤防，只延后）；与「关闭并停用此闹钟」明确区分。
+- **事件**：`SNOOZED`（次数、新 `T_start`）。
+- **测试**：core 纯函数覆盖顺延、deadline 重算、上限、下限、严格静音、兜底取消。
+
+### 12.3 M9 项
+
+- **断连提醒间隔重复**：可选「每 N 分钟重复」（N 默认 5，可调 1–15），直到 `T_start` 或耳机重连；已提醒标记仍按 alarmId 持久化，周期到点才重置。
+- **自定义铃声**：系统铃声选择器（`RingtoneManager.ACTION_RINGTONE_PICKER`，`TYPE_ALARM`），存 URI；读取失败回退内置渐强音。
+- **首页感知「正在响铃」**：首页顶部显示「正在响铃」卡 + 长按 1 秒「我醒了」。
+- **事件记录**：按闹钟筛选 + 「清空记录」。
