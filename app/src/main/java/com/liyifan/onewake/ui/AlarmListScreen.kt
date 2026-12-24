@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode、AlarmFormatting、BedtimeStatusCard 与 java.time.DayOfWeek
-// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶部「正在响铃」卡（有活动响铃会话时）、睡前状态卡、闹钟列表、条件句规则、开关、右下新建按钮与存储错误时的「重置数据」入口
-// [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖。
+// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶部「正在响铃」卡（有活动响铃会话时）、睡前状态卡、闹钟列表（底部留白 104dp 清开右下新建按钮）、条件句规则、开关、右下新建按钮与存储错误时的「重置数据」入口
+// [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；列表与「正在响铃」卡共用 Scaffold，底部留白保证滚动到底时最后一张闹钟卡的开关与规则行完全露出。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -172,7 +172,7 @@ private fun AlarmList(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LIST_BOTTOM_CLEARANCE),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items = alarms, key = { it.id }) { alarm ->
@@ -285,3 +285,6 @@ private fun weekdayShortLabel(day: DayOfWeek): String = stringResource(
 )
 
 private const val ALL_DAYS_COUNT = 7
+
+// 底部留白 = FAB 高度 56dp + Scaffold 下边距 16dp + 额外间距 32dp，滚动到底时最后一张卡片完全高于 FAB。
+private val LIST_BOTTOM_CLEARANCE = 104.dp

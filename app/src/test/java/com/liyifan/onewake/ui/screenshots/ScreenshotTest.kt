@@ -1,11 +1,13 @@
-// [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen 与样例数据
-// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/正在响铃卡）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、权限引导（五项）、响铃页（耳机含设备名/扬声器/贪睡按钮/光唤醒亮底/光唤醒亮底含贪睡按钮）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）共 20 张深色截图
+// [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot、hasScrollAction、performScrollToIndex）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen 与样例数据
+// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/正在响铃卡/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、权限引导（五项）、响铃页（耳机含设备名/扬声器/贪睡按钮/光唤醒亮底/光唤醒亮底含贪睡按钮）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）共 21 张深色截图
 // [POS]: ui/screenshots 的 Roborazzi 截图测试。仅在 recordRoborazzi/verifyRoborazzi 任务下执行；图片输出到 app/src/test/screenshots。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
 
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.liyifan.onewake.core.model.Alarm
@@ -185,6 +187,30 @@ class ScreenshotTest {
             }
         }
         composeRule.onRoot().captureRoboImage("alarm_list_ringing_dark.png")
+    }
+
+    @Test
+    fun alarm_list_ringing_scrolled_bottom_dark() {
+        val ringingAlarm = sampleAlarms.first()
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = sampleAlarms,
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = ringingAlarm,
+                        alarmVolumePercent = 40,
+                        exactAlarmDegraded = false,
+                        headphoneDeviceName = "AirPods",
+                    ),
+                    actions = noOpActions,
+                    ringingAlarm = ringingAlarm,
+                    onConfirmRinging = {},
+                )
+            }
+        }
+        composeRule.onNode(hasScrollAction()).performScrollToIndex(sampleAlarms.lastIndex)
+        composeRule.onRoot().captureRoboImage("alarm_list_ringing_scrolled_bottom_dark.png")
     }
 
     @Test

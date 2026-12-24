@@ -70,7 +70,7 @@ members:
   src/test/java/com/liyifan/onewake/PermissionGuideFlowTest.kt: 五项权限引导与全屏通知/电池申请跳转测试
   src/test/java/com/liyifan/onewake/ConfigChangeTest.kt: 配置变更后当前页面与编辑草稿保留测试
   src/test/java/com/liyifan/onewake/ui/AlarmEditScreenTest.kt: 蓝牙音频设备当作音箱开关与光唤醒开关/提前量默认值及保存测试
-  src/test/java/com/liyifan/onewake/ui/AlarmListScreenTest.kt: 存储错误「重置数据」入口与首页「正在响铃」卡长按 1 秒确认测试
+  src/test/java/com/liyifan/onewake/ui/AlarmListScreenTest.kt: 存储错误「重置数据」入口、首页「正在响铃」卡长按 1 秒确认与滚动到底 FAB 不遮挡最后一张卡开关/规则行测试
   src/test/java/com/liyifan/onewake/ui/EventLogScreenTest.kt: 事件记录按闹钟筛选与「清空记录」确认对话框测试
   src/test/java/com/liyifan/onewake/platform/AlarmSchedulerTest.kt: R13 调度测试（刷新跳过响铃闹钟、Start 登记下次重复、deadline 槽位轮换）与光唤醒 T_start − L 登记/取消测试
   src/test/java/com/liyifan/onewake/platform/AlarmRingingServiceTest.kt: 响铃服务测试（R12 会话持久化与恢复、先 startForeground、R14 直接拉起响铃页、贪睡顺延/上限/严格静音/SNOOZED 事件/确认清空计数）
@@ -81,7 +81,7 @@ members:
   src/test/java/com/liyifan/onewake/ui/BedtimeStatusCardTest.kt: 无启用闹钟时单条提示与耳机设备名显示测试
   src/test/java/com/liyifan/onewake/ui/RingingScreenTest.kt: 无障碍语义确认需完整长按 1 秒、耳机设备名显示与贪睡按钮单击/隐藏测试
   src/test/java/com/liyifan/onewake/ui/BackNavigationTest.kt: 编辑页与权限引导页系统返回键测试
-  src/test/java/com/liyifan/onewake/ui/screenshots/ScreenshotTest.kt: Roborazzi 截图测试，记录 20 张深色页面截图
-  src/test/screenshots/: Roborazzi 截图基线（alarm_list_headphone_dark、alarm_list_no_headphone_dark、alarm_list_degraded_dark、alarm_list_storage_error_dark、alarm_list_ringing_dark、alarm_edit_new_dark、alarm_edit_advanced_dark、alarm_edit_light_wake_dark、permission_guide_dark、ringing_headphone_dark、ringing_speaker_dark、ringing_snooze_dark、ringing_light_wake_bright_dark、ringing_light_wake_snooze_dark、light_wake_early_dark、light_wake_mid_dark、light_wake_full_dark、trial_countdown_dark、trial_simulating_dark、event_log_dark 共 20 张）
+  src/test/java/com/liyifan/onewake/ui/screenshots/ScreenshotTest.kt: Roborazzi 截图测试，记录 21 张深色页面截图
+  src/test/screenshots/: Roborazzi 截图基线（alarm_list_headphone_dark、alarm_list_no_headphone_dark、alarm_list_degraded_dark、alarm_list_storage_error_dark、alarm_list_ringing_dark、alarm_list_ringing_scrolled_bottom_dark、alarm_edit_new_dark、alarm_edit_advanced_dark、alarm_edit_light_wake_dark、permission_guide_dark、ringing_headphone_dark、ringing_speaker_dark、ringing_snooze_dark、ringing_light_wake_bright_dark、ringing_light_wake_snooze_dark、light_wake_early_dark、light_wake_mid_dark、light_wake_full_dark、trial_countdown_dark、trial_simulating_dark、event_log_dark 共 21 张）
 
 protocol: 变更时更新此头部，然后检查 CLAUDE.md
