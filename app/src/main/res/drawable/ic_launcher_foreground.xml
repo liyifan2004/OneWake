@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+[INPUT]: 无外部依赖；几何源自 design/icons/candidate-a-earclock.svg（候选 A「耳机闹钟」）
+[OUTPUT]: 提供自适应图标前景 vector（108dp 画布），耳机闹钟图形缩放置于 54dp 中心、最远点半径 32.5dp（66dp 安全圆内），线宽加粗 15%
+[POS]: mipmap-anydpi-v26/ic_launcher.xml 与 ic_launcher_round.xml 的前景层，与纯色背景 ic_launcher_background 合成应用图标
+[PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 源坐标系 512×512，平移并缩放使 (256,256) 落在画布中心 (54,54)；缩放系数 0.167194 保证内容落在 66dp 安全圆内 -->
+    <group
+        android:scaleX="0.167194"
+        android:scaleY="0.167194"
+        android:translateX="11.1983"
+        android:translateY="11.1983">
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M109,240 A147,147 0 0 1 403,240"
+            android:strokeColor="#F2B36B"
+            android:strokeLineCap="round"
+            android:strokeWidth="23" />
+        <path
+            android:fillColor="#F2B36B"
+            android:pathData="M106,236 H112 A28,28 0 0 1 140,264 V328 A28,28 0 0 1 112,356 H106 A28,28 0 0 1 78,328 V264 A28,28 0 0 1 106,236 Z" />
+        <path
+            android:fillColor="#F2B36B"
+            android:pathData="M400,236 H406 A28,28 0 0 1 434,264 V328 A28,28 0 0 1 406,356 H400 A28,28 0 0 1 372,328 V264 A28,28 0 0 1 400,236 Z" />
+        <path
+            android:fillColor="#1E1A17"
+            android:pathData="M152,292 A104,104 0 1 1 360,292 A104,104 0 1 1 152,292 Z"
+            android:strokeColor="#F2B36B"
+            android:strokeWidth="20.7" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M256,292 L256,226"
+            android:strokeColor="#EDE3D6"
+            android:strokeLineCap="round"
+            android:strokeWidth="18.4" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M256,292 L300,312"
+            android:strokeColor="#EDE3D6"
+            android:strokeLineCap="round"
+            android:strokeWidth="18.4" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M196,382 L176,420"
+            android:strokeColor="#F2B36B"
+            android:strokeLineCap="round"
+            android:strokeWidth="20.7" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M316,382 L336,420"
+            android:strokeColor="#F2B36B"
+            android:strokeLineCap="round"
+            android:strokeWidth="20.7" />
+    </group>
+</vector>

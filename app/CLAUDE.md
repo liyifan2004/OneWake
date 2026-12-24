@@ -3,8 +3,8 @@ level: L2
 parent: ../CLAUDE.md
 
 members:
-  build.gradle.kts: Android 应用模块构建（applicationId com.liyifan.onewake，compileSdk 36，minSdk 26，targetSdk 36），依赖 :core 与 Compose，启用 Roborazzi
-  src/main/AndroidManifest.xml: 应用清单，声明 11 项权限（含 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS，无 INTERNET）、MainActivity、RingActivity、AlarmRingingService 与四个 Receiver（系统重排含开机/时区/时间/应用更新四类广播）
+  build.gradle.kts: Android 应用模块构建（applicationId com.liyifan.onewake，compileSdk 36，minSdk 26，targetSdk 36），versionName 取 libs.versions.appVersionName、versionCode 为 appVersionCode 常量，release 签名读 keystore.properties，依赖 :core 与 Compose，启用 Roborazzi
+  src/main/AndroidManifest.xml: 应用清单，声明 11 项权限（含 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS，无 INTERNET）、icon/roundIcon 指向自适应图标、MainActivity、RingActivity、AlarmRingingService 与四个 Receiver（系统重排含开机/时区/时间/应用更新四类广播）
   src/main/java/com/liyifan/onewake/AppContainer.kt: OneWakeApplication 与 Context.appContainer() 依赖容器，持有闹钟仓库、事件记录、会话存储、调度器、路由检测器与通知助手
   src/main/java/com/liyifan/onewake/MainActivity.kt: 入口 Activity，OneWakeViewModel 持有页面/闹钟/存储错误，Compose 页面切换、耳机设备名与蓝牙作音箱路由刷新、损坏重置、五项权限设置跳转与调度回调
   src/main/java/com/liyifan/onewake/RingActivity.kt: 锁屏可见的响铃页宿主，耳机通道读取当前设备名，长按确认后发送 Confirm，次要动作发送 Disarm
@@ -41,6 +41,20 @@ members:
   src/main/java/com/liyifan/onewake/ui/RingingScreen.kt: 响铃页纯展示组件（耳机通道显示设备名）、触摸与无障碍语义共用 1 秒长按门槛的「我醒了」按钮与「关闭并停用此闹钟」次要动作
   src/main/java/com/liyifan/onewake/ui/theme/OneWakeTheme.kt: 深色暖调 Compose 主题
   src/main/res/values/strings.xml: 全局字符串资源
+  src/main/res/values/colors.xml: 自适应图标背景纯色 ic_launcher_background（#14110F）
+  src/main/res/drawable/ic_launcher_foreground.xml: 自适应图标前景 vector（108dp 画布，耳机闹钟内容缩放至 66dp 安全圆内，线宽加粗 15%）
+  src/main/res/mipmap-anydpi-v26/ic_launcher.xml: 默认自适应图标（纯色背景 + 前景 vector）
+  src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml: 圆形自适应图标（纯色背景 + 前景 vector）
+  src/main/res/mipmap-mdpi/ic_launcher.png: 48px legacy 兜底图标
+  src/main/res/mipmap-mdpi/ic_launcher_round.png: 48px round 兜底图标
+  src/main/res/mipmap-hdpi/ic_launcher.png: 72px legacy 兜底图标
+  src/main/res/mipmap-hdpi/ic_launcher_round.png: 72px round 兜底图标
+  src/main/res/mipmap-xhdpi/ic_launcher.png: 96px legacy 兜底图标
+  src/main/res/mipmap-xhdpi/ic_launcher_round.png: 96px round 兜底图标
+  src/main/res/mipmap-xxhdpi/ic_launcher.png: 144px legacy 兜底图标
+  src/main/res/mipmap-xxhdpi/ic_launcher_round.png: 144px round 兜底图标
+  src/main/res/mipmap-xxxhdpi/ic_launcher.png: 192px legacy 兜底图标
+  src/main/res/mipmap-xxxhdpi/ic_launcher_round.png: 192px round 兜底图标
   src/main/res/raw/ring_crescendo.wav: 内置渐强闹铃音（16kHz 单声道，6 段递增振幅）
   src/test/java/com/liyifan/onewake/platform/OutputRouteClassifierTest.kt: 输出路由分类、R11 耳机设备定位/类型校验与蓝牙作音箱规则测试
   src/test/java/com/liyifan/onewake/platform/SpeakerRouteSelectorTest.kt: R10 内置扬声器选择测试

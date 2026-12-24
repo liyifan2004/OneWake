@@ -7,3 +7,5 @@ local.properties
 *.iml
 .kotlin/
 .claude/settings.local.json
+keystore/
+keystore.properties

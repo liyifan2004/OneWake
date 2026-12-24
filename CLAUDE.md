@@ -8,9 +8,12 @@
 |---|---|
 | `01`–`06` | 产品文档（定位、引擎规则、功能分层、竞品、待决策、Drift 存档） |
 | `07-MVP规格.md` | **MVP 唯一事实源**。范围、数据模型、规则、UI、门禁、任务卡 |
+| `design/icons/` | 图标源文件：候选 A/A-min/C、最终图标 `final/`（SVG 源与各尺寸渲染预览） |
 | `core/` | 纯 Kotlin JVM：数据模型、唤醒引擎（纯函数 reducer）、闹钟仓库 |
-| `app/` | Android：调度、路由检测、响铃服务、Compose UI |
+| `app/` | Android：调度、路由检测、响铃服务、Compose UI、自适应图标资源 |
 | `scripts/gate.sh` | 一条命令跑完门禁 |
+| `scripts/release.sh` | 本地发版：门禁 → assembleRelease → apksigner 校验，输出 APK 路径、SHA-256 与签名主体 |
+| `scripts/render-icons.sh` | 从 `design/icons/final/*.svg` 渲染 mipmap 与预览 PNG |
 
 ## 环境
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+[INPUT]: 无外部依赖
+[OUTPUT]: 提供自适应图标背景纯色 ic_launcher_background（#14110F）
+[POS]: 图标颜色资源；仅被 mipmap-anydpi-v26/ic_launcher*.xml 的 background 层引用
+[PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+-->
+<resources>
+    <color name="ic_launcher_background">#14110F</color>
+</resources>

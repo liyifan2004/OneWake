@@ -1,10 +1,23 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.roborazzi)
+}
+
+// 版本号：versionName 唯一来源是 gradle/libs.versions.toml 的 appVersionName；versionCode 为本地常量。
+val appVersionCode = 1
+
+// 发布签名：密钥与口令在仓库根目录的 keystore.properties（已进 .gitignore）。
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val releaseSigningReady = keystorePropertiesFile.exists()
+val keystoreProperties = Properties().apply {
+    if (releaseSigningReady) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
 }
 
 // golden 截图输出到源码树，可在 record/verify 间复用。
@@ -25,6 +38,10 @@ gradle.taskGraph.whenReady {
             }
         }
     }
+    val releaseTaskNames = listOf("assembleRelease", "bundleRelease")
+    if (!releaseSigningReady && allTasks.any { it.name in releaseTaskNames }) {
+        throw GradleException("缺少 keystore.properties：请先按 07-MVP规格.md §11.2 生成发布密钥与 keystore.properties")
+    }
 }
 
 android {
@@ -35,13 +52,27 @@ android {
         applicationId = "com.liyifan.onewake"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = libs.versions.appVersionName.get()
+    }
+
+    signingConfigs {
+        create("release") {
+            if (releaseSigningReady) {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (releaseSigningReady) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
