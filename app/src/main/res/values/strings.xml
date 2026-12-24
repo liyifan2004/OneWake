@@ -22,6 +22,7 @@
     <string name="disconnect_notification_text">闹钟将在 %1$s 响铃，耳机未连接</string>
     <string name="ring_confirm_hint">长按 1 秒</string>
     <string name="ring_label_default">该起床了</string>
+    <string name="light_wake_place_hint">请将手机屏幕朝上放置</string>
 
     <string name="home_title">独醒</string>
     <string name="home_events_entry">记录</string>
@@ -94,6 +95,10 @@
     <string name="edit_disconnect_window">提醒窗口（分钟）</string>
     <string name="edit_disconnect_debounce">防抖（秒）</string>
     <string name="edit_auto_volume">自动把闹钟音量提高到 60%</string>
+    <string name="edit_light_wake">光唤醒</string>
+    <string name="edit_light_wake_switch">开启光唤醒</string>
+    <string name="edit_light_wake_lead_option">提前 %1$d 分钟</string>
+    <string name="edit_light_wake_risk">开启后会提前点亮屏幕：从黑渐亮到暖白、不出声。耗电会增加，OLED 屏幕长时间高亮有烧屏风险。</string>
     <string name="edit_time_confirm">确定</string>
     <string name="edit_time_cancel">取消</string>
 

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 Alarm/Mode、AlarmFormatting 与 java.time.DayOfWeek/UUID
-// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一、进阶折叠参数（含蓝牙音频设备当作音箱开关），系统返回键回到首页；草稿用 rememberSaveable 在配置变更后保留
+// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一、光唤醒开关与提前量选择（含耗电与 OLED 烧屏风险说明）、进阶折叠参数，系统返回键回到首页；草稿用 rememberSaveable 在配置变更后保留
 // [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -93,6 +93,7 @@ fun AlarmEditScreen(
             },
         )
         ModeSection(mode = draft.mode, onModeChange = { draft = draft.copy(mode = it) })
+        LightWakeSection(draft = draft, onDraftChange = { draft = it })
         AdvancedToggle(expanded = advancedExpanded, onToggle = { advancedExpanded = !advancedExpanded })
         if (advancedExpanded) {
             AdvancedSection(draft = draft, onDraftChange = { draft = it })
@@ -217,6 +218,41 @@ private fun ModeSection(mode: Mode, onModeChange: (Mode) -> Unit) {
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LightWakeSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+    SectionContainer(title = stringResource(R.string.edit_light_wake)) {
+        SwitchRow(
+            title = stringResource(R.string.edit_light_wake_switch),
+            checked = draft.lightWakeEnabled,
+            onCheckedChange = { enabled ->
+                val lead = if (enabled && draft.lightWakeLeadMinutes == 0) {
+                    Alarm.DEFAULT_LIGHT_WAKE_LEAD_MINUTES
+                } else {
+                    draft.lightWakeLeadMinutes
+                }
+                onDraftChange(draft.copy(lightWakeEnabled = enabled, lightWakeLeadMinutes = lead))
+            },
+        )
+        if (draft.lightWakeEnabled) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Alarm.LIGHT_WAKE_LEAD_OPTIONS.filter { it > 0 }.sorted().forEach { minutes ->
+                    FilterChip(
+                        selected = draft.lightWakeLeadMinutes == minutes,
+                        onClick = { onDraftChange(draft.copy(lightWakeLeadMinutes = minutes)) },
+                        label = { Text(stringResource(R.string.edit_light_wake_lead_option, minutes)) },
+                    )
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.edit_light_wake_risk),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -418,6 +454,8 @@ private data class AlarmDraft(
     val autoVolume: Boolean,
     val enabled: Boolean,
     val bluetoothDevicesAreSpeakers: Boolean,
+    val lightWakeEnabled: Boolean,
+    val lightWakeLeadMinutes: Int,
 ) {
     fun toAlarm(): Alarm = Alarm(
         id = id ?: UUID.randomUUID().toString(),
@@ -434,6 +472,8 @@ private data class AlarmDraft(
         disconnectAlertDebounceSeconds = debounceSeconds,
         autoVolume = autoVolume,
         bluetoothDevicesAreSpeakers = bluetoothDevicesAreSpeakers,
+        lightWakeEnabled = lightWakeEnabled,
+        lightWakeLeadMinutes = lightWakeLeadMinutes,
     )
 }
 
@@ -455,6 +495,8 @@ private val AlarmDraftSaver: Saver<AlarmDraft, Any> = mapSaver(
             "autoVolume" to draft.autoVolume,
             "enabled" to draft.enabled,
             "bluetoothDevicesAreSpeakers" to draft.bluetoothDevicesAreSpeakers,
+            "lightWakeEnabled" to draft.lightWakeEnabled,
+            "lightWakeLeadMinutes" to draft.lightWakeLeadMinutes,
         )
     },
     restore = { values ->
@@ -478,6 +520,8 @@ private val AlarmDraftSaver: Saver<AlarmDraft, Any> = mapSaver(
             autoVolume = values["autoVolume"] as Boolean,
             enabled = values["enabled"] as Boolean,
             bluetoothDevicesAreSpeakers = values["bluetoothDevicesAreSpeakers"] as Boolean,
+            lightWakeEnabled = values["lightWakeEnabled"] as Boolean,
+            lightWakeLeadMinutes = values["lightWakeLeadMinutes"] as Int,
         )
     },
 )
@@ -498,6 +542,8 @@ private fun newDraft(): AlarmDraft = AlarmDraft(
     autoVolume = true,
     enabled = true,
     bluetoothDevicesAreSpeakers = false,
+    lightWakeEnabled = false,
+    lightWakeLeadMinutes = Alarm.DEFAULT_LIGHT_WAKE_LEAD_MINUTES,
 )
 
 private fun Alarm.toDraft(): AlarmDraft = AlarmDraft(
@@ -516,6 +562,8 @@ private fun Alarm.toDraft(): AlarmDraft = AlarmDraft(
     autoVolume = autoVolume,
     enabled = enabled,
     bluetoothDevicesAreSpeakers = bluetoothDevicesAreSpeakers,
+    lightWakeEnabled = lightWakeEnabled,
+    lightWakeLeadMinutes = lightWakeLeadMinutes,
 )
 
 private fun choiceFor(days: Set<DayOfWeek>): RepeatChoice = when {

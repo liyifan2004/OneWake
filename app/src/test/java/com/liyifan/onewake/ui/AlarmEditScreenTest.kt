@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、AlarmEditScreen 与 core 包 Alarm
-// [OUTPUT]: 提供进阶设置测试：「把蓝牙音频设备当作音箱」默认关闭，切换后随保存回传 Alarm
+// [OUTPUT]: 提供进阶设置与光唤醒测试：「把蓝牙音频设备当作音箱」默认关闭，光唤醒默认关闭且提前量默认 10，切换与提前量选择随保存回传 Alarm
 // [POS]: ui 组件测试。验证草稿字段默认值、开关交互与保存映射。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.ui.theme.OneWakeTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -66,5 +67,49 @@ class AlarmEditScreenTest {
 
         assertNotNull(saved)
         assertTrue(saved?.bluetoothDevicesAreSpeakers == true)
+    }
+
+    @Test
+    fun light_wake_defaults_to_off_with_ten_minute_lead() {
+        var saved: Alarm? = null
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = { saved = it },
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("保存").performClick()
+
+        assertNotNull(saved)
+        assertFalse(saved?.lightWakeEnabled == true)
+        assertEquals(10, saved?.lightWakeLeadMinutes)
+    }
+
+    @Test
+    fun toggling_light_wake_and_choosing_lead_saves_values() {
+        var saved: Alarm? = null
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = { saved = it },
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("开启光唤醒").performClick()
+        composeRule.onNodeWithText("提前 15 分钟").performClick()
+        composeRule.onNodeWithText("保存").performClick()
+
+        assertNotNull(saved)
+        assertTrue(saved?.lightWakeEnabled == true)
+        assertEquals(15, saved?.lightWakeLeadMinutes)
     }
 }

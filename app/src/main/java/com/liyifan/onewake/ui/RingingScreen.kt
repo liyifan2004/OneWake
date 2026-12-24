@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose Material3、foundation/gestures、ui.semantics、R.string、core 包 Alarm/OutputChannel/ConfirmPolicy
-// [OUTPUT]: 提供 RingingScreen 与 WakeConfirmButton（触摸与无障碍语义都需保持长按 1 秒才确认）
-// [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；通道提示随引擎当前输出通道变化并在耳机通道显示设备名；语义 onClick 与触摸共用同一长按时序，不能绕过 R6。
+// [INPUT]: 依赖 Compose Material3、foundation/gestures、ui.semantics、ui.graphics.Color、R.string、core 包 Alarm/OutputChannel/ConfirmPolicy 与 LightWakeScreen 的配色函数
+// [OUTPUT]: 提供 RingingScreen 与 WakeConfirmButton（触摸与无障碍语义都需保持长按 1 秒才确认），支持光唤醒暖色背景下的配色覆盖
+// [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；通道提示随引擎当前输出通道变化并在耳机通道显示设备名；语义 onClick 与触摸共用同一长按时序，不能绕过 R6；光唤醒开启时以 lightProgress 延续渐变背景与深色内容，避免屏幕突然变黑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,11 +61,13 @@ fun RingingScreen(
     onDisarm: () -> Unit,
     modifier: Modifier = Modifier,
     headphoneDeviceName: String? = null,
+    lightProgress: Float? = null,
 ) {
+    val palette = ringingPalette(lightProgress)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(palette.background)
             .safeDrawingPadding()
             .padding(24.dp),
         contentAlignment = Alignment.Center,
@@ -74,35 +77,40 @@ fun RingingScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = formatAlarmTime(alarm),
-                color = MaterialTheme.colorScheme.onBackground,
+                text = formatAlarmTimeOrPlaceholder(alarm),
+                color = palette.onBackground,
                 fontSize = 88.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
             )
             Text(
                 text = alarm?.label?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ring_label_default),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = palette.secondary,
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
                 text = channelText(channel, headphoneDeviceName),
-                color = MaterialTheme.colorScheme.primary,
+                color = palette.accent,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
             )
             Box(modifier = Modifier.padding(top = 24.dp)) {
-                WakeConfirmButton(onConfirmed = onConfirmed)
+                WakeConfirmButton(
+                    onConfirmed = onConfirmed,
+                    trackColor = palette.confirmTrack,
+                    textColor = palette.confirmText,
+                    accentColor = palette.accent,
+                )
             }
             Text(
                 text = stringResource(R.string.ring_confirm_hint),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = palette.secondary,
                 style = MaterialTheme.typography.bodyLarge,
             )
             TextButton(onClick = onDisarm) {
                 Text(
                     text = stringResource(R.string.action_disarm_and_disable),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = palette.secondary,
                 )
             }
         }
@@ -114,6 +122,9 @@ fun WakeConfirmButton(
     onConfirmed: () -> Unit,
     modifier: Modifier = Modifier,
     holdMillis: Long = ConfirmPolicy.REQUIRED_HOLD_MILLIS,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     val holdState = remember { ConfirmHoldState() }
     val currentOnConfirmed by rememberUpdatedState(onConfirmed)
@@ -143,7 +154,13 @@ fun WakeConfirmButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        ConfirmButtonVisual(progress = holdState.progress, label = confirmLabel)
+        ConfirmButtonVisual(
+            progress = holdState.progress,
+            label = confirmLabel,
+            trackColor = trackColor,
+            textColor = textColor,
+            accentColor = accentColor,
+        )
     }
 }
 
@@ -211,10 +228,15 @@ private fun Modifier.confirmHoldGesture(
 }
 
 @Composable
-private fun ConfirmButtonVisual(progress: Float, label: String) {
-    val primary = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val textColor = MaterialTheme.colorScheme.onSurface
+private fun ConfirmButtonVisual(
+    progress: Float,
+    label: String,
+    trackColor: Color,
+    textColor: Color,
+    accentColor: Color,
+) {
+    val primary = accentColor
+    val track = trackColor
     Box(contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(color = track)
@@ -260,12 +282,39 @@ private fun channelTextRes(channel: OutputChannel): Int = when (channel) {
     OutputChannel.NONE -> R.string.ring_text_none
 }
 
-private fun formatAlarmTime(alarm: Alarm?): String {
-    if (alarm == null) {
-        return "--:--"
+private data class RingingPalette(
+    val background: Color,
+    val onBackground: Color,
+    val secondary: Color,
+    val accent: Color,
+    val confirmTrack: Color,
+    val confirmText: Color,
+)
+
+@Composable
+private fun ringingPalette(lightProgress: Float?): RingingPalette {
+    if (lightProgress == null) {
+        return RingingPalette(
+            background = MaterialTheme.colorScheme.background,
+            onBackground = MaterialTheme.colorScheme.onBackground,
+            secondary = MaterialTheme.colorScheme.onSurfaceVariant,
+            accent = MaterialTheme.colorScheme.primary,
+            confirmTrack = MaterialTheme.colorScheme.surfaceVariant,
+            confirmText = MaterialTheme.colorScheme.onSurface,
+        )
     }
-    return "%02d:%02d".format(alarm.hour, alarm.minute)
+    val content = lightContentColor(lightProgress)
+    return RingingPalette(
+        background = lightBackgroundColor(lightProgress),
+        onBackground = content,
+        secondary = content.copy(alpha = SECONDARY_ALPHA),
+        accent = content,
+        confirmTrack = content.copy(alpha = CONFIRM_TRACK_ALPHA),
+        confirmText = content,
+    )
 }
 
 private val CONFIRM_BUTTON_SIZE = 200.dp
 private val RING_STROKE_WIDTH = 10.dp
+private const val SECONDARY_ALPHA = 0.78f
+private const val CONFIRM_TRACK_ALPHA = 0.14f

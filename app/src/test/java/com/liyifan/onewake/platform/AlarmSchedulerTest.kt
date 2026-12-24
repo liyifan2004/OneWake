@@ -49,6 +49,8 @@ class AlarmSchedulerTest {
         days: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
         enabled: Boolean = true,
         mode: Mode = Mode.FALLBACK,
+        lightWakeEnabled: Boolean = false,
+        lightWakeLeadMinutes: Int = Alarm.DEFAULT_LIGHT_WAKE_LEAD_MINUTES,
     ): Alarm = Alarm(
         id = id,
         hour = hour,
@@ -57,6 +59,8 @@ class AlarmSchedulerTest {
         enabled = enabled,
         label = "起床",
         mode = mode,
+        lightWakeEnabled = lightWakeEnabled,
+        lightWakeLeadMinutes = lightWakeLeadMinutes,
     )
 
     @Suppress("DEPRECATION")
@@ -68,6 +72,8 @@ class AlarmSchedulerTest {
     private fun startTrigger(alarmId: String): Long? = scheduled(alarmId, AlarmIntents.ACTION_ALARM_START)?.triggerAtMs
 
     private fun deadlineTrigger(alarmId: String): Long? = scheduled(alarmId, AlarmIntents.ACTION_ALARM_DEADLINE)?.triggerAtMs
+
+    private fun lightTrigger(alarmId: String): Long? = scheduled(alarmId, AlarmIntents.ACTION_OPEN_LIGHT_WAKE)?.triggerAtMs
 
     @Test
     fun schedule_registers_start_and_deadline_for_next_occurrence() {
@@ -163,5 +169,45 @@ class AlarmSchedulerTest {
             AlarmSchedule.nextTriggerMillis(alarm, nowMillis, zone),
             startTrigger("a1"),
         )
+    }
+
+    @Test
+    fun light_wake_schedules_lead_minutes_before_start() {
+        val alarm = dailyAlarm(lightWakeEnabled = true, lightWakeLeadMinutes = 10)
+        scheduler.schedule(alarm)
+
+        val start = localMillis(2026, 12, 22, 7, 30)
+        assertEquals(start - 10 * 60_000L, lightTrigger("a1"))
+        assertEquals(start, startTrigger("a1"))
+    }
+
+    @Test
+    fun light_wake_disabled_or_zero_lead_schedules_nothing() {
+        scheduler.schedule(dailyAlarm(lightWakeEnabled = false))
+        assertNull(lightTrigger("a1"))
+
+        scheduler.schedule(dailyAlarm(lightWakeEnabled = true, lightWakeLeadMinutes = 0))
+        assertNull(lightTrigger("a1"))
+    }
+
+    @Test
+    fun light_wake_cancels_with_alarm() {
+        scheduler.schedule(dailyAlarm(lightWakeEnabled = true, lightWakeLeadMinutes = 15))
+        assertTrue(lightTrigger("a1") != null)
+
+        scheduler.cancel("a1")
+
+        assertNull(lightTrigger("a1"))
+    }
+
+    @Test
+    fun r13_next_repeat_registers_next_light_wake() {
+        val alarm = dailyAlarm(lightWakeEnabled = true, lightWakeLeadMinutes = 20)
+        scheduler.schedule(alarm)
+        val startAt = localMillis(2026, 12, 22, 7, 30)
+
+        scheduler.onSessionStarted(alarm, startAt)
+
+        assertEquals(localMillis(2026, 12, 23, 7, 10), lightTrigger("a1"))
     }
 }

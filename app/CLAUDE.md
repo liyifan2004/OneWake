@@ -7,11 +7,11 @@ members:
   src/main/AndroidManifest.xml: 应用清单，声明 11 项权限（含 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS，无 INTERNET）、icon/roundIcon 指向自适应图标、MainActivity、RingActivity、AlarmRingingService 与四个 Receiver（系统重排含开机/时区/时间/应用更新四类广播）
   src/main/java/com/liyifan/onewake/AppContainer.kt: OneWakeApplication 与 Context.appContainer() 依赖容器，持有闹钟仓库、事件记录、会话存储、调度器、路由检测器与通知助手
   src/main/java/com/liyifan/onewake/MainActivity.kt: 入口 Activity，OneWakeViewModel 持有页面/闹钟/存储错误，Compose 页面切换、耳机设备名与蓝牙作音箱路由刷新、损坏重置、五项权限设置跳转与调度回调
-  src/main/java/com/liyifan/onewake/RingActivity.kt: 锁屏可见的响铃页宿主，耳机通道读取当前设备名，长按确认后发送 Confirm，次要动作发送 Disarm
+  src/main/java/com/liyifan/onewake/RingActivity.kt: 锁屏可见的响铃与光唤醒宿主：光唤醒页全屏沉浸、窗口亮度 0.02→1.0、背景渐变并在 T_start 后直接承接响铃页；耳机通道读取当前设备名，长按确认后发送 Confirm，次要动作发送 Disarm
   src/main/java/com/liyifan/onewake/TrialRoute.kt: 试跑页宿主，监听路由广播转交 TrialSession，ON_STOP 进入后台即停止并返回，按阶段渲染 TrialScreen
   src/main/java/com/liyifan/onewake/TrialSession.kt: 试跑会话状态持有者，10 秒倒计时后用严格静音引擎模拟输出，结束/后台停止/清理时停止输出并恢复被调高的音量
-  src/main/java/com/liyifan/onewake/platform/AlarmIntents.kt: 闹钟动作常量、extra 键与 PendingIntent 工厂
-  src/main/java/com/liyifan/onewake/platform/AlarmScheduler.kt: AlarmManager 调度器，登记 T_start/T_deadline，常规刷新跳过响铃中闹钟并保护其 deadline（R13），Start 时登记下次重复
+  src/main/java/com/liyifan/onewake/platform/AlarmIntents.kt: 闹钟与光唤醒动作常量、extra 键与 PendingIntent 工厂（含 lightWakePendingIntent）
+  src/main/java/com/liyifan/onewake/platform/AlarmScheduler.kt: AlarmManager 调度器，登记 T_start/T_deadline/光唤醒入口（T_start − L），常规刷新跳过响铃中闹钟并保护其 deadline（R13），Start 时登记下次重复
   src/main/java/com/liyifan/onewake/platform/OutputRouteClassifier.kt: 以输出设备类型集合判定 HEADPHONE/SPEAKER、定位耳机设备与校验 routedDevice 类型的纯规则，支持蓝牙设备按音箱处理
   src/main/java/com/liyifan/onewake/platform/RouteDetector.kt: 每次查询 GET_DEVICES_OUTPUTS 的实际路由检测器，返回内置扬声器、耳机设备与耳机设备名，支持蓝牙作音箱开关
   src/main/java/com/liyifan/onewake/platform/SpeakerRouteSelector.kt: R10 纯规则，在输出设备列表中定位内置扬声器下标
@@ -27,18 +27,19 @@ members:
   src/main/java/com/liyifan/onewake/platform/BootCompletedReceiver.kt: 开机、时区变化、时间变化与应用更新后重排所有启用闹钟
   src/main/java/com/liyifan/onewake/platform/DisconnectAlertReceiver.kt: 耳机断开广播入口，仅处理 HEADSET_PLUG 与 A2DP 连接状态广播，按窗口排期防抖复查
   src/main/java/com/liyifan/onewake/platform/DisconnectRecheckReceiver.kt: 防抖到期复查并用引擎 R4 判定，按持久化标记保证窗口内只提醒一次
-  src/main/java/com/liyifan/onewake/ui/AlarmFormatting.kt: 时间与兜底时刻格式化、有序星期与下一启用闹钟选择纯函数
+  src/main/java/com/liyifan/onewake/ui/AlarmFormatting.kt: 时间与兜底时刻格式化、闹钟时间占位符、有序星期与下一启用闹钟选择纯函数
   src/main/java/com/liyifan/onewake/ui/AlarmListActions.kt: 列表页回调集合数据类
   src/main/java/com/liyifan/onewake/ui/BedtimeStatusUi.kt: 睡前状态卡数据类（耳机连接、耳机设备名、下一个闹钟、音量、降级标记）
   src/main/java/com/liyifan/onewake/ui/BedtimeStatusCard.kt: 睡前状态卡（实时路由与耳机设备名、将如何响、音量状态、降级提示、试跑按钮），无启用闹钟时只显示一次提示
   src/main/java/com/liyifan/onewake/ui/AlarmListScreen.kt: 首页闹钟列表、条件句规则、开关、新建按钮与存储错误时的「重置数据」入口
-  src/main/java/com/liyifan/onewake/ui/AlarmEditScreen.kt: 新建/编辑页，时间、重复、模式三选一与进阶折叠参数（含蓝牙音频设备当作音箱开关），草稿 rememberSaveable 保留，系统返回键回到首页
+  src/main/java/com/liyifan/onewake/ui/AlarmEditScreen.kt: 新建/编辑页，时间、重复、模式三选一、光唤醒开关与提前量选择（含耗电与 OLED 烧屏风险说明）与进阶折叠参数（含蓝牙音频设备当作音箱开关），草稿 rememberSaveable 保留，系统返回键回到首页
+  src/main/java/com/liyifan/onewake/ui/LightWakeScreen.kt: 光唤醒页纯展示组件与背景/内容色函数（#000000 到 #FFF1DC 渐变、显示「请将手机屏幕朝上放置」）
   src/main/java/com/liyifan/onewake/ui/PermissionGuideItem.kt: 权限引导条目数据类
   src/main/java/com/liyifan/onewake/ui/PermissionGuideScreen.kt: 权限引导页纯展示组件，系统返回键回到首页
   src/main/java/com/liyifan/onewake/ui/EventLogScreen.kt: 事件记录页（最近 200 条倒序），alarmId 显示为时间 + 备注（回退短 id），试跑与恢复事件本地化
   src/main/java/com/liyifan/onewake/ui/TrialPhase.kt: 试跑阶段枚举
   src/main/java/com/liyifan/onewake/ui/TrialScreen.kt: 试跑页纯展示组件（倒计时、试跑中、试跑完成）
-  src/main/java/com/liyifan/onewake/ui/RingingScreen.kt: 响铃页纯展示组件（耳机通道显示设备名）、触摸与无障碍语义共用 1 秒长按门槛的「我醒了」按钮与「关闭并停用此闹钟」次要动作
+  src/main/java/com/liyifan/onewake/ui/RingingScreen.kt: 响铃页纯展示组件（耳机通道显示设备名）、触摸与无障碍语义共用 1 秒长按门槛的「我醒了」按钮与「关闭并停用此闹钟」次要动作，支持光唤醒暖色背景配色覆盖
   src/main/java/com/liyifan/onewake/ui/theme/OneWakeTheme.kt: 深色暖调 Compose 主题
   src/main/res/values/strings.xml: 全局字符串资源
   src/main/res/values/colors.xml: 自适应图标背景纯色 ic_launcher_background（#14110F）
@@ -67,9 +68,9 @@ members:
   src/test/java/com/liyifan/onewake/TrialRouteLifecycleTest.kt: 试跑页 ON_STOP 即停止测试
   src/test/java/com/liyifan/onewake/PermissionGuideFlowTest.kt: 五项权限引导与全屏通知/电池申请跳转测试
   src/test/java/com/liyifan/onewake/ConfigChangeTest.kt: 配置变更后当前页面与编辑草稿保留测试
-  src/test/java/com/liyifan/onewake/ui/AlarmEditScreenTest.kt: 蓝牙音频设备当作音箱开关默认值与保存测试
+  src/test/java/com/liyifan/onewake/ui/AlarmEditScreenTest.kt: 蓝牙音频设备当作音箱开关与光唤醒开关/提前量默认值及保存测试
   src/test/java/com/liyifan/onewake/ui/AlarmListScreenTest.kt: 存储错误「重置数据」入口测试
-  src/test/java/com/liyifan/onewake/platform/AlarmSchedulerTest.kt: R13 调度测试（刷新跳过响铃闹钟、Start 登记下次重复、deadline 槽位轮换）
+  src/test/java/com/liyifan/onewake/platform/AlarmSchedulerTest.kt: R13 调度测试（刷新跳过响铃闹钟、Start 登记下次重复、deadline 槽位轮换）与光唤醒 T_start − L 登记/取消测试
   src/test/java/com/liyifan/onewake/platform/AlarmRingingServiceTest.kt: 响铃服务测试（R12 会话持久化与恢复、先 startForeground、R14 直接拉起响铃页）
   src/test/java/com/liyifan/onewake/platform/DisconnectRecheckReceiverTest.kt: R4 断连复查去重与单条事件日志测试
   src/test/java/com/liyifan/onewake/platform/BootCompletedReceiverTest.kt: 四类系统广播重排与非白名单动作忽略测试

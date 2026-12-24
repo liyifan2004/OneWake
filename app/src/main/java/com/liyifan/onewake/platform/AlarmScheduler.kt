@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 android.app.AlarmManager、core 包 Alarm/AlarmSchedule 与 AlarmIntents
-// [OUTPUT]: 提供 AlarmScheduler：schedule/cancel/cancelDeadline/scheduleAll/onSessionStarted/onDeadlineElapsed/scheduleDisconnectRecheck/cancelDisconnectRecheck 与 canScheduleExactAlarms
-// [POS]: platform 包的调度器。T_start 与 T_deadline 分别登记；常规刷新跳过正在响铃的闹钟（R13）；无精确闹钟权限时降级为 setWindow 供 UI 提示。
+// [OUTPUT]: 提供 AlarmScheduler：schedule/cancel/cancelDeadline/scheduleAll/onSessionStarted/onDeadlineElapsed/scheduleDisconnectRecheck/cancelDisconnectRecheck 与 canScheduleExactAlarms；启用光唤醒时同时登记 T_start − L 的亮屏入口
+// [POS]: platform 包的调度器。T_start、T_deadline 与光唤醒入口分别登记；常规刷新跳过正在响铃的闹钟（R13）；无精确闹钟权限时降级为 setWindow 供 UI 提示。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -76,6 +76,7 @@ class AlarmScheduler(
 
     private fun cancelStart(alarmId: String) {
         alarmManager.cancel(AlarmIntents.startPendingIntent(context, alarmId))
+        alarmManager.cancel(AlarmIntents.lightWakePendingIntent(context, alarmId, 0L, 0L))
     }
 
     private fun scheduleNextStartAfter(alarm: Alarm, afterMillis: Long) {
@@ -88,6 +89,20 @@ class AlarmScheduler(
 
     private fun scheduleStart(alarm: Alarm, startAtMillis: Long) {
         scheduleTrigger(AlarmIntents.startPendingIntent(context, alarm.id), startAtMillis)
+        scheduleLightIfAny(alarm, startAtMillis)
+    }
+
+    private fun scheduleLightIfAny(alarm: Alarm, startAtMillis: Long) {
+        val leadMinutes = alarm.effectiveLightWakeLeadMinutes()
+        if (leadMinutes <= 0) {
+            return
+        }
+        val leadMillis = leadMinutes * MILLIS_PER_MINUTE
+        val lightAtMillis = startAtMillis - leadMillis
+        scheduleTrigger(
+            AlarmIntents.lightWakePendingIntent(context, alarm.id, lightAtMillis, leadMillis),
+            lightAtMillis,
+        )
     }
 
     private fun scheduleDeadlineIfAny(alarm: Alarm, startAtMillis: Long) {
@@ -110,5 +125,6 @@ class AlarmScheduler(
 
     companion object {
         const val DEGRADED_WINDOW_MILLIS = 60_000L
+        private const val MILLIS_PER_MINUTE = 60_000L
     }
 }

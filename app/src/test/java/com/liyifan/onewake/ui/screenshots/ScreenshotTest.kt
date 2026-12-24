@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、TrialScreen、EventLogScreen 与样例数据
-// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置）、编辑页（折叠/进阶含蓝牙音箱开关）、权限引导（五项）、响铃页（耳机含设备名/扬声器）、试跑（倒计时/试跑中）、事件记录页共 13 张深色截图
+// [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen 与样例数据
+// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置）、编辑页（折叠/进阶含蓝牙音箱开关）、权限引导（五项）、响铃页（耳机含设备名/扬声器/贪睡按钮/光唤醒背景）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页共 18 张深色截图
 // [POS]: ui/screenshots 的 Roborazzi 截图测试。仅在 recordRoborazzi/verifyRoborazzi 任务下执行；图片输出到 app/src/test/screenshots。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
@@ -17,6 +17,7 @@ import com.liyifan.onewake.ui.AlarmListActions
 import com.liyifan.onewake.ui.AlarmListScreen
 import com.liyifan.onewake.ui.BedtimeStatusUi
 import com.liyifan.onewake.ui.EventLogScreen
+import com.liyifan.onewake.ui.LightWakeScreen
 import com.liyifan.onewake.ui.PermissionGuideItem
 import com.liyifan.onewake.ui.PermissionGuideScreen
 import com.liyifan.onewake.ui.RingingScreen
@@ -251,6 +252,53 @@ class ScreenshotTest {
             }
         }
         composeRule.onRoot().captureRoboImage("ringing_speaker_dark.png")
+    }
+
+    @Test
+    fun ringing_light_wake_bright_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                RingingScreen(
+                    alarm = sampleAlarms.first(),
+                    channel = OutputChannel.HEADPHONE,
+                    onConfirmed = {},
+                    onDisarm = {},
+                    headphoneDeviceName = "AirPods",
+                    lightProgress = 1f,
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("ringing_light_wake_bright_dark.png")
+    }
+
+    @Test
+    fun light_wake_early_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                LightWakeScreen(progress = 0.02f, alarm = sampleAlarms.first())
+            }
+        }
+        composeRule.onRoot().captureRoboImage("light_wake_early_dark.png")
+    }
+
+    @Test
+    fun light_wake_mid_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                LightWakeScreen(progress = 0.35f, alarm = sampleAlarms.first())
+            }
+        }
+        composeRule.onRoot().captureRoboImage("light_wake_mid_dark.png")
+    }
+
+    @Test
+    fun light_wake_full_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                LightWakeScreen(progress = 1f, alarm = sampleAlarms.first())
+            }
+        }
+        composeRule.onRoot().captureRoboImage("light_wake_full_dark.png")
     }
 
     @Test

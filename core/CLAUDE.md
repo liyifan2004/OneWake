@@ -4,14 +4,15 @@ parent: ../CLAUDE.md
 
 members:
   build.gradle.kts: 纯 Kotlin JVM 模块构建，依赖 kotlinx.serialization 与 JUnit，无任何 Android 依赖
-  src/main/kotlin/com/liyifan/onewake/core/model/Alarm.kt: 数据模型 Alarm（含 bluetoothDevicesAreSpeakers）与 Mode/OutputChannel/RouteState/ConfirmMethod 枚举，含 effectiveDeadlineMinutes 模式解析与参数校验
+  src/main/kotlin/com/liyifan/onewake/core/model/Alarm.kt: 数据模型 Alarm（含 bluetoothDevicesAreSpeakers、光唤醒开关与提前量、贪睡分钟与上限）与 Mode/OutputChannel/RouteState/ConfirmMethod 枚举，含 effectiveDeadlineMinutes 模式解析、effectiveLightWakeLeadMinutes 与参数校验
   src/main/kotlin/com/liyifan/onewake/core/model/DayOfWeekSerializers.kt: java.time.DayOfWeek 与 Set<DayOfWeek> 的 JSON 序列化适配
   src/main/kotlin/com/liyifan/onewake/core/engine/Engine.kt: 唤醒引擎纯函数 reducer（reduce），处理 Arm/Disarm/RouteChanged/Start/Deadline/Confirm 与断连提醒事件，产出 EngineEffect
   src/main/kotlin/com/liyifan/onewake/core/engine/SessionRecovery.kt: R12 会话恢复纯规则，判定 Deadline 能否升级并重建 RINGING 初始状态
   src/main/kotlin/com/liyifan/onewake/core/rules/ConfirmPolicy.kt: R6 确认门槛纯规则（长按 1000ms）
   src/main/kotlin/com/liyifan/onewake/core/rules/DisconnectAlertPolicy.kt: R4 同一提醒窗口只提醒一次的纯判定
   src/main/kotlin/com/liyifan/onewake/core/rules/VolumePolicy.kt: R5 安全音量纯规则（低于 60% 且开关开启时提升到 60%）
-  src/main/kotlin/com/liyifan/onewake/core/schedule/AlarmSchedule.kt: 下一次触发时间、T_deadline 与断连提醒窗口的纯时间计算（支持指定 ZoneId）
+  src/main/kotlin/com/liyifan/onewake/core/rules/LightRamp.kt: 光唤醒亮度进度纯曲线（前 3 秒升到 8%，之后二次缓入到 100%，端点截断与 L=0）
+  src/main/kotlin/com/liyifan/onewake/core/schedule/AlarmSchedule.kt: 下一次触发时间、T_deadline、光唤醒触发时刻与断连提醒窗口的纯时间计算（支持指定 ZoneId）
   src/main/kotlin/com/liyifan/onewake/core/storage/Clock.kt: 时钟接口 Clock 与 SystemClock 默认实现
   src/main/kotlin/com/liyifan/onewake/core/storage/AlarmRepository.kt: 闹钟仓库接口（含 reset）与 StorageException
   src/main/kotlin/com/liyifan/onewake/core/storage/AtomicTextFile.kt: 带唯一临时后缀的共享原子文本写入帮手
@@ -24,8 +25,9 @@ members:
   src/test/kotlin/com/liyifan/onewake/core/engine/EdgeCasesTest.kt: E1/E2/E3/E10/E11/E13/E14 与 R15 边界测试（E2 与 E3 各自独立场景）
   src/test/kotlin/com/liyifan/onewake/core/rules/DisconnectAlertPolicyTest.kt: R4 去重窗口判定测试
   src/test/kotlin/com/liyifan/onewake/core/rules/VolumePolicyTest.kt: R5 测试
-  src/test/kotlin/com/liyifan/onewake/core/model/AlarmTest.kt: 模式与兜底分钟解析、参数校验测试
-  src/test/kotlin/com/liyifan/onewake/core/schedule/AlarmScheduleTest.kt: 下一次触发、兜底时刻、断连窗口与 DST/跨时区计算测试
+  src/test/kotlin/com/liyifan/onewake/core/rules/LightRampTest.kt: 光唤醒曲线端点、3 秒 8%、单调性、超界与 L=0 测试
+  src/test/kotlin/com/liyifan/onewake/core/model/AlarmTest.kt: 模式与兜底分钟解析、光唤醒与贪睡参数校验测试
+  src/test/kotlin/com/liyifan/onewake/core/schedule/AlarmScheduleTest.kt: 下一次触发、兜底时刻、光唤醒触发时刻、断连窗口与 DST/跨时区计算测试
   src/test/kotlin/com/liyifan/onewake/core/storage/JsonAlarmRepositoryTest.kt: 仓库读写、损坏隔离/备份恢复/重置、并发 upsert 与损坏文件测试
   src/test/kotlin/com/liyifan/onewake/core/storage/WakeSessionStoreTest.kt: 会话与断连标记持久化、清空与损坏回退测试
   src/test/kotlin/com/liyifan/onewake/core/storage/EventLogTest.kt: 事件记录、轮转与并发追加测试

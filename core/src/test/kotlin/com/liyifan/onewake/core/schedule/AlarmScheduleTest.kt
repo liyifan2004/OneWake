@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 schedule 包 AlarmSchedule、model 包与 testutil 夹具、java.time
-// [OUTPUT]: 提供下一次触发、T_deadline 计算、断连提醒窗口与 DST/跨时区重算的单元测试
+// [OUTPUT]: 提供下一次触发、T_deadline 计算、光唤醒触发时刻、断连提醒窗口与 DST/跨时区重算的单元测试
 // [POS]: schedule 包测试。显式传入固定 ZoneId 验证纯时间计算不依赖系统时钟。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.schedule
@@ -131,5 +131,25 @@ class AlarmScheduleTest {
         assertEquals(ZonedDateTime.of(2026, 12, 22, 7, 30, 0, 0, tokyo).toInstant().toEpochMilli(), tokyoTrigger)
         assertEquals(ZonedDateTime.of(2026, 12, 22, 7, 30, 0, 0, london).toInstant().toEpochMilli(), londonTrigger)
         assertTrue(tokyoTrigger != londonTrigger)
+    }
+
+    @Test
+    fun light_wake_triggers_lead_minutes_before_start() {
+        val start = millis(2026, 12, 22, 7, 30)
+        val alarm = alarm(lightWakeEnabled = true, lightWakeLeadMinutes = 10)
+
+        assertEquals(start - 10 * 60_000L, AlarmSchedule.lightWakeTriggerMillisOrNull(alarm, start))
+        assertEquals(
+            start - 20 * 60_000L,
+            AlarmSchedule.lightWakeTriggerMillisOrNull(alarm.copy(lightWakeLeadMinutes = 20), start),
+        )
+    }
+
+    @Test
+    fun light_wake_trigger_is_null_when_disabled_or_lead_zero() {
+        val start = millis(2026, 12, 22, 7, 30)
+
+        assertNull(AlarmSchedule.lightWakeTriggerMillisOrNull(alarm(), start))
+        assertNull(AlarmSchedule.lightWakeTriggerMillisOrNull(alarm(lightWakeEnabled = true, lightWakeLeadMinutes = 0), start))
     }
 }

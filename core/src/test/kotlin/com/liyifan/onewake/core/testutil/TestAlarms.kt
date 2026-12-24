@@ -24,6 +24,10 @@ fun alarm(
     disconnectAlertDebounceSeconds: Int = Alarm.DEFAULT_DISCONNECT_ALERT_DEBOUNCE_SECONDS,
     autoVolume: Boolean = true,
     bluetoothDevicesAreSpeakers: Boolean = false,
+    lightWakeEnabled: Boolean = false,
+    lightWakeLeadMinutes: Int = Alarm.DEFAULT_LIGHT_WAKE_LEAD_MINUTES,
+    snoozeMinutes: Int = Alarm.DEFAULT_SNOOZE_MINUTES,
+    snoozeMaxCount: Int = Alarm.DEFAULT_SNOOZE_MAX_COUNT,
 ): Alarm = Alarm(
     id = id,
     hour = hour,
@@ -39,6 +43,10 @@ fun alarm(
     disconnectAlertDebounceSeconds = disconnectAlertDebounceSeconds,
     autoVolume = autoVolume,
     bluetoothDevicesAreSpeakers = bluetoothDevicesAreSpeakers,
+    lightWakeEnabled = lightWakeEnabled,
+    lightWakeLeadMinutes = lightWakeLeadMinutes,
+    snoozeMinutes = snoozeMinutes,
+    snoozeMaxCount = snoozeMaxCount,
 )
 
 fun List<EngineEffect>.startOutputChannels(): List<com.liyifan.onewake.core.model.OutputChannel> = filterIsInstance<EngineEffect.StartOutput>().map { it.channel }
