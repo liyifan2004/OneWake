@@ -76,4 +76,10 @@ class AlarmTest {
     fun snooze_max_count_above_ten_is_rejected() {
         alarm(snoozeMaxCount = 11)
     }
+
+    @Test
+    fun custom_ringtone_defaults_to_null_and_round_trips_uri() {
+        assertEquals(null, alarm().ringtoneUri)
+        assertEquals("content://media/internal/audio/media/1", alarm(ringtoneUri = "content://media/internal/audio/media/1").ringtoneUri)
+    }
 }

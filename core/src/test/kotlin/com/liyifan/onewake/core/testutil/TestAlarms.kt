@@ -28,6 +28,9 @@ fun alarm(
     lightWakeLeadMinutes: Int = Alarm.DEFAULT_LIGHT_WAKE_LEAD_MINUTES,
     snoozeMinutes: Int = Alarm.DEFAULT_SNOOZE_MINUTES,
     snoozeMaxCount: Int = Alarm.DEFAULT_SNOOZE_MAX_COUNT,
+    disconnectAlertRepeatEnabled: Boolean = false,
+    disconnectAlertRepeatMinutes: Int = Alarm.DEFAULT_DISCONNECT_ALERT_REPEAT_MINUTES,
+    ringtoneUri: String? = null,
 ): Alarm = Alarm(
     id = id,
     hour = hour,
@@ -47,6 +50,9 @@ fun alarm(
     lightWakeLeadMinutes = lightWakeLeadMinutes,
     snoozeMinutes = snoozeMinutes,
     snoozeMaxCount = snoozeMaxCount,
+    disconnectAlertRepeatEnabled = disconnectAlertRepeatEnabled,
+    disconnectAlertRepeatMinutes = disconnectAlertRepeatMinutes,
+    ringtoneUri = ringtoneUri,
 )
 
 fun List<EngineEffect>.startOutputChannels(): List<com.liyifan.onewake.core.model.OutputChannel> = filterIsInstance<EngineEffect.StartOutput>().map { it.channel }

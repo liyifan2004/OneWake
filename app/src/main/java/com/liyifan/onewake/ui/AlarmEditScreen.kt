@@ -1,10 +1,18 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 Alarm/Mode、AlarmFormatting 与 java.time.DayOfWeek/UUID
-// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一、光唤醒开关与提前量选择（含耗电与 OLED 烧屏风险说明）、进阶折叠参数，系统返回键回到首页；草稿用 rememberSaveable 在配置变更后保留
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting 与 java.time.DayOfWeek/UUID
+// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一、光唤醒开关与提前量选择（含耗电与 OLED 烧屏风险说明）、自定义铃声（系统铃声选择器存 URI，可恢复内置渐强音）、进阶折叠参数（含断连提醒间隔重复 1–15 分钟），系统返回键回到首页；草稿用 rememberSaveable 在配置变更后保留
 // [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,12 +40,14 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -94,17 +104,13 @@ fun AlarmEditScreen(
         )
         ModeSection(mode = draft.mode, onModeChange = { draft = draft.copy(mode = it) })
         LightWakeSection(draft = draft, onDraftChange = { draft = it })
+        RingtoneSection(draft = draft, onDraftChange = { draft = it })
         AdvancedToggle(expanded = advancedExpanded, onToggle = { advancedExpanded = !advancedExpanded })
         if (advancedExpanded) {
             AdvancedSection(draft = draft, onDraftChange = { draft = it })
         }
         if (initialAlarm != null) {
-            TextButton(
-                onClick = { onDelete(initialAlarm) },
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            ) {
-                Text(text = stringResource(R.string.edit_delete), color = MaterialTheme.colorScheme.error)
-            }
+            DeleteAlarmButton(alarm = initialAlarm, onDelete = onDelete)
         }
     }
 
@@ -118,6 +124,16 @@ fun AlarmEditScreen(
             },
             onDismiss = { showTimePicker = false },
         )
+    }
+}
+
+@Composable
+private fun DeleteAlarmButton(alarm: Alarm, onDelete: (Alarm) -> Unit) {
+    TextButton(
+        onClick = { onDelete(alarm) },
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+    ) {
+        Text(text = stringResource(R.string.edit_delete), color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -257,6 +273,87 @@ private fun LightWakeSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> U
 }
 
 @Composable
+private fun RingtoneSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) {
+            return@rememberLauncherForActivityResult
+        }
+        val picked = extractPickedRingtone(result.data)
+        if (picked != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(picked, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+                // 系统铃声 URI 未提供可持久化授权时按临时 URI 使用，读取失败由播放器回退内置音。
+            }
+        }
+        onDraftChange(draft.copy(ringtoneUri = picked?.toString()))
+    }
+    SectionContainer(title = stringResource(R.string.edit_ringtone)) {
+        Text(
+            text = ringtoneValueLabel(draft.ringtoneUri),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { picker.launch(ringtonePickerIntent(context, draft.ringtoneUri)) }) {
+                Text(text = stringResource(R.string.edit_ringtone_pick))
+            }
+            if (draft.ringtoneUri != null) {
+                TextButton(onClick = { onDraftChange(draft.copy(ringtoneUri = null)) }) {
+                    Text(text = stringResource(R.string.edit_ringtone_builtin))
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.edit_ringtone_hint),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun extractPickedRingtone(data: Intent?): Uri? {
+    if (data == null) {
+        return null
+    }
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+    } else {
+        data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+    }
+}
+
+private fun ringtonePickerIntent(context: Context, currentUri: String?): Intent {
+    val existing = currentUri?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    return Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(R.string.edit_ringtone_picker_title))
+        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+        putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
+    }
+}
+
+@Composable
+private fun ringtoneValueLabel(uriString: String?): String {
+    if (uriString.isNullOrBlank()) {
+        return stringResource(R.string.edit_ringtone_builtin_value)
+    }
+    val context = LocalContext.current
+    val title = remember(uriString) { ringtoneTitleOrNull(context, uriString) }
+    return title ?: uriString
+}
+
+private fun ringtoneTitleOrNull(context: Context, uriString: String): String? = try {
+    RingtoneManager.getRingtone(context, Uri.parse(uriString))?.getTitle(context)
+} catch (_: RuntimeException) {
+    null
+}
+
+@Composable
 private fun AdvancedToggle(expanded: Boolean, onToggle: () -> Unit) {
     TextButton(
         onClick = onToggle,
@@ -291,33 +388,53 @@ private fun AdvancedSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Un
             checked = draft.bluetoothDevicesAreSpeakers,
             onCheckedChange = { onDraftChange(draft.copy(bluetoothDevicesAreSpeakers = it)) },
         )
-        SwitchRow(
-            title = stringResource(R.string.edit_disconnect_alert),
-            checked = draft.disconnectAlertEnabled,
-            onCheckedChange = { onDraftChange(draft.copy(disconnectAlertEnabled = it)) },
-        )
-        if (draft.disconnectAlertEnabled) {
-            SliderControl(
-                title = stringResource(R.string.edit_disconnect_window),
-                valueText = stringResource(R.string.edit_deadline_value, draft.windowMinutes),
-                value = draft.windowMinutes,
-                spec = WINDOW_SLIDER_SPEC,
-                onValueChange = { onDraftChange(draft.copy(windowMinutes = it)) },
-            )
-            SliderControl(
-                title = stringResource(R.string.edit_disconnect_debounce),
-                valueText = stringResource(R.string.edit_debounce_value, draft.debounceSeconds),
-                value = draft.debounceSeconds,
-                spec = DEBOUNCE_SLIDER_SPEC,
-                onValueChange = { onDraftChange(draft.copy(debounceSeconds = it)) },
-            )
-        }
+        DisconnectAlertControls(draft = draft, onDraftChange = onDraftChange)
         SwitchRow(
             title = stringResource(R.string.edit_auto_volume),
             checked = draft.autoVolume,
             onCheckedChange = { onDraftChange(draft.copy(autoVolume = it)) },
         )
         SnoozeControls(draft = draft, onDraftChange = onDraftChange)
+    }
+}
+
+@Composable
+private fun DisconnectAlertControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+    SwitchRow(
+        title = stringResource(R.string.edit_disconnect_alert),
+        checked = draft.disconnectAlertEnabled,
+        onCheckedChange = { onDraftChange(draft.copy(disconnectAlertEnabled = it)) },
+    )
+    if (!draft.disconnectAlertEnabled) {
+        return
+    }
+    SliderControl(
+        title = stringResource(R.string.edit_disconnect_window),
+        valueText = stringResource(R.string.edit_deadline_value, draft.windowMinutes),
+        value = draft.windowMinutes,
+        spec = WINDOW_SLIDER_SPEC,
+        onValueChange = { onDraftChange(draft.copy(windowMinutes = it)) },
+    )
+    SliderControl(
+        title = stringResource(R.string.edit_disconnect_debounce),
+        valueText = stringResource(R.string.edit_debounce_value, draft.debounceSeconds),
+        value = draft.debounceSeconds,
+        spec = DEBOUNCE_SLIDER_SPEC,
+        onValueChange = { onDraftChange(draft.copy(debounceSeconds = it)) },
+    )
+    SwitchRow(
+        title = stringResource(R.string.edit_disconnect_repeat),
+        checked = draft.disconnectAlertRepeatEnabled,
+        onCheckedChange = { onDraftChange(draft.copy(disconnectAlertRepeatEnabled = it)) },
+    )
+    if (draft.disconnectAlertRepeatEnabled) {
+        SliderControl(
+            title = stringResource(R.string.edit_disconnect_repeat_interval),
+            valueText = stringResource(R.string.edit_deadline_value, draft.disconnectAlertRepeatMinutes),
+            value = draft.disconnectAlertRepeatMinutes,
+            spec = REPEAT_SLIDER_SPEC,
+            onValueChange = { onDraftChange(draft.copy(disconnectAlertRepeatMinutes = it)) },
+        )
     }
 }
 
@@ -477,6 +594,9 @@ private data class AlarmDraft(
     val lightWakeLeadMinutes: Int,
     val snoozeMinutes: Int,
     val snoozeMaxCount: Int,
+    val disconnectAlertRepeatEnabled: Boolean,
+    val disconnectAlertRepeatMinutes: Int,
+    val ringtoneUri: String?,
 ) {
     fun toAlarm(): Alarm = Alarm(
         id = id ?: UUID.randomUUID().toString(),
@@ -497,6 +617,9 @@ private data class AlarmDraft(
         lightWakeLeadMinutes = lightWakeLeadMinutes,
         snoozeMinutes = snoozeMinutes,
         snoozeMaxCount = snoozeMaxCount,
+        disconnectAlertRepeatEnabled = disconnectAlertRepeatEnabled,
+        disconnectAlertRepeatMinutes = disconnectAlertRepeatMinutes,
+        ringtoneUri = ringtoneUri,
     )
 }
 
@@ -522,6 +645,9 @@ private val AlarmDraftSaver: Saver<AlarmDraft, Any> = mapSaver(
             "lightWakeLeadMinutes" to draft.lightWakeLeadMinutes,
             "snoozeMinutes" to draft.snoozeMinutes,
             "snoozeMaxCount" to draft.snoozeMaxCount,
+            "disconnectAlertRepeatEnabled" to draft.disconnectAlertRepeatEnabled,
+            "disconnectAlertRepeatMinutes" to draft.disconnectAlertRepeatMinutes,
+            "ringtoneUri" to (draft.ringtoneUri ?: ""),
         )
     },
     restore = { values ->
@@ -549,6 +675,9 @@ private val AlarmDraftSaver: Saver<AlarmDraft, Any> = mapSaver(
             lightWakeLeadMinutes = values["lightWakeLeadMinutes"] as Int,
             snoozeMinutes = values["snoozeMinutes"] as Int,
             snoozeMaxCount = values["snoozeMaxCount"] as Int,
+            disconnectAlertRepeatEnabled = values["disconnectAlertRepeatEnabled"] as Boolean,
+            disconnectAlertRepeatMinutes = values["disconnectAlertRepeatMinutes"] as Int,
+            ringtoneUri = (values["ringtoneUri"] as String).ifEmpty { null },
         )
     },
 )
@@ -573,6 +702,9 @@ private fun newDraft(): AlarmDraft = AlarmDraft(
     lightWakeLeadMinutes = Alarm.DEFAULT_LIGHT_WAKE_LEAD_MINUTES,
     snoozeMinutes = Alarm.DEFAULT_SNOOZE_MINUTES,
     snoozeMaxCount = Alarm.DEFAULT_SNOOZE_MAX_COUNT,
+    disconnectAlertRepeatEnabled = false,
+    disconnectAlertRepeatMinutes = Alarm.DEFAULT_DISCONNECT_ALERT_REPEAT_MINUTES,
+    ringtoneUri = null,
 )
 
 private fun Alarm.toDraft(): AlarmDraft = AlarmDraft(
@@ -595,6 +727,9 @@ private fun Alarm.toDraft(): AlarmDraft = AlarmDraft(
     lightWakeLeadMinutes = lightWakeLeadMinutes,
     snoozeMinutes = snoozeMinutes,
     snoozeMaxCount = snoozeMaxCount,
+    disconnectAlertRepeatEnabled = disconnectAlertRepeatEnabled,
+    disconnectAlertRepeatMinutes = disconnectAlertRepeatMinutes,
+    ringtoneUri = ringtoneUri,
 )
 
 private fun choiceFor(days: Set<DayOfWeek>): RepeatChoice = when {
@@ -653,3 +788,4 @@ private val WINDOW_SLIDER_SPEC = SliderSpec(5f..60f, 10)
 private val DEBOUNCE_SLIDER_SPEC = SliderSpec(1f..30f, 28)
 private val SNOOZE_MINUTES_SLIDER_SPEC = SliderSpec(1f..20f, 18)
 private val SNOOZE_MAX_SLIDER_SPEC = SliderSpec(0f..10f, 9)
+private val REPEAT_SLIDER_SPEC = SliderSpec(1f..15f, 13)

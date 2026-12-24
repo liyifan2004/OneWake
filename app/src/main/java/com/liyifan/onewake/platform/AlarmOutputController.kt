@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 android.media.AudioAttributes/AudioDeviceInfo/AudioManager/RingtoneManager、AlarmMediaPlayer、core 包 Alarm/OutputChannel、AlarmVolumeManager 与 RouteDetector、EventLog
-// [OUTPUT]: 提供 AlarmOutputController（实现 AlarmOutput）：按通道启动耳机/扬声器/震动输出、停止全部输出、立即停声、R5 音量策略与试跑音量恢复
-// [POS]: platform 包的输出执行器。通过 AlarmMediaPlayer 绑定设备：耳机通道绑定命中的耳机并在播放后校验 routedDevice（R11，蓝牙设备按音箱开关过滤）；兜底显式绑定内置扬声器（R10）；失败回退震动，绝不外放。
+// [OUTPUT]: 提供 AlarmOutputController（实现 AlarmOutput）：按通道启动耳机/扬声器/震动输出（自定义铃声 URI 优先，读取失败回退内置渐强音）、停止全部输出、立即停声、R5 音量策略与试跑音量恢复
+// [POS]: platform 包的输出执行器。通过 AlarmMediaPlayer 绑定设备：耳机通道绑定命中的耳机并在播放后校验 routedDevice（R11，蓝牙设备按音箱开关过滤）；兜底显式绑定内置扬声器（R10）；自定义铃声读取失败时按内置渐强音、系统默认闹铃顺序回退；全失败回退震动，绝不外放。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -94,6 +94,7 @@ class AlarmOutputController(
         stopMedia()
         volumeManager.raiseIfNeeded(alarm)
         val sources = listOfNotNull(
+            alarm.ringtoneUri?.takeIf { it.isNotBlank() }?.let(Uri::parse),
             builtInToneUri(),
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
         )

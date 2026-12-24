@@ -95,6 +95,14 @@
     <string name="edit_disconnect_alert">断连提醒</string>
     <string name="edit_disconnect_window">提醒窗口（分钟）</string>
     <string name="edit_disconnect_debounce">防抖（秒）</string>
+    <string name="edit_disconnect_repeat">断连提醒间隔重复</string>
+    <string name="edit_disconnect_repeat_interval">重复间隔（分钟）</string>
+    <string name="edit_ringtone">铃声</string>
+    <string name="edit_ringtone_builtin_value">内置渐强音（默认）</string>
+    <string name="edit_ringtone_pick">选择铃声</string>
+    <string name="edit_ringtone_builtin">恢复内置渐强音</string>
+    <string name="edit_ringtone_picker_title">选择闹钟铃声</string>
+    <string name="edit_ringtone_hint">读取失败时自动回退内置渐强音。</string>
     <string name="edit_auto_volume">自动把闹钟音量提高到 60%</string>
     <string name="edit_light_wake">光唤醒</string>
     <string name="edit_light_wake_switch">开启光唤醒</string>

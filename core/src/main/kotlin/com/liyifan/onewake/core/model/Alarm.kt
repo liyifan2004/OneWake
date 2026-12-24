@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 java.time.DayOfWeek 与 DayOfWeekSetSerializer
-// [OUTPUT]: 提供 Mode、OutputChannel、RouteState、ConfirmMethod、Alarm（含 bluetoothDevicesAreSpeakers、光唤醒与贪睡参数）以及 Alarm.effectiveDeadlineMinutes()、effectiveLightWakeLeadMinutes()
+// [OUTPUT]: 提供 Mode、OutputChannel、RouteState、ConfirmMethod、Alarm（含 bluetoothDevicesAreSpeakers、光唤醒、贪睡、断连提醒重复与自定义铃声 URI）以及 Alarm.effectiveDeadlineMinutes()、effectiveLightWakeLeadMinutes()
 // [POS]: model 包的核心数据模型。引擎、规则、调度与仓库都围绕 Alarm 与这些枚举工作；本文件不依赖 Android 或时间来源。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.model
@@ -36,6 +36,9 @@ data class Alarm(
     val lightWakeLeadMinutes: Int = DEFAULT_LIGHT_WAKE_LEAD_MINUTES,
     val snoozeMinutes: Int = DEFAULT_SNOOZE_MINUTES,
     val snoozeMaxCount: Int = DEFAULT_SNOOZE_MAX_COUNT,
+    val disconnectAlertRepeatEnabled: Boolean = false,
+    val disconnectAlertRepeatMinutes: Int = DEFAULT_DISCONNECT_ALERT_REPEAT_MINUTES,
+    val ringtoneUri: String? = null,
 ) {
     init {
         require(id.isNotBlank()) { "闹钟 id 不能为空" }
@@ -54,6 +57,9 @@ data class Alarm(
         }
         require(snoozeMaxCount in 0..MAX_SNOOZE_MAX_COUNT) {
             "贪睡上限必须在 0..$MAX_SNOOZE_MAX_COUNT：$snoozeMaxCount"
+        }
+        require(disconnectAlertRepeatMinutes in MIN_DISCONNECT_ALERT_REPEAT_MINUTES..MAX_DISCONNECT_ALERT_REPEAT_MINUTES) {
+            "断连提醒重复分钟必须在 $MIN_DISCONNECT_ALERT_REPEAT_MINUTES..$MAX_DISCONNECT_ALERT_REPEAT_MINUTES：$disconnectAlertRepeatMinutes"
         }
     }
 
@@ -86,5 +92,8 @@ data class Alarm(
         const val DEFAULT_SNOOZE_MINUTES = 5
         const val DEFAULT_SNOOZE_MAX_COUNT = 3
         const val MAX_SNOOZE_MAX_COUNT = 10
+        const val MIN_DISCONNECT_ALERT_REPEAT_MINUTES = 1
+        const val MAX_DISCONNECT_ALERT_REPEAT_MINUTES = 15
+        const val DEFAULT_DISCONNECT_ALERT_REPEAT_MINUTES = 5
     }
 }

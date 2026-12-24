@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Clock、SystemClock、kotlinx.serialization.json、writeTextAtomically 与 java.io.File
-// [OUTPUT]: 提供 RecordedEvent 与 EventLog（JSON Lines 文件记录，超过 200 行保留最新 200 条）；写入与读取在互斥锁内串行执行
+// [OUTPUT]: 提供 RecordedEvent 与 EventLog（JSON Lines 文件记录，超过 200 行保留最新 200 条，支持 clear 清空）；写入、清空与读取在互斥锁内串行执行
 // [POS]: storage 包的事件记录器。写入走唯一临时文件加原子 rename；readAll 跳过无法解析的坏行。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
@@ -41,6 +41,12 @@ class EventLog(
         }
     }
 
+    fun clear() {
+        synchronized(lock) {
+            writeAtomically(emptyList())
+        }
+    }
+
     fun readAll(): List<RecordedEvent> = synchronized(lock) {
         readLinesLocked().mapNotNull { line ->
             try {
@@ -63,9 +69,10 @@ class EventLog(
     }
 
     private fun writeAtomically(lines: List<String>) {
+        val content = if (lines.isEmpty()) "" else lines.joinToString(separator = "\n", postfix = "\n")
         writeTextAtomically(
             target = file,
-            content = lines.joinToString(separator = "\n", postfix = "\n"),
+            content = content,
             failureMessage = "写入事件记录失败",
         )
     }

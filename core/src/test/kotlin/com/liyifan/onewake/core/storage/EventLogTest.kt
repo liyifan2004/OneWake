@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 storage 包 EventLog/RecordedEvent/Clock 与 JUnit TemporaryFolder
-// [OUTPUT]: 提供事件记录 JSON Lines 写入、坏行跳过、超过 200 行轮转与并发追加不丢事件的测试
+// [OUTPUT]: 提供事件记录 JSON Lines 写入、坏行跳过、超过 200 行轮转、并发追加不丢事件与 clear 清空的测试
 // [POS]: storage 包事件记录测试。验证固定时钟时间戳、只保留最新 200 条与互斥串行写入。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
@@ -97,6 +97,21 @@ class EventLogTest {
         assertEquals(threadCount * perThread, events.map { it.detail }.toSet().size)
         val leftoverTemps = file.parentFile.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }
         assertTrue(leftoverTemps.isEmpty())
+    }
+
+    @Test
+    fun clear_removes_all_recorded_events() {
+        val file = File(temporaryFolder.root, "events.log")
+        val log = EventLog(file, fixedClock)
+        log.record(type = "ARMED", alarmId = "a1")
+        log.record(type = "STARTED", alarmId = "a1")
+
+        log.clear()
+
+        assertTrue(log.readAll().isEmpty())
+        assertTrue(file.readText().isBlank())
+        log.record(type = "CONFIRMED", alarmId = "a1")
+        assertEquals(listOf("CONFIRMED"), log.readAll().map { it.type })
     }
 
     @Test

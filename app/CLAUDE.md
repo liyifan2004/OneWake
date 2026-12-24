@@ -21,18 +21,18 @@ members:
   src/main/java/com/liyifan/onewake/platform/AlarmOutput.kt: 输出抽象接口（start/stopAll/vibrateOnce/restoreRaisedVolume），供 TrialSession 注入与测试
   src/main/java/com/liyifan/onewake/platform/AlarmMediaPlayer.kt: 播放器抽象与真实 MediaPlayer 实现，供 AlarmOutputController 绑定设备与读取 routedDevice
   src/main/java/com/liyifan/onewake/platform/AlarmVolumeManager.kt: R5 音量策略执行器，记录原值并支持 restore() 恢复试跑前音量
-  src/main/java/com/liyifan/onewake/platform/AlarmOutputController.kt: 耳机/扬声器/震动输出执行器，经 AlarmMediaPlayer 绑定与校验路由（R10/R11），内置渐强音优先、系统默认闹铃兜底、R5 音量策略与试跑音量恢复
+  src/main/java/com/liyifan/onewake/platform/AlarmOutputController.kt: 耳机/扬声器/震动输出执行器，经 AlarmMediaPlayer 绑定与校验路由（R10/R11），自定义铃声 URI 优先、读取失败回退内置渐强音、再回退系统默认闹铃，R5 音量策略与试跑音量恢复
   src/main/java/com/liyifan/onewake/platform/AlarmRingingService.kt: 前台响铃服务，先 startForeground 再停止，驱动引擎并落地 EngineEffect（含 ScheduleSnooze），持久化 R12 会话与贪睡计数、记录 SNOOZED 事件、确认/关闭后清空计数，无通知权限直接拉起响铃页（R14）
   src/main/java/com/liyifan/onewake/platform/AlarmTriggerReceiver.kt: T_start/T_deadline 广播入口，启动响铃服务
   src/main/java/com/liyifan/onewake/platform/BootCompletedReceiver.kt: 开机、时区变化、时间变化与应用更新后重排所有启用闹钟
   src/main/java/com/liyifan/onewake/platform/DisconnectAlertReceiver.kt: 耳机断开广播入口，仅处理 HEADSET_PLUG 与 A2DP 连接状态广播，按窗口排期防抖复查
-  src/main/java/com/liyifan/onewake/platform/DisconnectRecheckReceiver.kt: 防抖到期复查并用引擎 R4 判定，按持久化标记保证窗口内只提醒一次
+  src/main/java/com/liyifan/onewake/platform/DisconnectRecheckReceiver.kt: 防抖到期复查并用引擎 R4 判定，按持久化标记保证同一周期只提醒一次；开启间隔重复时到 N 分钟后再提醒，直到 T_start 或耳机重连
   src/main/java/com/liyifan/onewake/ui/AlarmFormatting.kt: 时间与兜底时刻格式化、闹钟时间占位符、有序星期与下一启用闹钟选择纯函数
   src/main/java/com/liyifan/onewake/ui/AlarmListActions.kt: 列表页回调集合数据类
   src/main/java/com/liyifan/onewake/ui/BedtimeStatusUi.kt: 睡前状态卡数据类（耳机连接、耳机设备名、下一个闹钟、音量、降级标记）
   src/main/java/com/liyifan/onewake/ui/BedtimeStatusCard.kt: 睡前状态卡（实时路由与耳机设备名、将如何响、音量状态、降级提示、试跑按钮），无启用闹钟时只显示一次提示
   src/main/java/com/liyifan/onewake/ui/AlarmListScreen.kt: 首页闹钟列表、条件句规则、开关、新建按钮与存储错误时的「重置数据」入口
-  src/main/java/com/liyifan/onewake/ui/AlarmEditScreen.kt: 新建/编辑页，时间、重复、模式三选一、光唤醒开关与提前量选择（含耗电与 OLED 烧屏风险说明）与进阶折叠参数（含蓝牙音频设备当作音箱开关、再睡时长 1–20 与贪睡次数上限 0–10），草稿 rememberSaveable 保留，系统返回键回到首页
+  src/main/java/com/liyifan/onewake/ui/AlarmEditScreen.kt: 新建/编辑页，时间、重复、模式三选一、光唤醒开关与提前量选择（含耗电与 OLED 烧屏风险说明）、自定义铃声（系统铃声选择器存 URI / 恢复内置渐强音）与进阶折叠参数（含蓝牙音频设备当作音箱开关、断连提醒间隔重复 1–15、再睡时长 1–20 与贪睡次数上限 0–10），草稿 rememberSaveable 保留，系统返回键回到首页
   src/main/java/com/liyifan/onewake/ui/LightWakeScreen.kt: 光唤醒页纯展示组件与背景/内容色函数（#000000 到 #FFF1DC 渐变、显示「请将手机屏幕朝上放置」）
   src/main/java/com/liyifan/onewake/ui/PermissionGuideItem.kt: 权限引导条目数据类
   src/main/java/com/liyifan/onewake/ui/PermissionGuideScreen.kt: 权限引导页纯展示组件，系统返回键回到首页
@@ -60,7 +60,7 @@ members:
   src/test/java/com/liyifan/onewake/platform/OutputRouteClassifierTest.kt: 输出路由分类、R11 耳机设备定位/类型校验与蓝牙作音箱规则测试
   src/test/java/com/liyifan/onewake/platform/SpeakerRouteSelectorTest.kt: R10 内置扬声器选择测试
   src/test/java/com/liyifan/onewake/platform/RouteDetectorTest.kt: 蓝牙作音箱开关下的实际路由与耳机设备检测测试
-  src/test/java/com/liyifan/onewake/platform/AlarmOutputControllerTest.kt: R10/R11 输出执行器测试（setPreferredDevice 调用、routedDevice 不符停声转震动、蓝牙开关）
+  src/test/java/com/liyifan/onewake/platform/AlarmOutputControllerTest.kt: R10/R11 输出执行器测试（setPreferredDevice 调用、routedDevice 不符停声转震动、蓝牙开关、自定义铃声优先与读取失败回退内置渐强音）
   src/test/java/com/liyifan/onewake/platform/AlarmVolumeManagerTest.kt: R5 音量调高与试跑恢复原值测试
   src/test/java/com/liyifan/onewake/platform/NoisyPolicyTest.kt: R15 becoming noisy 停声判定测试
   src/test/java/com/liyifan/onewake/platform/DisconnectAlertReceiverTest.kt: 断连广播 action 白名单与排期复查测试
@@ -72,7 +72,7 @@ members:
   src/test/java/com/liyifan/onewake/ui/AlarmListScreenTest.kt: 存储错误「重置数据」入口测试
   src/test/java/com/liyifan/onewake/platform/AlarmSchedulerTest.kt: R13 调度测试（刷新跳过响铃闹钟、Start 登记下次重复、deadline 槽位轮换）与光唤醒 T_start − L 登记/取消测试
   src/test/java/com/liyifan/onewake/platform/AlarmRingingServiceTest.kt: 响铃服务测试（R12 会话持久化与恢复、先 startForeground、R14 直接拉起响铃页、贪睡顺延/上限/严格静音/SNOOZED 事件/确认清空计数）
-  src/test/java/com/liyifan/onewake/platform/DisconnectRecheckReceiverTest.kt: R4 断连复查去重与单条事件日志测试
+  src/test/java/com/liyifan/onewake/platform/DisconnectRecheckReceiverTest.kt: R4 断连复查去重、单条事件日志与间隔重复（到点重提醒、T_start 停止、耳机重连取消）测试
   src/test/java/com/liyifan/onewake/platform/BootCompletedReceiverTest.kt: 四类系统广播重排与非白名单动作忽略测试
   src/test/java/com/liyifan/onewake/ui/AlarmFormattingTest.kt: 兜底时刻、显式时区下一闹钟、闹钟显示名与事件标签（含试跑本地化）测试
   src/test/java/com/liyifan/onewake/ui/StringsTest.kt: 严格静音与通知权限降级文案测试

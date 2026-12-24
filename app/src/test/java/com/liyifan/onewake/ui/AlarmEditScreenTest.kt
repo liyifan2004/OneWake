@@ -1,15 +1,17 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、AlarmEditScreen 与 core 包 Alarm
-// [OUTPUT]: 提供进阶设置与光唤醒测试：「把蓝牙音频设备当作音箱」默认关闭，光唤醒默认关闭且提前量默认 10，切换与提前量选择随保存回传 Alarm
+// [OUTPUT]: 提供进阶设置、光唤醒、贪睡、断连提醒间隔重复与自定义铃声测试：默认值、开关交互与保存映射
 // [POS]: ui 组件测试。验证草稿字段默认值、开关交互与保存映射。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -133,5 +135,65 @@ class AlarmEditScreenTest {
         assertNotNull(saved)
         assertEquals(5, saved?.snoozeMinutes)
         assertEquals(3, saved?.snoozeMaxCount)
+    }
+
+    @Test
+    fun repeat_and_ringtone_defaults_are_off_built_in() {
+        var saved: Alarm? = null
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = { saved = it },
+                    onDelete = {},
+                    initiallyAdvancedExpanded = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("内置渐强音（默认）").assertIsDisplayed()
+        composeRule.onNodeWithText("保存").performClick()
+
+        assertNotNull(saved)
+        assertFalse(saved?.disconnectAlertRepeatEnabled == true)
+        assertEquals(5, saved?.disconnectAlertRepeatMinutes)
+        assertEquals(null, saved?.ringtoneUri)
+    }
+
+    @Test
+    fun toggling_disconnect_repeat_saves_enabled_and_existing_ringtone() {
+        val customUri = "content://media/internal/audio/media/42"
+        val existing = Alarm(
+            id = "edit-repeat",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+            ringtoneUri = customUri,
+        )
+        var saved: Alarm? = null
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = existing,
+                    onBack = {},
+                    onSave = { saved = it },
+                    onDelete = {},
+                    initiallyAdvancedExpanded = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("断连提醒间隔重复").performClick()
+        composeRule.onNodeWithText("保存").performClick()
+
+        assertNotNull(saved)
+        assertEquals(true, saved?.disconnectAlertRepeatEnabled)
+        assertEquals(5, saved?.disconnectAlertRepeatMinutes)
+        assertEquals(customUri, saved?.ringtoneUri)
+        composeRule.onNodeWithText("恢复内置渐强音").assertIsDisplayed()
     }
 }

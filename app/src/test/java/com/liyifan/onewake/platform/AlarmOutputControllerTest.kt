@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 AlarmOutputController、AlarmMediaPlayer、RouteDetector、Vibrations、core 包 Alarm/Mode、Robolectric 与 AudioDeviceInfoBuilder
-// [OUTPUT]: 提供 R10/R11 执行器测试：真实调用 setPreferredDevice、routedDevice 校验失败停声转震动、无设备回退与蓝牙音箱开关
+// [OUTPUT]: 提供 R10/R11 执行器测试：真实调用 setPreferredDevice、routedDevice 校验失败停声转震动、无设备回退、蓝牙音箱开关与自定义铃声优先/失败回退内置渐强音
 // [POS]: app 测试的输出执行器测试。用假 AlarmMediaPlayer 记录设备绑定与路由校验，不依赖真实音频硬件。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.core.model.OutputChannel
@@ -27,6 +28,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.AudioDeviceInfoBuilder
 import java.io.File
+import java.io.IOException
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
@@ -45,14 +47,17 @@ class AlarmOutputControllerTest {
     private val bluetoothDevice = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP).build()
 
     private val players = mutableListOf<FakeAlarmMediaPlayer>()
+    private val failUris = mutableSetOf<Uri>()
     private var acceptedPreferredDevice = true
     private var routedDeviceType: Int? = null
 
     private class FakeAlarmMediaPlayer(
         private val accepted: () -> Boolean,
         private val routedType: () -> Int?,
+        private val failingUris: Set<Uri>,
     ) : AlarmMediaPlayer {
         val preferredDevices = mutableListOf<AudioDeviceInfo>()
+        val dataSources = mutableListOf<Uri>()
         var startCount = 0
         var stopCount = 0
         var releaseCount = 0
@@ -65,13 +70,19 @@ class AlarmOutputControllerTest {
             return accepted()
         }
 
-        override fun setDataSource(context: Context, uri: Uri) = Unit
+        override fun setDataSource(context: Context, uri: Uri) {
+            dataSources += uri
+        }
 
         override fun setLooping(looping: Boolean) {
             lastLooping = looping
         }
 
-        override fun prepare() = Unit
+        override fun prepare() {
+            if (dataSources.lastOrNull() in failingUris) {
+                throw IOException("unreadable custom ringtone")
+            }
+        }
 
         override fun start() {
             startCount++
@@ -91,6 +102,7 @@ class AlarmOutputControllerTest {
     @Before
     fun setUp() {
         players.clear()
+        failUris.clear()
         acceptedPreferredDevice = true
         routedDeviceType = null
         shadowAudioManager.setStreamMaxVolume(7)
@@ -107,6 +119,7 @@ class AlarmOutputControllerTest {
             FakeAlarmMediaPlayer(
                 accepted = { acceptedPreferredDevice },
                 routedType = { routedDeviceType },
+                failingUris = failUris.toSet(),
             ).also { players += it }
         },
     )
@@ -195,6 +208,34 @@ class AlarmOutputControllerTest {
         assertTrue(players.isEmpty())
         assertTrue(eventTypes().contains("HEADPHONE_ROUTE_UNAVAILABLE"))
         assertTrue(isVibrating())
+    }
+
+    @Test
+    fun custom_ringtone_is_used_before_built_in_tone() {
+        shadowAudioManager.setOutputDevices(listOf(speaker))
+        val customUri = Uri.parse("content://media/internal/audio/media/42")
+
+        controller().start(OutputChannel.SPEAKER, alarm().copy(ringtoneUri = customUri.toString()))
+
+        assertEquals(1, players.size)
+        assertEquals(listOf(customUri), players.single().dataSources)
+        assertEquals(1, players.single().startCount)
+    }
+
+    @Test
+    fun custom_ringtone_failure_falls_back_to_built_in_tone() {
+        shadowAudioManager.setOutputDevices(listOf(speaker))
+        val customUri = Uri.parse("content://media/internal/audio/media/42")
+        failUris += customUri
+
+        controller().start(OutputChannel.SPEAKER, alarm().copy(ringtoneUri = customUri.toString()))
+
+        val builtInUri = Uri.parse("android.resource://${context.packageName}/${R.raw.ring_crescendo}")
+        assertEquals(2, players.size)
+        assertEquals(listOf(customUri), players[0].dataSources)
+        assertEquals(listOf(builtInUri), players[1].dataSources)
+        assertEquals(1, players[1].startCount)
+        assertTrue(eventTypes().contains("AUDIO_ERROR"))
     }
 
     @Test
