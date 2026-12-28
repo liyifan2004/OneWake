@@ -159,6 +159,26 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 - **写入串行化**：仓库与事件日志的写入加互斥锁，临时文件名带唯一后缀。
 - **暂不做**：首页感知「正在响铃」（响铃页已能由服务直接拉起）→ Backlog。
 
+### 7.4 界面减字（2026-12-28，用户反馈截图文字太多）
+
+原则：
+
+1. **同一件事只说一遍**：列表卡不再重复状态卡里的规则句。
+2. **能用短词 / 芯片就不用句子**：每条文案 ≤ 12 字（时间与备注除外）。
+3. **说明性长句折叠**：风险与原理说明压成一行小字。
+4. **必要信息不许删**：兜底时刻、是否永不外放、音量将调高、试跑不外放兜底。
+
+| 位置 | 现在 | 改成 |
+|---|---|---|
+| 状态卡规则句 | 「耳机已连接 ✓（AirPods）→ 将在耳机中响铃，7:40 仍未确认则扬声器兜底」 | 芯片行：`耳机 · AirPods` `兜底 7:40` `音量 40→60%` |
+| 状态卡标题 | 「睡前状态」+「下一个闹钟 07:30 · 起床」 | 标题「睡前状态」；正文首行「07:30 起床」，次行小字「工作日」 |
+| 状态卡未连耳机 | 「耳机未连接 → 只震动，不出声（7:40 兜底）」 | 芯片：`未连耳机 · 只震动` `兜底 7:40` |
+| 状态卡严格静音 | 「…永不出声」 | 芯片：`永不外放` |
+| 列表卡 | 4 行（时间 / 备注 / 重复·模式 / 规则句） | 3 行：时间 / 备注 /「工作日 · 7:40 兜底」（严格静音「周一三五 · 永不外放」；无兜底「仅一次 · 无兜底」），去掉模式名与条件句 |
+| 权限页 | 「精确闹钟：用于准点触发闹钟；未授予时降级为窗口闹钟。」 | 标题 + 一行短说明：精确闹钟 / 准点响铃；通知 / 响铃与提醒；蓝牙耳机 / 识别耳机；全屏通知 / 锁屏弹窗；后台运行 / 不被系统杀掉 |
+| 编辑页光唤醒说明 | 耗电与 OLED 烧屏长句 | 一行小字「更耗电 · 屏幕需朝上」 |
+| 响铃页、事件记录页 | — | 不动 |
+
 ## 8. 门禁（一条命令）
 
 `./scripts/gate.sh` 依次执行并在任一步失败时退出非 0：
@@ -167,7 +187,7 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 2. `./gradlew :app:testDebugUnitTest`
 3. `./gradlew detekt ktlintCheck`
 4. `./gradlew :app:assembleDebug`
-5. `scripts/check-deps.sh`：`core` 不得出现 `android.*` 依赖；仓库不得出现 `INTERNET` 权限与联网调用
+5. `scripts/check-deps.sh`：`core` 不得出现 `android.*` 依赖；`INTERNET` 权限允许，但**联网调用只允许出现在 `app/src/main/java/com/liyifan/onewake/update/` 包内**（自动更新用，见 §13）
 
 **门禁必须证明能失败**：M1 里先故意写坏一条断言，确认门禁变红，再恢复。
 
@@ -211,6 +231,7 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 - `versionCode` 手工递增（常量在 `app/build.gradle.kts`），不自动写回
 - `release.sh` 每次运行向仓库根 `CHANGELOG.md` **前置**一条 `## <版本> — <日期>` + 说明（最新在最上方；M8 已实现追加，M9 改为前置）
 - release 校验（签名有效、版本号一致）只作为 `release.sh` 的强制步骤，**不进 `scripts/gate.sh`**，避免日常门禁变慢
+- **发布（需远端）**：远端已建 `liyifan2004/OneWake`（公开，2026-12-28 建仓，v0.2.0 已发布）。发布步骤：`git push` main 与 tag → `gh release create v<版本> app/build/outputs/apk/release/app-release.apk --title "v<版本>" --notes "<中文说明>"`；资产名固定 `app-release.apk`（自动更新按此名拼 URL，见 §13.2）
 
 ## 12. P1 功能规格（2026-12-24）
 
@@ -245,3 +266,70 @@ fun reduce(state: SessionState, event: EngineEvent): Pair<SessionState, List<Eng
 - **首页感知「正在响铃」**：首页顶部显示「正在响铃」卡 + 长按 1 秒「我醒了」。
 - **事件记录**：按闹钟筛选 + 「清空记录」。
 - **补图**：新增一张「光唤醒承接的响铃页 + 贪睡按钮」亮底截图，确认贪睡按钮在暖白背景上可读（M8 的亮底截图夹具没开贪睡，缺这一格）。
+
+## 13. 自动更新（2026-12-28）
+
+### 13.1 目标与范围
+
+- 目标：用户随时拿到最新版测试，不必手动找 APK。
+- 更新源：GitHub Releases（`liyifan2004/OneWake`，公开仓库），**不用 REST API、不用 token**。
+- 范围：检查 → 下载（断点续传）→ 两级校验 → 安装（未知来源引导 + 返回续装）→ 提示层（横幅 + 就绪弹层）。
+- 不做：离线模式、通知动作接收器（失败重试放在横幅上）。
+
+### 13.2 版本契约
+
+- `versionName` 唯一来源 `gradle/libs.versions.toml` 的 `appVersionName`；`versionCode` 在 `app/build.gradle.kts`，严格递增
+- Release tag = `v<versionName>`；资产固定名 `app-release.apk`；同一把 release 密钥签名
+- 版本比较：去 `v` 前缀，3 段数字逐位比较；解析失败视为不是新版本；预发布后缀忽略
+
+### 13.3 检查
+
+- `GET https://github.com/liyifan2004/OneWake/releases/latest`，**不跟随重定向**，只读 302 `Location` 里的 `/releases/tag/<tag>`；404 或无 tag = 尚无发布
+- 超时：连接 10s / 读取 15s；带 User-Agent
+- 时机：前台 60s 节流；WorkManager 周期 6h（首次延迟 15min，CONNECTED，UPDATE）；设置卡「软件更新」手动检查
+- `skippedVersion` 持久化：自动检查尊重它，手动检查清除它；「稍后」24h 后再提醒
+
+### 13.4 状态与提示
+
+- 状态：IDLE / AVAILABLE / DOWNLOADING / WAITING_WIFI / READY / ERROR
+- 提示：全局横幅（发现 / 下载中 / 等待 Wi-Fi / 错误 / 就绪）；**响铃中不弹模态**（响铃页优先）
+- 就绪弹层：主操作「立即更新」或「去开启安装权限」，次操作「稍后」，文字按钮「忽略此版本」（需二次确认）
+- 三个语义分开持久化：稍后（24h）/ 忽略此版本 / 取消下载（同版本自动检查不再下载）
+
+### 13.5 下载
+
+- 不计费网络立即下载到 `filesDir/updates/`；计费网络只登记等待 Wi-Fi（UNMETERED 约束），用户可确认后用移动网络下载
+- WorkManager 唯一任务名：下载 `update_pending_download`、周期检查 `update_periodic_check`；退避指数 10min；重试上限 3 次
+- CoroutineWorker + 前台服务（`FOREGROUND_SERVICE_TYPE_DATA_SYNC`）+ 独立通知 ID；进度节流 ≥1% 或 ≥1s
+- 断点续传三件套：以临时文件长度为准；`Range: bytes=<已下>-` + `If-Range`（ETag 优先）；响应分类 206 追加 / 200 重写 / 416 直接校验 / 412 从头重下（只允许重启一次）
+- 超时：连接 30s / 读取 60s；单次内重试最多 4 次
+- 取消或失败保留临时文件；只有校验失败才删
+
+### 13.6 校验（两级：下载完成 + 安装前）
+
+1. 非空；2. `getPackageArchiveInfo` 可解析；3. 包名一致；4. `versionCode` 严格大于当前；5. `versionName` 等于 tag 版本；6. 签名证书 SHA-256 集合与已安装应用完全一致
+- 就绪标记：`state=VERIFIED` + 文件长度 + 修改时间；安装前要求标记与文件一致
+
+### 13.7 安装
+
+- `canRequestPackageInstalls()`；未授权跳 `ACTION_MANAGE_UNKNOWN_APP_SOURCES`（带 package URI），记录 `pending_install`，返回后自动续装
+- `FileProvider`（`${applicationId}.fileprovider`）只暴露 `updates/` 目录；安装前用 canonical 路径断言文件在该目录内
+- `ACTION_VIEW` + `application/vnd.android.package-archive` + `FLAG_GRANT_READ_URI_PERMISSION` + `FLAG_ACTIVITY_NEW_TASK` + clipData；`AtomicBoolean` 防重入
+
+### 13.8 权限与门禁
+
+- 新增权限：`INTERNET`、`FOREGROUND_SERVICE_DATA_SYNC`、`REQUEST_INSTALL_PACKAGES`
+- 门禁见 §8 第 5 条：`INTERNET` 允许，但联网调用只允许在 `app/src/main/java/com/liyifan/onewake/update/` 包内
+- 通知：Android 13+ 需 `POST_NOTIFICATIONS`（已有）；未授权时横幅给「开启通知」引导，下载继续
+
+### 13.9 错误分级
+
+- 可重试：网络不可用、超时、连接失败、下载失败、HTTP 408/429/5xx、APK 空
+- 永久不重试：403/404、重定向缺失/过多/非法
+- 安装不兼容：包不可解析、包名不匹配、versionCode 不够新、versionName 不匹配、签名不一致 → 后台自动下载静默清理，手动检查给中性提示
+
+### 13.10 验收
+
+- 纯函数单测：版本比较、响应分类、续传头、错误分级与重试判定、提示策略（稍后/忽略/取消）、通知准入与节流
+- 真机 / 模拟器：检查 → Wi-Fi 自动下载 → 就绪 → 跳授权 → 返回续装 → 系统安装器；断网重试；取消后自动检查跳过；**从 v0.2.0 升到 v0.3.0 的真实升级**
+- 截图：横幅五种状态（深色）；设置卡状态
