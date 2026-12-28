@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 依赖 strings.xml 的 app_name、mipmap 的 ic_launcher/ic_launcher_round、xml/update_file_paths、OneWakeApplication、AlarmRingingService、RingActivity、AlarmTriggerReceiver、BootCompletedReceiver、DisconnectAlertReceiver、DisconnectRecheckReceiver、WorkManager 的 SystemForegroundService 与 FileProvider
-[OUTPUT]: 声明 14 项权限（SCHEDULE_EXACT_ALARM、POST_NOTIFICATIONS、VIBRATE、RECEIVE_BOOT_COMPLETED、WAKE_LOCK、FOREGROUND_SERVICE、FOREGROUND_SERVICE_MEDIA_PLAYBACK、FOREGROUND_SERVICE_DATA_SYNC、INTERNET、REQUEST_INSTALL_PACKAGES、BLUETOOTH_CONNECT、MODIFY_AUDIO_SETTINGS、USE_FULL_SCREEN_INTENT、REQUEST_IGNORE_BATTERY_OPTIMIZATIONS）、应用图标（icon 与 roundIcon）、MainActivity、锁屏可见 RingActivity、mediaPlayback 前台服务、dataSync 类型的 WorkManager 前台服务、只暴露 filesDir/updates 的 FileProvider、闹钟触发/系统重排（开机、时区、时间、应用更新）/断连提醒/复查四个 receiver
-[POS]: app 模块的清单单一真相源。权限与组件按 07-MVP规格.md §6、§13 声明；图标按 §11.1 指向 mipmap 自适应图标；Receiver 按系统广播与显式 PendingIntent 的信任边界设置 exported；FileProvider 仅暴露 updates 目录。
+[OUTPUT]: 声明 14 项权限（SCHEDULE_EXACT_ALARM、POST_NOTIFICATIONS、VIBRATE、RECEIVE_BOOT_COMPLETED、WAKE_LOCK、FOREGROUND_SERVICE、FOREGROUND_SERVICE_MEDIA_PLAYBACK、FOREGROUND_SERVICE_DATA_SYNC、INTERNET、REQUEST_INSTALL_PACKAGES、BLUETOOTH_CONNECT、MODIFY_AUDIO_SETTINGS、USE_FULL_SCREEN_INTENT、REQUEST_IGNORE_BATTERY_OPTIMIZATIONS）、应用图标（icon 与 roundIcon）、MainActivity、锁屏可见 RingActivity、mediaPlayback 前台服务、dataSync 类型的 WorkManager 前台服务、只暴露 filesDir/updates 的 FileProvider、闹钟触发/系统重排（开机、时区、时间、应用更新）/断连提醒/复查四个 receiver，并在 InitializationProvider 中移除 WorkManager 默认初始化条目以配合 Configuration.Provider 按需初始化
+[POS]: app 模块的清单单一真相源。权限与组件按 07-MVP规格.md §6、§13 声明；图标按 §11.1 指向 mipmap 自适应图标；Receiver 按系统广播与显式 PendingIntent 的信任边界设置 exported；FileProvider 仅暴露 updates 目录；WorkManager 通过 Application 的 Configuration.Provider 按需初始化。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -86,6 +86,17 @@
         <receiver
             android:name=".platform.DisconnectRecheckReceiver"
             android:exported="false" />
+
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -4,7 +4,7 @@ parent: ../CLAUDE.md
 
 members:
   build.gradle.kts: Android 应用模块构建（applicationId com.liyifan.onewake，compileSdk 36，minSdk 26，targetSdk 36），versionName 取 libs.versions.appVersionName、versionCode 为 appVersionCode 常量，release 签名读 keystore.properties，依赖 :core、Compose 与 WorkManager 2.9.1，启用 Roborazzi
-  src/main/AndroidManifest.xml: 应用清单，声明 14 项权限（含 INTERNET、FOREGROUND_SERVICE_DATA_SYNC、REQUEST_INSTALL_PACKAGES、REQUEST_IGNORE_BATTERY_OPTIMIZATIONS）、icon/roundIcon 指向自适应图标、MainActivity、RingActivity、AlarmRingingService、dataSync 类型的 WorkManager SystemForegroundService、只暴露 filesDir/updates 的 FileProvider 与四个 Receiver（系统重排含开机/时区/时间/应用更新四类广播）
+  src/main/AndroidManifest.xml: 应用清单，声明 14 项权限（含 INTERNET、FOREGROUND_SERVICE_DATA_SYNC、REQUEST_INSTALL_PACKAGES、REQUEST_IGNORE_BATTERY_OPTIMIZATIONS）、icon/roundIcon 指向自适应图标、MainActivity、RingActivity、AlarmRingingService、dataSync 类型的 WorkManager SystemForegroundService、移除 WorkManager 默认初始化条目的 InitializationProvider 合并节点、只暴露 filesDir/updates 的 FileProvider 与四个 Receiver（系统重排含开机/时区/时间/应用更新四类广播）
   src/main/java/com/liyifan/onewake/AppContainer.kt: OneWakeApplication（实现 Configuration.Provider 支持 WorkManager 按需初始化）与 Context.appContainer() 依赖容器，持有闹钟仓库、事件记录、会话存储、调度器（读取贪睡顺延与响铃会话）、路由检测器、通知助手与自动更新状态存储/文件/校验器/下载器/管理器；Application 启动时登记 update_periodic_check 周期任务
   src/main/java/com/liyifan/onewake/MainActivity.kt: 入口 Activity，OneWakeViewModel 持有页面/闹钟/存储错误，Compose 页面切换（首页/编辑/权限/事件/设置/试跑）、耳机设备名与蓝牙作音箱路由刷新、首页正在响铃卡（读活动会话并发送 Confirm）、事件记录清空刷新、损坏重置、五项权限设置跳转与调度回调、onResume 调 UpdateManager.onAppForeground、全局更新横幅与就绪弹层叠加
   src/main/java/com/liyifan/onewake/RingActivity.kt: 锁屏可见的响铃与光唤醒宿主：光唤醒页全屏沉浸、窗口亮度 0.02→1.0、背景渐变并在 T_start 后直接承接响铃页；读取贪睡计数决定是否显示「再睡 N 分钟」，长按确认、贪睡与关闭分别发送 Confirm/Snooze/Disarm 并结束

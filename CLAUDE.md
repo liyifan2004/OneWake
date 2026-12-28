@@ -30,7 +30,7 @@ Gradle 8.14.9 / AGP 8.13.2 / Kotlin 2.4.21 / Compose BOM 2026.06.00；compileSdk
 ## 常用命令
 
 ```bash
-./scripts/gate.sh                 # 门禁：core 测试 → app 单测 → detekt/ktlint → assembleDebug → 依赖方向
+./scripts/gate.sh                 # 门禁：core 测试 → app 单测 → detekt/ktlint → assembleDebug → lintVitalRelease → 依赖方向
 ./gradlew :core:test              # 只跑引擎单测
 ./gradlew :app:assembleDebug      # 出 debug APK
 ```

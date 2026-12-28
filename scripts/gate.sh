@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OneWake 门禁：按 07-MVP规格.md §8 顺序执行全部检查，任一步失败即退出非 0。
+# OneWake 门禁：按 07-MVP规格.md §8 顺序执行全部检查，任一步失败即退出非 0；含 release 变体 lintVitalRelease。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -14,11 +14,12 @@ step() {
     "$@"
 }
 
-step "1/5 :core 单元测试" ./gradlew --console=plain :core:test
-step "2/5 :app 单元测试" ./gradlew --console=plain :app:testDebugUnitTest
-step "3/5 detekt + ktlintCheck" ./gradlew --console=plain detekt ktlintCheck
-step "4/5 :app:assembleDebug" ./gradlew --console=plain :app:assembleDebug
-step "5/5 依赖方向与禁网检查" ./scripts/check-deps.sh
+step "1/6 :core 单元测试" ./gradlew --console=plain :core:test
+step "2/6 :app 单元测试" ./gradlew --console=plain :app:testDebugUnitTest
+step "3/6 detekt + ktlintCheck" ./gradlew --console=plain detekt ktlintCheck
+step "4/6 :app:assembleDebug" ./gradlew --console=plain :app:assembleDebug
+step "5/6 :app:lintVitalRelease" ./gradlew --console=plain :app:lintVitalRelease
+step "6/6 依赖方向与禁网检查" ./scripts/check-deps.sh
 
 apk="$(pwd)/app/build/outputs/apk/debug/app-debug.apk"
 echo ""
