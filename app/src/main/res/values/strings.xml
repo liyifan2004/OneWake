@@ -10,6 +10,10 @@
 
     <string name="ringing_channel_name">闹钟响铃</string>
     <string name="disconnect_channel_name">耳机断开提醒</string>
+    <string name="update_channel_name">软件更新</string>
+    <string name="update_notification_title">正在下载更新</string>
+    <string name="update_notification_text_progress">下载中 %1$d%%</string>
+    <string name="update_notification_text_indeterminate">下载中…</string>
     <string name="ring_notification_title">独醒 · 闹钟响铃</string>
     <string name="ring_text_headphone">正在耳机中响铃</string>
     <string name="ring_text_headphone_named">正在耳机中响铃（%1$s）</string>

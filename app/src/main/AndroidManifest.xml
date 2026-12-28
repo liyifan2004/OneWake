@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-[INPUT]: 依赖 strings.xml 的 app_name、mipmap 的 ic_launcher/ic_launcher_round、OneWakeApplication、AlarmRingingService、RingActivity、AlarmTriggerReceiver、BootCompletedReceiver、DisconnectAlertReceiver、DisconnectRecheckReceiver
-[OUTPUT]: 声明 11 项权限（SCHEDULE_EXACT_ALARM、POST_NOTIFICATIONS、VIBRATE、RECEIVE_BOOT_COMPLETED、WAKE_LOCK、FOREGROUND_SERVICE、FOREGROUND_SERVICE_MEDIA_PLAYBACK、BLUETOOTH_CONNECT、MODIFY_AUDIO_SETTINGS、USE_FULL_SCREEN_INTENT、REQUEST_IGNORE_BATTERY_OPTIMIZATIONS，无 INTERNET）、应用图标（icon 与 roundIcon）、MainActivity、锁屏可见 RingActivity、mediaPlayback 前台服务、闹钟触发/系统重排（开机、时区、时间、应用更新）/断连提醒/复查四个 receiver
-[POS]: app 模块的清单单一真相源。权限与组件按 07-MVP规格.md §6 声明；图标按 §11.1 指向 mipmap 自适应图标；Receiver 按系统广播与显式 PendingIntent 的信任边界设置 exported。
+[INPUT]: 依赖 strings.xml 的 app_name、mipmap 的 ic_launcher/ic_launcher_round、xml/update_file_paths、OneWakeApplication、AlarmRingingService、RingActivity、AlarmTriggerReceiver、BootCompletedReceiver、DisconnectAlertReceiver、DisconnectRecheckReceiver、WorkManager 的 SystemForegroundService 与 FileProvider
+[OUTPUT]: 声明 14 项权限（SCHEDULE_EXACT_ALARM、POST_NOTIFICATIONS、VIBRATE、RECEIVE_BOOT_COMPLETED、WAKE_LOCK、FOREGROUND_SERVICE、FOREGROUND_SERVICE_MEDIA_PLAYBACK、FOREGROUND_SERVICE_DATA_SYNC、INTERNET、REQUEST_INSTALL_PACKAGES、BLUETOOTH_CONNECT、MODIFY_AUDIO_SETTINGS、USE_FULL_SCREEN_INTENT、REQUEST_IGNORE_BATTERY_OPTIMIZATIONS）、应用图标（icon 与 roundIcon）、MainActivity、锁屏可见 RingActivity、mediaPlayback 前台服务、dataSync 类型的 WorkManager 前台服务、只暴露 filesDir/updates 的 FileProvider、闹钟触发/系统重排（开机、时区、时间、应用更新）/断连提醒/复查四个 receiver
+[POS]: app 模块的清单单一真相源。权限与组件按 07-MVP规格.md §6、§13 声明；图标按 §11.1 指向 mipmap 自适应图标；Receiver 按系统广播与显式 PendingIntent 的信任边界设置 exported；FileProvider 仅暴露 updates 目录。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".OneWakeApplication"
@@ -51,6 +54,11 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
         <receiver
             android:name=".platform.AlarmTriggerReceiver"
             android:exported="false" />
@@ -78,6 +86,16 @@
         <receiver
             android:name=".platform.DisconnectRecheckReceiver"
             android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_file_paths" />
+        </provider>
     </application>
 
 </manifest>
