@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting 与 java.time.DayOfWeek/UUID
-// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一、光唤醒开关与提前量选择（含耗电与 OLED 烧屏风险说明）、自定义铃声（系统铃声选择器存 URI，可恢复内置渐强音）、进阶折叠参数（含断连提醒间隔重复 1–15 分钟），系统返回键回到首页；草稿用 rememberSaveable 在配置变更后保留
+// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一、光唤醒开关与提前量选择（含一行小字「更耗电 · 屏幕需朝上」提示）、自定义铃声（系统铃声选择器存 URI，可恢复内置渐强音）、进阶折叠参数（含断连提醒间隔重复 1–15 分钟），系统返回键回到首页；草稿用 rememberSaveable 在配置变更后保留
 // [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -267,7 +267,7 @@ private fun LightWakeSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> U
         Text(
             text = stringResource(R.string.edit_light_wake_risk),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }

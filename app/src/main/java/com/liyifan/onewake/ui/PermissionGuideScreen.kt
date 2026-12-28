@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string 与 PermissionGuideItem 列表
-// [OUTPUT]: 提供 PermissionGuideItem 数据类与 PermissionGuideScreen 纯展示组件，系统返回键回到首页
-// [POS]: ui 包的权限引导页。每项展示标题、说明、当前状态与去设置按钮；具体设置跳转由 MainActivity 提供。
+// [OUTPUT]: 提供 PermissionGuideScreen 纯展示组件，系统返回键回到首页
+// [POS]: ui 包的权限引导页。每项展示标题、一行短说明、当前状态与去设置按钮；具体设置跳转由 MainActivity 提供。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 

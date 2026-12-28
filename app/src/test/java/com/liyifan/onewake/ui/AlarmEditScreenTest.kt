@@ -1,11 +1,13 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、AlarmEditScreen 与 core 包 Alarm
-// [OUTPUT]: 提供进阶设置、光唤醒、贪睡、断连提醒间隔重复与自定义铃声测试：默认值、开关交互与保存映射
+// [OUTPUT]: 提供进阶设置、光唤醒（含一行小字提示）、贪睡、断连提醒间隔重复与自定义铃声测试：默认值、开关交互与保存映射
 // [POS]: ui 组件测试。验证草稿字段默认值、开关交互与保存映射。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -195,5 +197,22 @@ class AlarmEditScreenTest {
         assertEquals(5, saved?.disconnectAlertRepeatMinutes)
         assertEquals(customUri, saved?.ringtoneUri)
         composeRule.onNodeWithText("恢复内置渐强音").assertIsDisplayed()
+    }
+
+    @Test
+    fun light_wake_hint_is_one_compact_line() {
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("更耗电 · 屏幕需朝上").assertIsDisplayed()
+        composeRule.onAllNodesWithText("烧屏", substring = true).assertCountEquals(0)
     }
 }

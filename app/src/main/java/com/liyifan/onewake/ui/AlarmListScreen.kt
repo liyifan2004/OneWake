@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode、AlarmFormatting、BedtimeStatusCard 与 java.time.DayOfWeek
-// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶部「正在响铃」卡（有活动响铃会话时）、睡前状态卡、闹钟列表（底部留白 104dp 清开右下新建按钮）、条件句规则、开关、右下新建按钮与存储错误时的「重置数据」入口
-// [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；列表与「正在响铃」卡共用 Scaffold，底部留白保证滚动到底时最后一张闹钟卡的开关与规则行完全露出。
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm、AlarmSummaryText、BedtimeStatusCard 与 java.time.DayOfWeek
+// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶部「正在响铃」卡（有活动响铃会话时）、睡前状态卡、闹钟列表（每卡三行：时间、备注、重复 · 规则短句；底部留白 104dp 清开右下新建按钮）、开关、右下新建按钮与存储错误时的「重置数据」入口
+// [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；列表与「正在响铃」卡共用 Scaffold，底部留白保证滚动到底时最后一张闹钟卡的开关与摘要行完全露出。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -34,8 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
-import com.liyifan.onewake.core.model.Mode
-import java.time.DayOfWeek
 
 @Composable
 fun AlarmListScreen(
@@ -215,12 +213,7 @@ private fun AlarmRow(
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(
-                    text = "${repeatSummary(alarm)} · ${modeLabel(alarm.mode)}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = ruleSummary(alarm),
+                    text = alarmListSummary(alarm),
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -234,57 +227,6 @@ private fun AlarmRow(
         }
     }
 }
-
-@Composable
-private fun modeLabel(mode: Mode): String = stringResource(
-    when (mode) {
-        Mode.STRICT_SILENT -> R.string.mode_strict_silent
-        Mode.FALLBACK -> R.string.mode_fallback
-        Mode.CUSTOM -> R.string.mode_custom
-    },
-)
-
-@Composable
-private fun ruleSummary(alarm: Alarm): String = when {
-    alarm.mode == Mode.STRICT_SILENT -> stringResource(R.string.home_alarm_rule_strict)
-    alarm.effectiveDeadlineMinutes() <= 0 -> stringResource(R.string.home_alarm_rule_no_fallback)
-    else -> stringResource(R.string.home_alarm_rule_fallback, formatDeadlineTime(alarm))
-}
-
-@Composable
-private fun repeatSummary(alarm: Alarm): String {
-    val weekdays = setOf(
-        DayOfWeek.MONDAY,
-        DayOfWeek.TUESDAY,
-        DayOfWeek.WEDNESDAY,
-        DayOfWeek.THURSDAY,
-        DayOfWeek.FRIDAY,
-    )
-    return when {
-        alarm.days.isEmpty() -> stringResource(R.string.repeat_once)
-        alarm.days.size == ALL_DAYS_COUNT -> stringResource(R.string.repeat_everyday)
-        alarm.days == weekdays -> stringResource(R.string.repeat_weekdays)
-        else -> {
-            val labels = orderedWeekdays(alarm.days).map { day -> weekdayShortLabel(day) }
-            labels.joinToString("、")
-        }
-    }
-}
-
-@Composable
-private fun weekdayShortLabel(day: DayOfWeek): String = stringResource(
-    when (day) {
-        DayOfWeek.MONDAY -> R.string.weekday_short_mon
-        DayOfWeek.TUESDAY -> R.string.weekday_short_tue
-        DayOfWeek.WEDNESDAY -> R.string.weekday_short_wed
-        DayOfWeek.THURSDAY -> R.string.weekday_short_thu
-        DayOfWeek.FRIDAY -> R.string.weekday_short_fri
-        DayOfWeek.SATURDAY -> R.string.weekday_short_sat
-        DayOfWeek.SUNDAY -> R.string.weekday_short_sun
-    },
-)
-
-private const val ALL_DAYS_COUNT = 7
 
 // 底部留白 = FAB 高度 56dp + Scaffold 下边距 16dp + 额外间距 32dp，滚动到底时最后一张卡片完全高于 FAB。
 private val LIST_BOTTOM_CLEARANCE = 104.dp

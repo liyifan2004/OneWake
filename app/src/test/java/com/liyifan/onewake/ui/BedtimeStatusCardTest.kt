@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、BedtimeStatusCard、BedtimeStatusUi、core 包 Alarm/Mode 与 R.string
-// [OUTPUT]: 提供评审 23 的测试（无启用闹钟时只显示一次提示）与评审 10 的测试（状态卡显示耳机设备名）
-// [POS]: ui 组件测试。用 Robolectric 加载真实字符串资源断言重复提示已消除与设备名可见。
+// [OUTPUT]: 提供状态卡测试：无启用闹钟单条提示、耳机设备名芯片、兜底/永不外放芯片、音量调高芯片、未连耳机芯片与 07:30 起床/工作日两行摘要
+// [POS]: ui 组件测试。用 Robolectric 加载真实字符串资源断言状态卡减字后的芯片行与两行摘要。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -18,6 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.DayOfWeek
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
@@ -45,22 +46,88 @@ class BedtimeStatusCardTest {
         }
 
         composeRule.onAllNodesWithText(noAlarmText).assertCountEquals(1)
-        composeRule.onAllNodesWithText("闹钟音量", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("音量", substring = true).assertCountEquals(0)
     }
 
     @Test
-    fun connected_headphone_shows_device_name_in_ring_plan() {
-        val context: Context = ApplicationProvider.getApplicationContext()
+    fun connected_headphone_shows_chips_and_two_line_next_alarm() {
         val alarm = Alarm(
             id = "named-a1",
             hour = 7,
             minute = 30,
-            days = emptySet(),
+            days = weekdays,
             enabled = true,
             label = "起床",
             mode = Mode.FALLBACK,
         )
-        val expected = context.getString(R.string.status_ring_headphone_fallback_named, "AirPods", formatDeadlineTime(alarm))
+        composeRule.setContent {
+            OneWakeTheme {
+                BedtimeStatusCard(
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = alarm,
+                        alarmVolumePercent = 40,
+                        exactAlarmDegraded = false,
+                        headphoneDeviceName = "AirPods",
+                    ),
+                    onOpenPermissions = {},
+                    onStartTrial = {},
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("07:30 起床").assertCountEquals(1)
+        composeRule.onAllNodesWithText("工作日").assertCountEquals(1)
+        composeRule.onAllNodesWithText("耳机 · AirPods").assertCountEquals(1)
+        composeRule.onAllNodesWithText("兜底 7:40").assertCountEquals(1)
+        composeRule.onAllNodesWithText("音量 40→60%").assertCountEquals(1)
+        composeRule.onAllNodesWithText("仍未确认", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun disconnected_headphone_shows_vibrate_chip_and_volume_ok_chip() {
+        val alarm = Alarm(
+            id = "named-a2",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "",
+            mode = Mode.FALLBACK,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                BedtimeStatusCard(
+                    status = BedtimeStatusUi(
+                        headphoneConnected = false,
+                        nextAlarm = alarm,
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                    ),
+                    onOpenPermissions = {},
+                    onStartTrial = {},
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("07:30").assertCountEquals(1)
+        composeRule.onAllNodesWithText("仅一次").assertCountEquals(1)
+        composeRule.onAllNodesWithText("未连耳机 · 只震动").assertCountEquals(1)
+        composeRule.onAllNodesWithText("兜底 7:40").assertCountEquals(1)
+        composeRule.onAllNodesWithText("音量 80% ✓").assertCountEquals(1)
+    }
+
+    @Test
+    fun strict_silent_alarm_shows_never_external_chip() {
+        val alarm = Alarm(
+            id = "strict-a1",
+            hour = 6,
+            minute = 45,
+            days = emptySet(),
+            enabled = true,
+            label = "晨跑",
+            mode = Mode.STRICT_SILENT,
+        )
         composeRule.setContent {
             OneWakeTheme {
                 BedtimeStatusCard(
@@ -77,6 +144,16 @@ class BedtimeStatusCardTest {
             }
         }
 
-        composeRule.onAllNodesWithText(expected).assertCountEquals(1)
+        composeRule.onAllNodesWithText("耳机 · AirPods").assertCountEquals(1)
+        composeRule.onAllNodesWithText("永不外放").assertCountEquals(1)
+        composeRule.onAllNodesWithText("兜底", substring = true).assertCountEquals(0)
     }
+
+    private val weekdays = setOf(
+        DayOfWeek.MONDAY,
+        DayOfWeek.TUESDAY,
+        DayOfWeek.WEDNESDAY,
+        DayOfWeek.THURSDAY,
+        DayOfWeek.FRIDAY,
+    )
 }

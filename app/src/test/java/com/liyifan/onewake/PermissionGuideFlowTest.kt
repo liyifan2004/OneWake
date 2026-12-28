@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test（createAndroidComposeRule<MainActivity>）、Robolectric、Settings 与 OneWakeApplication
-// [OUTPUT]: 提供评审 16 的测试：权限引导包含全屏通知与电池优化白名单，并分别跳转到对应系统设置页
+// [OUTPUT]: 提供评审 16 的测试：权限引导五项标题与一行短说明、全屏通知与后台运行分别跳转到对应系统设置页
 // [POS]: app 测试的权限引导流程测试。验证五项权限条目、电池申请 Intent 带包名、全屏通知设置跳转。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -28,9 +28,12 @@ class PermissionGuideFlowTest {
     fun permission_guide_lists_five_items_and_launches_requested_settings() {
         composeRule.onNodeWithText("权限").performClick()
         composeRule.waitForIdle()
-        val titles = listOf("精确闹钟", "通知", "全屏通知", "蓝牙耳机", "电池优化白名单")
+        val titles = listOf("精确闹钟", "通知", "全屏通知", "蓝牙耳机", "后台运行")
         titles.forEach { title ->
             composeRule.onNodeWithText(title).assertExists()
+        }
+        listOf("准点响铃", "响铃与提醒", "锁屏弹窗", "识别耳机", "不被系统杀掉").forEach { description ->
+            composeRule.onNodeWithText(description).assertExists()
         }
         val actionButtons = composeRule.onAllNodesWithText("去设置")
 

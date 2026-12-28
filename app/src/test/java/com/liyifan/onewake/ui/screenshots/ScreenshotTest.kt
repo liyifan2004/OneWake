@@ -281,11 +281,11 @@ class ScreenshotTest {
     @Test
     fun permission_guide_dark() {
         val items = listOf(
-            PermissionGuideItem("精确闹钟", "用于准点触发闹钟；未授予时降级为窗口闹钟。", true, "去设置"),
-            PermissionGuideItem("通知", "用于响铃全屏通知与断连提醒；未授予时响铃会直接打开响铃页。", false, "去设置"),
-            PermissionGuideItem("全屏通知", "用于在锁屏上直接弹出响铃页；Android 14+ 未授予时锁屏不会自动弹出。", false, "去设置"),
-            PermissionGuideItem("蓝牙耳机", "用于识别蓝牙耳机的连接与断开。", true, "去设置"),
-            PermissionGuideItem("电池优化白名单", "防止系统在后台杀掉响铃服务。", false, "去设置"),
+            PermissionGuideItem("精确闹钟", "准点响铃", true, "去设置"),
+            PermissionGuideItem("通知", "响铃与提醒", false, "去设置"),
+            PermissionGuideItem("全屏通知", "锁屏弹窗", false, "去设置"),
+            PermissionGuideItem("蓝牙耳机", "识别耳机", true, "去设置"),
+            PermissionGuideItem("后台运行", "不被系统杀掉", false, "去设置"),
         )
         composeRule.setContent {
             OneWakeTheme {

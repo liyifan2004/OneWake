@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 无外部依赖
-[OUTPUT]: 提供应用名、通知渠道、响铃通知、响铃页、首页状态卡、闹钟列表、编辑页、试跑页、事件记录页、权限引导与断连提醒的全部字符串资源
+[OUTPUT]: 提供应用名、通知渠道、响铃通知、响铃页、首页状态卡（芯片行与两行摘要）、闹钟列表（三行摘要）、编辑页（光唤醒一行小字）、试跑页、事件记录页、权限引导（一行短说明）与断连提醒的全部字符串资源
 [POS]: app 模块唯一的字符串资源。Compose UI、通知与服务统一从这里取文案。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -35,35 +35,39 @@
     <string name="home_empty_subtitle">点右下角 + 新建一个只叫醒你的闹钟</string>
     <string name="home_storage_error">读取闹钟数据失败，已隔离损坏文件</string>
     <string name="home_storage_reset_action">重置数据</string>
-    <string name="home_alarm_rule_strict">有耳机则耳机响，无耳机只震动 · 永不外放扬声器</string>
-    <string name="home_alarm_rule_fallback">有耳机则耳机响，无耳机只震动 · %1$s 兜底</string>
-    <string name="home_alarm_rule_no_fallback">有耳机则耳机响，无耳机只震动 · 无兜底</string>
+    <string name="alarm_rule_strict">永不外放</string>
+    <string name="alarm_rule_no_fallback">无兜底</string>
+    <string name="alarm_rule_fallback">%1$s 兜底</string>
+    <string name="alarm_list_summary">%1$s · %2$s</string>
     <string name="home_alarm_enabled_desc">启用闹钟</string>
     <string name="home_ringing_title">正在响铃</string>
     <string name="home_ringing_hint">长按 1 秒确认我已醒</string>
 
     <string name="status_card_title">睡前状态</string>
-    <string name="status_next_alarm">下一个闹钟 %1$s · %2$s</string>
-    <string name="status_next_alarm_no_label">下一个闹钟 %1$s</string>
+    <string name="status_next_alarm">%1$s %2$s</string>
+    <string name="status_next_alarm_no_label">%1$s</string>
     <string name="status_no_alarm">暂无启用的闹钟，新建并启用后可查看规则</string>
-    <string name="status_ring_headphone_fallback">耳机已连接 ✓ → 将在耳机中响铃，%1$s 仍未确认则扬声器兜底</string>
-    <string name="status_ring_headphone_fallback_named">耳机已连接 ✓（%1$s） → 将在耳机中响铃，%2$s 仍未确认则扬声器兜底</string>
-    <string name="status_ring_headphone_no_fallback">耳机已连接 ✓ → 将在耳机中响铃，不会外放扬声器</string>
-    <string name="status_ring_headphone_no_fallback_named">耳机已连接 ✓（%1$s） → 将在耳机中响铃，不会外放扬声器</string>
-    <string name="status_ring_headphone_strict">耳机已连接 ✓ → 将在耳机中响铃，永不外放扬声器</string>
-    <string name="status_ring_headphone_strict_named">耳机已连接 ✓（%1$s） → 将在耳机中响铃，永不外放扬声器</string>
-    <string name="status_ring_no_headphone_fallback">耳机未连接 → 只震动，不出声（%1$s 兜底）</string>
-    <string name="status_ring_no_headphone_no_fallback">耳机未连接 → 只震动，不出声</string>
-    <string name="status_ring_no_headphone_strict">耳机未连接 → 只震动，永不出声</string>
-    <string name="status_volume_raise">闹钟音量 %1$d%%（将自动调高到 %2$d%%）</string>
-    <string name="status_volume_ok">闹钟音量 %1$d%% ✓</string>
-    <string name="status_volume_plain">闹钟音量 %1$d%%</string>
+    <string name="status_chip_headphone_named">耳机 · %1$s</string>
+    <string name="status_chip_headphone">耳机</string>
+    <string name="status_chip_no_headphone">未连耳机 · 只震动</string>
+    <string name="status_chip_fallback">兜底 %1$s</string>
+    <string name="status_chip_volume_raise">音量 %1$d→%2$d%%</string>
+    <string name="status_chip_volume_ok">音量 %1$d%% ✓</string>
+    <string name="status_chip_volume_plain">音量 %1$d%%</string>
     <string name="status_trial_button">试跑</string>
 
     <string name="repeat_once">仅一次</string>
     <string name="repeat_everyday">每天</string>
     <string name="repeat_weekdays">工作日</string>
     <string name="repeat_custom">自选星期</string>
+    <string name="repeat_custom_compact">周%1$s</string>
+    <string name="weekday_char_mon">一</string>
+    <string name="weekday_char_tue">二</string>
+    <string name="weekday_char_wed">三</string>
+    <string name="weekday_char_thu">四</string>
+    <string name="weekday_char_fri">五</string>
+    <string name="weekday_char_sat">六</string>
+    <string name="weekday_char_sun">日</string>
     <string name="weekday_short_mon">周一</string>
     <string name="weekday_short_tue">周二</string>
     <string name="weekday_short_wed">周三</string>
@@ -109,7 +113,7 @@
     <string name="edit_light_wake">光唤醒</string>
     <string name="edit_light_wake_switch">开启光唤醒</string>
     <string name="edit_light_wake_lead_option">提前 %1$d 分钟</string>
-    <string name="edit_light_wake_risk">开启后会提前点亮屏幕：从黑渐亮到暖白、不出声。耗电会增加，OLED 屏幕长时间高亮有烧屏风险。</string>
+    <string name="edit_light_wake_risk">更耗电 · 屏幕需朝上</string>
     <string name="edit_snooze_minutes">再睡时长（分钟）</string>
     <string name="edit_snooze_max">贪睡次数上限（0 = 不显示按钮）</string>
     <string name="edit_snooze_count_value">%1$d 次</string>
@@ -119,15 +123,15 @@
     <string name="permission_title">权限引导</string>
     <string name="permission_back">返回</string>
     <string name="permission_exact_title">精确闹钟</string>
-    <string name="permission_exact_desc">用于准点触发闹钟；未授予时降级为窗口闹钟。</string>
+    <string name="permission_exact_desc">准点响铃</string>
     <string name="permission_notification_title">通知</string>
-    <string name="permission_notification_desc">用于响铃全屏通知与断连提醒；未授予时响铃会直接打开响铃页。</string>
+    <string name="permission_notification_desc">响铃与提醒</string>
     <string name="permission_fullscreen_title">全屏通知</string>
-    <string name="permission_fullscreen_desc">用于在锁屏上直接弹出响铃页；Android 14+ 未授予时锁屏不会自动弹出。</string>
+    <string name="permission_fullscreen_desc">锁屏弹窗</string>
     <string name="permission_bluetooth_title">蓝牙耳机</string>
-    <string name="permission_bluetooth_desc">用于识别蓝牙耳机的连接与断开。</string>
-    <string name="permission_battery_title">电池优化白名单</string>
-    <string name="permission_battery_desc">防止系统在后台杀掉响铃服务；点下方按钮申请加入白名单。</string>
+    <string name="permission_bluetooth_desc">识别耳机</string>
+    <string name="permission_battery_title">后台运行</string>
+    <string name="permission_battery_desc">不被系统杀掉</string>
     <string name="permission_granted">已授予</string>
     <string name="permission_not_granted">未授予</string>
     <string name="permission_open_settings">去设置</string>

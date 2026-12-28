@@ -1,14 +1,16 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、AlarmListScreen、AlarmListActions、BedtimeStatusUi 与 core 包 Alarm/Mode
-// [OUTPUT]: 提供损坏恢复测试（存储错误时「重置数据」回调）、首页「正在响铃」卡测试（显示闹钟、语义点击需完整长按 1 秒才确认）与滚动到底后 FAB 不遮挡最后一张闹钟卡开关的测试
-// [POS]: ui 组件测试。验证评审 13 的存储重置入口、首页响铃确认门槛与列表底部留白。
+// [OUTPUT]: 提供损坏恢复测试（存储错误时「重置数据」回调）、首页「正在响铃」卡测试（显示闹钟、语义点击需完整长按 1 秒才确认）、滚动到底后 FAB 不遮挡最后一张闹钟卡开关与列表卡三行摘要测试
+// [POS]: ui 组件测试。验证评审 13 的存储重置入口、首页响铃确认门槛、列表底部留白与减字后的第三行摘要。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.DayOfWeek
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h800dp-xhdpi")
@@ -150,7 +153,7 @@ class AlarmListScreenTest {
         val switches = composeRule.onAllNodesWithContentDescription("启用闹钟")
         val lastSwitch = switches[switches.fetchSemanticsNodes().lastIndex]
         val fab = composeRule.onNodeWithContentDescription("新建闹钟")
-        val ruleLine = composeRule.onNodeWithText("永不外放扬声器", substring = true)
+        val ruleLine = composeRule.onNodeWithText("仅一次 · 永不外放")
         val lastSwitchBounds = lastSwitch.fetchSemanticsNode().boundsInRoot
         val ruleLineBounds = ruleLine.fetchSemanticsNode().boundsInRoot
         val fabBounds = fab.fetchSemanticsNode().boundsInRoot
@@ -163,4 +166,76 @@ class AlarmListScreenTest {
             ruleLineBounds.bottom <= fabBounds.top,
         )
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h1600dp-xhdpi")
+    fun alarm_cards_show_three_line_summary_without_mode_names() {
+        val alarms = listOf(
+            Alarm(
+                id = "a1",
+                hour = 7,
+                minute = 30,
+                days = setOf(
+                    DayOfWeek.MONDAY,
+                    DayOfWeek.TUESDAY,
+                    DayOfWeek.WEDNESDAY,
+                    DayOfWeek.THURSDAY,
+                    DayOfWeek.FRIDAY,
+                ),
+                enabled = true,
+                label = "起床",
+                mode = Mode.FALLBACK,
+            ),
+            Alarm(
+                id = "a2",
+                hour = 8,
+                minute = 0,
+                days = emptySet(),
+                enabled = true,
+                label = "开会",
+                mode = Mode.CUSTOM,
+                deadlineMinutes = 0,
+            ),
+            Alarm(
+                id = "a3",
+                hour = 6,
+                minute = 45,
+                days = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+                enabled = false,
+                label = "晨跑",
+                mode = Mode.STRICT_SILENT,
+            ),
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = alarms,
+                    status = BedtimeStatusUi(
+                        headphoneConnected = false,
+                        nextAlarm = alarms.first(),
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                    ),
+                    actions = noOpActions(),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("工作日 · 7:40 兜底").assertIsDisplayed()
+        composeRule.onNodeWithText("仅一次 · 无兜底").assertIsDisplayed()
+        composeRule.onNodeWithText("周一三五 · 永不外放").assertIsDisplayed()
+        composeRule.onAllNodesWithText("兜底唤醒").assertCountEquals(0)
+        composeRule.onAllNodesWithText("严格静音").assertCountEquals(0)
+        composeRule.onAllNodesWithText("自定义").assertCountEquals(0)
+        composeRule.onAllNodesWithText("有耳机则", substring = true).assertCountEquals(0)
+    }
+
+    private fun noOpActions(): AlarmListActions = AlarmListActions(
+        onToggleEnabled = { _, _ -> },
+        onAdd = {},
+        onEdit = {},
+        onOpenPermissions = {},
+        onOpenEvents = {},
+        onStartTrial = {},
+    )
 }
