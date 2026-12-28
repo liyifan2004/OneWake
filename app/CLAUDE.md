@@ -3,10 +3,10 @@ level: L2
 parent: ../CLAUDE.md
 
 members:
-  build.gradle.kts: Android 应用模块构建（applicationId com.liyifan.onewake，compileSdk 36，minSdk 26，targetSdk 36），versionName 取 libs.versions.appVersionName、versionCode 为 appVersionCode 常量，release 签名读 keystore.properties，依赖 :core 与 Compose，启用 Roborazzi
-  src/main/AndroidManifest.xml: 应用清单，声明 11 项权限（含 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS，无 INTERNET）、icon/roundIcon 指向自适应图标、MainActivity、RingActivity、AlarmRingingService 与四个 Receiver（系统重排含开机/时区/时间/应用更新四类广播）
-  src/main/java/com/liyifan/onewake/AppContainer.kt: OneWakeApplication 与 Context.appContainer() 依赖容器，持有闹钟仓库、事件记录、会话存储、调度器（读取贪睡顺延与响铃会话）、路由检测器与通知助手
-  src/main/java/com/liyifan/onewake/MainActivity.kt: 入口 Activity，OneWakeViewModel 持有页面/闹钟/存储错误，Compose 页面切换、耳机设备名与蓝牙作音箱路由刷新、首页正在响铃卡（读活动会话并发送 Confirm）、事件记录清空刷新、损坏重置、五项权限设置跳转与调度回调
+  build.gradle.kts: Android 应用模块构建（applicationId com.liyifan.onewake，compileSdk 36，minSdk 26，targetSdk 36），versionName 取 libs.versions.appVersionName、versionCode 为 appVersionCode 常量，release 签名读 keystore.properties，依赖 :core、Compose 与 WorkManager 2.9.1，启用 Roborazzi
+  src/main/AndroidManifest.xml: 应用清单，声明 14 项权限（含 INTERNET、FOREGROUND_SERVICE_DATA_SYNC、REQUEST_INSTALL_PACKAGES、REQUEST_IGNORE_BATTERY_OPTIMIZATIONS）、icon/roundIcon 指向自适应图标、MainActivity、RingActivity、AlarmRingingService、dataSync 类型的 WorkManager SystemForegroundService、只暴露 filesDir/updates 的 FileProvider 与四个 Receiver（系统重排含开机/时区/时间/应用更新四类广播）
+  src/main/java/com/liyifan/onewake/AppContainer.kt: OneWakeApplication（实现 Configuration.Provider 支持 WorkManager 按需初始化）与 Context.appContainer() 依赖容器，持有闹钟仓库、事件记录、会话存储、调度器（读取贪睡顺延与响铃会话）、路由检测器、通知助手与自动更新状态存储/文件/校验器/下载器/管理器；Application 启动时登记 update_periodic_check 周期任务
+  src/main/java/com/liyifan/onewake/MainActivity.kt: 入口 Activity，OneWakeViewModel 持有页面/闹钟/存储错误，Compose 页面切换（首页/编辑/权限/事件/设置/试跑）、耳机设备名与蓝牙作音箱路由刷新、首页正在响铃卡（读活动会话并发送 Confirm）、事件记录清空刷新、损坏重置、五项权限设置跳转与调度回调、onResume 调 UpdateManager.onAppForeground、全局更新横幅与就绪弹层叠加
   src/main/java/com/liyifan/onewake/RingActivity.kt: 锁屏可见的响铃与光唤醒宿主：光唤醒页全屏沉浸、窗口亮度 0.02→1.0、背景渐变并在 T_start 后直接承接响铃页；读取贪睡计数决定是否显示「再睡 N 分钟」，长按确认、贪睡与关闭分别发送 Confirm/Snooze/Disarm 并结束
   src/main/java/com/liyifan/onewake/TrialRoute.kt: 试跑页宿主，监听路由广播转交 TrialSession，ON_STOP 进入后台即停止并返回，按阶段渲染 TrialScreen
   src/main/java/com/liyifan/onewake/TrialSession.kt: 试跑会话状态持有者，10 秒倒计时后用严格静音引擎模拟输出，结束/后台停止/清理时停止输出并恢复被调高的音量
@@ -17,7 +17,7 @@ members:
   src/main/java/com/liyifan/onewake/platform/SpeakerRouteSelector.kt: R10 纯规则，在输出设备列表中定位内置扬声器下标
   src/main/java/com/liyifan/onewake/platform/NoisyPolicy.kt: R15 纯规则，becoming noisy 广播仅在耳机通道停声
   src/main/java/com/liyifan/onewake/platform/Vibrations.kt: 一次性震动与震动器获取封装
-  src/main/java/com/liyifan/onewake/platform/NotificationHelper.kt: 静音通知渠道、响铃全屏通知（仅「我醒了」动作）、占位前台通知、POST_NOTIFICATIONS 检查与断连提醒通知
+  src/main/java/com/liyifan/onewake/platform/NotificationHelper.kt: 静音通知渠道（响铃、断连、软件更新）、响铃全屏通知（仅「我醒了」动作）、占位前台通知、自动更新前台/进度通知（独立通知 ID 1101）、POST_NOTIFICATIONS 检查与断连提醒通知
   src/main/java/com/liyifan/onewake/platform/AlarmOutput.kt: 输出抽象接口（start/stopAll/vibrateOnce/restoreRaisedVolume），供 TrialSession 注入与测试
   src/main/java/com/liyifan/onewake/platform/AlarmMediaPlayer.kt: 播放器抽象与真实 MediaPlayer 实现，供 AlarmOutputController 绑定设备与读取 routedDevice
   src/main/java/com/liyifan/onewake/platform/AlarmVolumeManager.kt: R5 音量策略执行器，记录原值并支持 restore() 恢复试跑前音量
@@ -27,24 +27,48 @@ members:
   src/main/java/com/liyifan/onewake/platform/BootCompletedReceiver.kt: 开机、时区变化、时间变化与应用更新后重排所有启用闹钟
   src/main/java/com/liyifan/onewake/platform/DisconnectAlertReceiver.kt: 耳机断开广播入口，仅处理 HEADSET_PLUG 与 A2DP 连接状态广播，按窗口排期防抖复查
   src/main/java/com/liyifan/onewake/platform/DisconnectRecheckReceiver.kt: 防抖到期复查并用引擎 R4 判定，按持久化标记保证同一周期只提醒一次；开启间隔重复时到 N 分钟后再提醒，直到 T_start 或耳机重连
+  src/main/java/com/liyifan/onewake/update/UpdateConfig.kt: 自动更新常量（仓库 URL、超时、重试/退避、检查周期与节流、进度节流、WorkManager 唯一任务名、文件名、HTTP 状态码）
+  src/main/java/com/liyifan/onewake/update/UpdateModels.kt: UpdateStatus/UpdateTrigger/UpdateReadyMarker/UpdateSnapshot 与 VerificationFailure/VerificationResult 数据模型
+  src/main/java/com/liyifan/onewake/update/VersionContract.kt: 版本号三段数字比较（去 v、忽略预发布后缀、解析失败不是新版本）、Location 提取 tag、资产 URL 与 User-Agent 纯函数
+  src/main/java/com/liyifan/onewake/update/UpdateErrorPolicy.kt: 错误分级（可重试/永久/安装不兼容）、HTTP 状态归类、校验失败映射与单次 4 次 / WorkManager 3 次重试判定纯函数
+  src/main/java/com/liyifan/onewake/update/CheckPolicy.kt: 检查响应分类纯函数（302 读 /releases/tag/<tag>、404 或无 tag 尚无发布、其余按错误分级）
+  src/main/java/com/liyifan/onewake/update/ResumePolicy.kt: 断点续传纯策略（ETag 优先的 If-Range、Range 头、206/200/416/412 分类，412 只重启一次）
+  src/main/java/com/liyifan/onewake/update/UpdatePromptPolicy.kt: 提示策略（横幅/就绪弹层/通知引导、响铃中不弹模态、稍后 24h、忽略此版本、取消下载同版本自动不再下载）、通知准入与进度/前台检查节流纯函数
+  src/main/java/com/liyifan/onewake/update/UpdateFilePolicy.kt: canonical 目录边界断言与 state=VERIFIED + 文件长度 + 修改时间就绪标记匹配纯函数
+  src/main/java/com/liyifan/onewake/update/UpdateStore.kt: SharedPreferences 持久化 UpdateSnapshot 并暴露 StateFlow（状态、进度、错误、ETag、就绪标记、skippedVersion、稍后 24h、cancelledDownloadVersion、pending_install、上次检查时间分开保存）
+  src/main/java/com/liyifan/onewake/update/ReleaseChecker.kt: GET releases/latest 不跟随重定向，连接 10s / 读取 15s，带 User-Agent，只读 302 Location 的 tag
+  src/main/java/com/liyifan/onewake/update/UpdateDownloader.kt: 断点续传下载器（Range + If-Range，206 追加/200 重写/416 直接校验/412 重启一次，连接 30s / 读取 60s，单次内最多 4 次重试，失败/取消保留临时文件）
+  src/main/java/com/liyifan/onewake/update/UpdateVerifier.kt: 六条全查校验器（非空、可解析、包名、versionCode 严格更大、versionName 等于 tag 版本、签名证书 SHA-256 集合一致）
+  src/main/java/com/liyifan/onewake/update/UpdateFiles.kt: updates 目录与 app-release.apk.part/app-release.apk 路径、版本切换清理与临时文件转正
+  src/main/java/com/liyifan/onewake/update/UpdateInstaller.kt: 未知来源权限检查与设置跳转、pending_install 返回续装、canonical 断言与安装前复核、FileProvider URI + ACTION_VIEW + flags/clipData、AtomicBoolean 防重入
+  src/main/java/com/liyifan/onewake/update/UpdateWorkScheduler.kt: WorkManager 唯一任务 update_periodic_check（6h、首次 15min、CONNECTED、UPDATE）与 update_pending_download（CONNECTED 或 UNMETERED、指数退避 10min）及取消
+  src/main/java/com/liyifan/onewake/update/UpdatePeriodicWorker.kt: 周期检查 Worker 调用 UpdateManager.checkNow(AUTO) 并按错误分级 Result.retry()
+  src/main/java/com/liyifan/onewake/update/UpdateDownloadWorker.kt: 下载 Worker（DATA_SYNC 前台服务 + 独立通知 ID、进度节流、一级校验、就绪标记、校验失败删除临时文件、可重试错误按上限 Result.retry()）
+  src/main/java/com/liyifan/onewake/update/UpdateManager.kt: 自动更新协调器（前台 60s 节流检查、手动检查清 skippedVersion、自动下载/等待 Wi-Fi、确认移动网络、取消下载、重试、稍后、忽略、安装与续装、清理已安装版本就绪标记）
   src/main/java/com/liyifan/onewake/ui/AlarmFormatting.kt: 时间与兜底时刻格式化、闹钟时间占位符、有序星期与下一启用闹钟选择纯函数
-  src/main/java/com/liyifan/onewake/ui/AlarmSummaryText.kt: 闹钟摘要文案唯一来源：重复紧凑写法（工作日、周一三五）、列表三行摘要「重复 · 规则短句」与状态卡规则芯片（永不外放 / 无兜底 / 兜底 7:40），供列表与状态卡共用
+  src/main/java/com/liyifan/onewake/ui/AlarmSummaryText.kt: 闹钟摘要文案唯一来源：重复紧凑写法（工作日、周一三五）、列表三行摘要「重复 · 规则短句」与状态卡规则芯片（严格静音与无兜底统一显示「永不外放」，其余显示「兜底 7:40」），供列表与状态卡共用
   src/main/java/com/liyifan/onewake/ui/AlarmListActions.kt: 列表页回调集合数据类
   src/main/java/com/liyifan/onewake/ui/BedtimeStatusUi.kt: 睡前状态卡数据类（耳机连接、耳机设备名、下一个闹钟、音量、降级标记）
-  src/main/java/com/liyifan/onewake/ui/BedtimeStatusCard.kt: 睡前状态卡（「07:30 起床」与重复小字两行摘要、芯片行：耳机 · 设备名 / 未连耳机 · 只震动、兜底 / 永不外放 / 无兜底、音量 40→60% 或 ✓、降级提示、试跑按钮），无启用闹钟时只显示一次提示
-  src/main/java/com/liyifan/onewake/ui/AlarmListScreen.kt: 首页顶部「正在响铃」卡挂载点、睡前状态卡、三行闹钟列表（时间 / 备注 / 重复 · 规则短句）、开关、新建按钮与存储错误时的「重置数据」入口
+  src/main/java/com/liyifan/onewake/ui/BedtimeStatusCard.kt: 睡前状态卡（「07:30 起床」与重复小字两行摘要、芯片行：耳机 · 设备名 / 未连耳机 · 只震动、永不外放 / 兜底、音量 40→60% 或 ✓、降级提示、试跑按钮），无启用闹钟时只显示一次提示
+  src/main/java/com/liyifan/onewake/ui/AlarmListScreen.kt: 首页顶部标题与记录/权限/设置入口、正在响铃卡挂载点、睡前状态卡、三行闹钟列表（时间 / 备注 / 重复 · 规则短句）、开关、新建按钮与存储错误时的「重置数据」入口
   src/main/java/com/liyifan/onewake/ui/AlarmEditScreen.kt: 新建/编辑页，时间、重复、模式三选一、光唤醒开关与提前量选择（含一行小字「更耗电 · 屏幕需朝上」提示）、自定义铃声（系统铃声选择器存 URI / 恢复内置渐强音）与进阶折叠参数（含蓝牙音频设备当作音箱开关、断连提醒间隔重复 1–15、再睡时长 1–20 与贪睡次数上限 0–10），草稿 rememberSaveable 保留，系统返回键回到首页
   src/main/java/com/liyifan/onewake/ui/LightWakeScreen.kt: 光唤醒页纯展示组件与背景/内容色函数（#000000 到 #FFF1DC 渐变、显示「请将手机屏幕朝上放置」）
   src/main/java/com/liyifan/onewake/ui/PermissionGuideItem.kt: 权限引导条目数据类
   src/main/java/com/liyifan/onewake/ui/PermissionGuideScreen.kt: 权限引导页纯展示组件（标题、一行短说明、授予状态与去设置按钮），系统返回键回到首页
+  src/main/java/com/liyifan/onewake/ui/UpdateText.kt: 自动更新状态文案与错误分级文案映射唯一来源
+  src/main/java/com/liyifan/onewake/ui/UpdateBanner.kt: 全局更新横幅（发现/下载中含进度条/等待 Wi-Fi/错误/就绪五种状态与通知引导）
+  src/main/java/com/liyifan/onewake/ui/UpdateReadyDialog.kt: 就绪弹层（立即更新或去开启安装权限、稍后、忽略此版本二次确认）
+  src/main/java/com/liyifan/onewake/ui/UpdateSettingsCard.kt: 设置页软件更新卡（当前版本、状态文案、检查更新与就绪时安装）
+  src/main/java/com/liyifan/onewake/ui/SettingsScreen.kt: 设置页纯展示组件（返回、标题设置、软件更新卡）
   src/main/java/com/liyifan/onewake/ui/EventLogScreen.kt: 事件记录页（最近 200 条倒序、按闹钟筛选芯片、带确认对话框的「清空记录」），alarmId 显示为时间 + 备注（回退短 id），试跑、贪睡（SNOOZED）与恢复事件本地化
   src/main/java/com/liyifan/onewake/ui/RingingNowCard.kt: 首页「正在响铃」卡，显示闹钟时间与备注，复用 WakeConfirmButton 长按 1 秒「我醒了」
   src/main/java/com/liyifan/onewake/ui/TrialPhase.kt: 试跑阶段枚举
   src/main/java/com/liyifan/onewake/ui/TrialScreen.kt: 试跑页纯展示组件（倒计时、试跑中、试跑完成）
   src/main/java/com/liyifan/onewake/ui/RingingScreen.kt: 响铃页纯展示组件（耳机通道显示设备名）、触摸与无障碍语义共用 1 秒长按门槛的「我醒了」按钮（WakeConfirmButton 支持自定义尺寸供首页响铃卡复用）、单击「再睡 N 分钟」次要按钮（canSnooze 为 false 时隐藏）与「关闭并停用此闹钟」次要动作，支持光唤醒暖色背景配色覆盖
   src/main/java/com/liyifan/onewake/ui/theme/OneWakeTheme.kt: 深色暖调 Compose 主题
-  src/main/res/values/strings.xml: 全局字符串资源（含状态卡芯片、列表三行摘要、权限一行短说明与光唤醒一行小字）
+  src/main/res/values/strings.xml: 全局字符串资源（含状态卡芯片、列表三行摘要、权限一行短说明、光唤醒一行小字、设置页与软件更新横幅/弹层/状态卡/通知文案）
   src/main/res/values/colors.xml: 自适应图标背景纯色 ic_launcher_background（#14110F）
+  src/main/res/xml/update_file_paths.xml: FileProvider 唯一路径配置，只暴露 filesDir/updates/
   src/main/res/drawable/ic_launcher_foreground.xml: 自适应图标前景 vector（108dp 画布，耳机闹钟内容缩放至 66dp 安全圆内，线宽加粗 15%）
   src/main/res/mipmap-anydpi-v26/ic_launcher.xml: 默认自适应图标（纯色背景 + 前景 vector）
   src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml: 圆形自适应图标（纯色背景 + 前景 vector）
@@ -59,6 +83,13 @@ members:
   src/main/res/mipmap-xxxhdpi/ic_launcher.png: 192px legacy 兜底图标
   src/main/res/mipmap-xxxhdpi/ic_launcher_round.png: 192px round 兜底图标
   src/main/res/raw/ring_crescendo.wav: 内置渐强闹铃音（16kHz 单声道，6 段递增振幅）
+  src/test/java/com/liyifan/onewake/update/VersionContractTest.kt: 版本比较、tag 解析、预发布后缀忽略与 Location 提取测试
+  src/test/java/com/liyifan/onewake/update/CheckPolicyTest.kt: 检查响应分类测试（302 tag、无 tag、缺失/非法重定向、404/403 与可重试状态码）
+  src/test/java/com/liyifan/onewake/update/ResumePolicyTest.kt: 续传头（Range/If-Range ETag 优先）与 206/200/416/412 响应分类测试
+  src/test/java/com/liyifan/onewake/update/UpdateErrorPolicyTest.kt: 错误分级、HTTP 状态归类、校验失败映射与单次 4 次 / WorkManager 3 次重试判定测试
+  src/test/java/com/liyifan/onewake/update/UpdatePromptPolicyTest.kt: 提示策略（稍后 24h / 忽略此版本 / 取消下载）、响铃中不弹模态、通知准入与进度/前台节流测试
+  src/test/java/com/liyifan/onewake/update/UpdateFilePolicyTest.kt: canonical 目录边界断言与就绪标记长度/修改时间匹配测试
+  src/test/java/com/liyifan/onewake/update/UpdateStoreTest.kt: UpdateStore 持久化往返与 skippedVersion / 稍后 24h / 取消下载版本 / pending_install 分开存储测试
   src/test/java/com/liyifan/onewake/platform/OutputRouteClassifierTest.kt: 输出路由分类、R11 耳机设备定位/类型校验与蓝牙作音箱规则测试
   src/test/java/com/liyifan/onewake/platform/SpeakerRouteSelectorTest.kt: R10 内置扬声器选择测试
   src/test/java/com/liyifan/onewake/platform/RouteDetectorTest.kt: 蓝牙作音箱开关下的实际路由与耳机设备检测测试
@@ -68,7 +99,7 @@ members:
   src/test/java/com/liyifan/onewake/platform/DisconnectAlertReceiverTest.kt: 断连广播 action 白名单与排期复查测试
   src/test/java/com/liyifan/onewake/TrialSessionTest.kt: 试跑会话模拟输出、结束与后台停止恢复音量测试
   src/test/java/com/liyifan/onewake/TrialRouteLifecycleTest.kt: 试跑页 ON_STOP 即停止测试
-  src/test/java/com/liyifan/onewake/PermissionGuideFlowTest.kt: 五项权限标题与一行短说明、全屏通知/后台运行申请跳转测试
+  src/test/java/com/liyifan/onewake/PermissionGuideFlowTest.kt: 五项权限标题（含后台运行（电池优化））与一行短说明、全屏通知/后台运行申请跳转测试
   src/test/java/com/liyifan/onewake/ConfigChangeTest.kt: 配置变更后当前页面与编辑草稿保留测试
   src/test/java/com/liyifan/onewake/ui/AlarmEditScreenTest.kt: 蓝牙音频设备当作音箱开关、光唤醒开关/提前量默认值/一行小字提示及保存测试
   src/test/java/com/liyifan/onewake/ui/AlarmListScreenTest.kt: 存储错误「重置数据」入口、首页「正在响铃」卡长按 1 秒确认、滚动到底 FAB 不遮挡最后一张卡与三行摘要（工作日 · 7:40 兜底 / 仅一次 · 无兜底 / 周一三五 · 永不外放）测试
@@ -78,11 +109,11 @@ members:
   src/test/java/com/liyifan/onewake/platform/DisconnectRecheckReceiverTest.kt: R4 断连复查去重、单条事件日志与间隔重复（到点重提醒、T_start 停止、耳机重连取消）测试
   src/test/java/com/liyifan/onewake/platform/BootCompletedReceiverTest.kt: 四类系统广播重排与非白名单动作忽略测试
   src/test/java/com/liyifan/onewake/ui/AlarmFormattingTest.kt: 兜底时刻、显式时区下一闹钟、闹钟显示名与事件标签（含试跑本地化）测试
-  src/test/java/com/liyifan/onewake/ui/StringsTest.kt: 严格静音短文案与五项权限一行短说明测试
-  src/test/java/com/liyifan/onewake/ui/BedtimeStatusCardTest.kt: 无启用闹钟时单条提示、两行摘要（07:30 起床 / 工作日）与芯片行（耳机 · 设备名、未连耳机 · 只震动、兜底、永不外放、音量 40→60%）测试
+  src/test/java/com/liyifan/onewake/ui/StringsTest.kt: 严格静音短文案、五项权限一行短说明与残留长文案压缩测试
+  src/test/java/com/liyifan/onewake/ui/BedtimeStatusCardTest.kt: 无启用闹钟时单条提示、两行摘要（07:30 起床 / 工作日）与芯片行（耳机 · 设备名、未连耳机 · 只震动、兜底、永不外放、无兜底统一永不外放、音量 40→60%）测试
   src/test/java/com/liyifan/onewake/ui/RingingScreenTest.kt: 无障碍语义确认需完整长按 1 秒、耳机设备名显示与贪睡按钮单击/隐藏测试
   src/test/java/com/liyifan/onewake/ui/BackNavigationTest.kt: 编辑页与权限引导页系统返回键测试
-  src/test/java/com/liyifan/onewake/ui/screenshots/ScreenshotTest.kt: Roborazzi 截图测试，记录 21 张深色页面截图
-  src/test/screenshots/: Roborazzi 截图基线（alarm_list_headphone_dark、alarm_list_no_headphone_dark、alarm_list_degraded_dark、alarm_list_storage_error_dark、alarm_list_ringing_dark、alarm_list_ringing_scrolled_bottom_dark、alarm_edit_new_dark、alarm_edit_advanced_dark、alarm_edit_light_wake_dark、permission_guide_dark、ringing_headphone_dark、ringing_speaker_dark、ringing_snooze_dark、ringing_light_wake_bright_dark、ringing_light_wake_snooze_dark、light_wake_early_dark、light_wake_mid_dark、light_wake_full_dark、trial_countdown_dark、trial_simulating_dark、event_log_dark 共 21 张）
+  src/test/java/com/liyifan/onewake/ui/screenshots/ScreenshotTest.kt: Roborazzi 截图测试，记录 27 张深色页面截图（含更新横幅五态与设置页软件更新卡）
+  src/test/screenshots/: Roborazzi 截图基线（alarm_list_headphone_dark、alarm_list_no_headphone_dark、alarm_list_degraded_dark、alarm_list_storage_error_dark、alarm_list_ringing_dark、alarm_list_ringing_scrolled_bottom_dark、alarm_edit_new_dark、alarm_edit_advanced_dark、alarm_edit_light_wake_dark、permission_guide_dark、ringing_headphone_dark、ringing_speaker_dark、ringing_snooze_dark、ringing_light_wake_bright_dark、ringing_light_wake_snooze_dark、light_wake_early_dark、light_wake_mid_dark、light_wake_full_dark、trial_countdown_dark、trial_simulating_dark、event_log_dark、update_banner_available_dark、update_banner_downloading_dark、update_banner_waiting_wifi_dark、update_banner_error_dark、update_banner_ready_dark、update_settings_card_dark 共 27 张）
 
 protocol: 变更时更新此头部，然后检查 CLAUDE.md

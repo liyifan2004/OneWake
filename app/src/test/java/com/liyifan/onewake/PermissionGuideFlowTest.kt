@@ -28,11 +28,11 @@ class PermissionGuideFlowTest {
     fun permission_guide_lists_five_items_and_launches_requested_settings() {
         composeRule.onNodeWithText("权限").performClick()
         composeRule.waitForIdle()
-        val titles = listOf("精确闹钟", "通知", "全屏通知", "蓝牙耳机", "后台运行")
+        val titles = listOf("精确闹钟", "通知", "全屏通知", "蓝牙耳机", "后台运行（电池优化）")
         titles.forEach { title ->
             composeRule.onNodeWithText(title).assertExists()
         }
-        listOf("准点响铃", "响铃与提醒", "锁屏弹窗", "识别耳机", "不被系统杀掉").forEach { description ->
+        listOf("准点响铃", "响铃与提醒", "锁屏弹窗 · 未授予不弹", "识别耳机", "不被系统杀掉").forEach { description ->
             composeRule.onNodeWithText(description).assertExists()
         }
         val actionButtons = composeRule.onAllNodesWithText("去设置")

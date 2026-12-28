@@ -222,7 +222,7 @@ class AlarmListScreenTest {
         }
 
         composeRule.onNodeWithText("工作日 · 7:40 兜底").assertIsDisplayed()
-        composeRule.onNodeWithText("仅一次 · 无兜底").assertIsDisplayed()
+        composeRule.onNodeWithText("仅一次 · 永不外放").assertIsDisplayed()
         composeRule.onNodeWithText("周一三五 · 永不外放").assertIsDisplayed()
         composeRule.onAllNodesWithText("兜底唤醒").assertCountEquals(0)
         composeRule.onAllNodesWithText("严格静音").assertCountEquals(0)

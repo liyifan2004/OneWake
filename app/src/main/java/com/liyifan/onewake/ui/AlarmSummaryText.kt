@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 R.string、core 包 Alarm/Mode 与 java.time.DayOfWeek
-// [OUTPUT]: 提供 repeatSummary（仅一次/每天/工作日/周一三五紧凑写法）、alarmListSummary（重复 · 规则短句）、alarmStatusRuleChip（永不外放/无兜底/兜底 7:40）三个 @Composable 文案函数
+// [OUTPUT]: 提供 repeatSummary（仅一次/每天/工作日/周一三五紧凑写法）、alarmListSummary（重复 · 规则短句）与 alarmStatusRuleChip（永不外放 / 兜底 7:40）三个 @Composable 文案函数；严格静音与无兜底模式统一显示「永不外放」
 // [POS]: ui 包的闹钟摘要文案唯一来源。AlarmListScreen 与 BedtimeStatusCard 共用，避免卡片与状态卡各写一套重复与兜底判断。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -39,18 +39,20 @@ fun alarmListSummary(alarm: Alarm): String = stringResource(
 )
 
 @Composable
-fun alarmStatusRuleChip(alarm: Alarm): String = when {
-    alarm.mode == Mode.STRICT_SILENT -> stringResource(R.string.alarm_rule_strict)
-    alarm.effectiveDeadlineMinutes() <= 0 -> stringResource(R.string.alarm_rule_no_fallback)
-    else -> stringResource(R.string.status_chip_fallback, formatDeadlineTime(alarm))
+fun alarmStatusRuleChip(alarm: Alarm): String = if (neverExternal(alarm)) {
+    stringResource(R.string.alarm_rule_strict)
+} else {
+    stringResource(R.string.status_chip_fallback, formatDeadlineTime(alarm))
 }
 
 @Composable
-private fun listRuleShort(alarm: Alarm): String = when {
-    alarm.mode == Mode.STRICT_SILENT -> stringResource(R.string.alarm_rule_strict)
-    alarm.effectiveDeadlineMinutes() <= 0 -> stringResource(R.string.alarm_rule_no_fallback)
-    else -> stringResource(R.string.alarm_rule_fallback, formatDeadlineTime(alarm))
+private fun listRuleShort(alarm: Alarm): String = if (neverExternal(alarm)) {
+    stringResource(R.string.alarm_rule_strict)
+} else {
+    stringResource(R.string.alarm_rule_fallback, formatDeadlineTime(alarm))
 }
+
+private fun neverExternal(alarm: Alarm): Boolean = alarm.mode == Mode.STRICT_SILENT || alarm.effectiveDeadlineMinutes() <= 0
 
 @Composable
 private fun weekdayCompactChar(day: DayOfWeek): String = stringResource(

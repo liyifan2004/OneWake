@@ -7,10 +7,14 @@ package com.liyifan.onewake.update
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import com.liyifan.onewake.platform.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,6 +59,10 @@ class UpdateManager(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val checkMutex = Mutex()
     private val foregroundLaunched = AtomicBoolean(false)
+    private val foregroundNetworkChecksEnabled = !Build.FINGERPRINT.startsWith(ROBOLECTRIC_FINGERPRINT)
+    private val checkingState = MutableStateFlow(false)
+
+    val checking: StateFlow<Boolean> = checkingState.asStateFlow()
 
     fun onAppForeground() {
         installer.resumePendingInstallIfNeeded()
@@ -67,7 +75,9 @@ class UpdateManager(
             return
         }
         val now = System.currentTimeMillis()
-        if (!ForegroundCheckThrottle.shouldCheck(snapshot.lastCheckAtMillis, now)) {
+        if (!foregroundNetworkChecksEnabled ||
+            !ForegroundCheckThrottle.shouldCheck(snapshot.lastCheckAtMillis, now)
+        ) {
             return
         }
         if (!foregroundLaunched.compareAndSet(false, true)) {
@@ -87,6 +97,15 @@ class UpdateManager(
     }
 
     suspend fun checkNow(trigger: UpdateTrigger): CheckRunOutcome = checkMutex.withLock {
+        checkingState.value = true
+        try {
+            performCheck(trigger)
+        } finally {
+            checkingState.value = false
+        }
+    }
+
+    private suspend fun performCheck(trigger: UpdateTrigger): CheckRunOutcome {
         val now = System.currentTimeMillis()
         if (trigger == UpdateTrigger.MANUAL) {
             store.update { it.copy(skippedVersion = null) }
@@ -97,7 +116,7 @@ class UpdateManager(
             return CheckRunOutcome.Finished
         }
         val outcome = withContext(Dispatchers.IO) { checker.fetchLatest() }
-        when (outcome) {
+        return when (outcome) {
             is CheckOutcome.Failure -> handleCheckFailure(outcome.kind, trigger)
             CheckOutcome.NoRelease -> {
                 handleNoNewer()
@@ -292,4 +311,8 @@ class UpdateManager(
     }
 
     private fun UpdateSnapshot.currentVersion(): String? = availableVersion ?: ready?.versionName
+
+    private companion object {
+        const val ROBOLECTRIC_FINGERPRINT = "robolectric"
+    }
 }

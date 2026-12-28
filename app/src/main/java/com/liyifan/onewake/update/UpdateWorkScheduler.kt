@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 android.content.Context、WorkManager 2.9.1（OneTimeWorkRequestBuilder/PeriodicWorkRequestBuilder/Constraints/NetworkType/BackoffPolicy/Existing*Policy/workDataOf）、UpdateConfig 与 UpdateDownloadWorker/UpdatePeriodicWorker
-// [OUTPUT]: 提供 UpdateWorkScheduler：周期检查 update_periodic_check（6h、首次延迟 15min、CONNECTED、UPDATE 策略、指数退避 10min）、下载 update_pending_download（唯一任务、立即 CONNECTED 或等待 Wi-Fi UNMETRED、指数退避 10min、传 tag/version/manual）与取消
+// [OUTPUT]: 提供 UpdateWorkScheduler：周期检查 update_periodic_check（6h、首次延迟 15min、CONNECTED、UPDATE 策略、指数退避 10min）、下载 update_pending_download（唯一任务、立即 CONNECTED 或等待 Wi-Fi UNMETERED、指数退避 10min、传 tag/version/manual）与取消
 // [POS]: update 包的 WorkManager 唯一任务调度器。UpdateManager 调用它入队/取消，Worker 执行实际网络与校验。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.update

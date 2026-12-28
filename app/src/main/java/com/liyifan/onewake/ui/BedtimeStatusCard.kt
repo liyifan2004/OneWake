@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode/VolumePolicy、AlarmFormatting 与 AlarmSummaryText
-// [OUTPUT]: 提供 BedtimeStatusCard 睡前状态卡（标题、07:30 起床与重复小字两行摘要、芯片行：耳机/未连耳机 · 只震动、兜底/永不外放/无兜底、音量增量或 ✓，降级提示，试跑按钮）；无启用闹钟时只显示一次提示并隐藏摘要与芯片行
+// [OUTPUT]: 提供 BedtimeStatusCard 睡前状态卡（标题、07:30 起床与重复小字两行摘要、芯片行：耳机/未连耳机 · 只震动、永不外放/兜底、音量增量或 ✓，降级提示，试跑按钮）；无启用闹钟时只显示一次提示并隐藏摘要与芯片行
 // [POS]: ui 包的首页顶部状态卡。实时路由与音量由 MainActivity 计算后传入；本文件只负责展示与回调。重复与规则短文案来自 AlarmSummaryText。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui

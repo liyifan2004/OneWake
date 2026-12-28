@@ -149,6 +149,37 @@ class BedtimeStatusCardTest {
         composeRule.onAllNodesWithText("兜底", substring = true).assertCountEquals(0)
     }
 
+    @Test
+    fun custom_no_fallback_alarm_uses_never_external_chip() {
+        val alarm = Alarm(
+            id = "custom-a1",
+            hour = 8,
+            minute = 0,
+            days = emptySet(),
+            enabled = true,
+            label = "开会",
+            mode = Mode.CUSTOM,
+            deadlineMinutes = 0,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                BedtimeStatusCard(
+                    status = BedtimeStatusUi(
+                        headphoneConnected = false,
+                        nextAlarm = alarm,
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                    ),
+                    onOpenPermissions = {},
+                    onStartTrial = {},
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("永不外放").assertCountEquals(1)
+        composeRule.onAllNodesWithText("无兜底", substring = true).assertCountEquals(0)
+    }
+
     private val weekdays = setOf(
         DayOfWeek.MONDAY,
         DayOfWeek.TUESDAY,

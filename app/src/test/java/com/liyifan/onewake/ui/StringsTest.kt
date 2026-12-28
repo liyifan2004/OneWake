@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 R.string 资源与 Robolectric 资源加载
-// [OUTPUT]: 提供严格静音短文案与权限短说明测试
-// [POS]: ui 文案资源测试。验证严格静音写「永不外放」且不写「永不出声」，权限说明保持一行短句。
+// [OUTPUT]: 提供严格静音短文案、权限短说明与残留长文案压缩测试
+// [POS]: ui 文案资源测试。验证严格静音写「永不外放」且不写「永不出声」，权限说明保持短句，降级提示与空状态副标题已压缩。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -34,7 +34,7 @@ class StringsTest {
         val expected = mapOf(
             R.string.permission_exact_desc to "准点响铃",
             R.string.permission_notification_desc to "响铃与提醒",
-            R.string.permission_fullscreen_desc to "锁屏弹窗",
+            R.string.permission_fullscreen_desc to "锁屏弹窗 · 未授予不弹",
             R.string.permission_bluetooth_desc to "识别耳机",
             R.string.permission_battery_desc to "不被系统杀掉",
         )
@@ -44,17 +44,14 @@ class StringsTest {
             actual
         }
 
-        assertTrue(context.getString(R.string.permission_battery_title) == "后台运行")
+        assertEquals("后台运行（电池优化）", context.getString(R.string.permission_battery_title))
         assertTrue(shortTexts.all { it.length <= MAX_SHORT_COPY_LENGTH })
     }
 
     @Test
-    fun strict_silent_output_copy_never_claims_no_sound() {
-        val strictChip = context.getString(R.string.alarm_rule_strict)
-        val noFallback = context.getString(R.string.alarm_rule_no_fallback)
-
-        assertFalse(strictChip.contains("永不出声"))
-        assertEquals("无兜底", noFallback)
+    fun residual_long_copy_is_compressed() {
+        assertEquals("未授精确闹钟 · 可能延迟", context.getString(R.string.home_exact_alarm_degraded))
+        assertEquals("点右下角 + 新建闹钟", context.getString(R.string.home_empty_subtitle))
     }
 
     private companion object {

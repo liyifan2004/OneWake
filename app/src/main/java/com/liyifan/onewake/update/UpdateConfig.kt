@@ -42,7 +42,6 @@ object UpdateConfig {
     const val HTTP_OK = 200
     const val HTTP_PARTIAL_CONTENT = 206
     const val HTTP_MOVED_TEMPORARILY = 302
-    const val HTTP_NOT_MODIFIED = 304
     const val HTTP_PRECONDITION_FAILED = 412
     const val HTTP_RANGE_NOT_SATISFIABLE = 416
     const val HTTP_FORBIDDEN = 403

@@ -1,13 +1,20 @@
 // [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot、hasScrollAction、performScrollToIndex）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen 与样例数据
-// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/正在响铃卡/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、权限引导（五项）、响铃页（耳机含设备名/扬声器/贪睡按钮/光唤醒亮底/光唤醒亮底含贪睡按钮）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）共 21 张深色截图
+// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/正在响铃卡/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、权限引导（五项）、响铃页（耳机含设备名/扬声器/贪睡按钮/光唤醒亮底/光唤醒亮底含贪睡按钮）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）、更新横幅（发现/下载中/等待 Wi-Fi/错误/就绪）与设置页软件更新卡共 27 张深色截图
 // [POS]: ui/screenshots 的 Roborazzi 截图测试。仅在 recordRoborazzi/verifyRoborazzi 任务下执行；图片输出到 app/src/test/screenshots。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.liyifan.onewake.core.model.Alarm
@@ -23,9 +30,15 @@ import com.liyifan.onewake.ui.LightWakeScreen
 import com.liyifan.onewake.ui.PermissionGuideItem
 import com.liyifan.onewake.ui.PermissionGuideScreen
 import com.liyifan.onewake.ui.RingingScreen
+import com.liyifan.onewake.ui.SettingsScreen
 import com.liyifan.onewake.ui.TrialPhase
 import com.liyifan.onewake.ui.TrialScreen
+import com.liyifan.onewake.ui.UpdateBanner
 import com.liyifan.onewake.ui.theme.OneWakeTheme
+import com.liyifan.onewake.update.UpdateErrorKind
+import com.liyifan.onewake.update.UpdateReadyMarker
+import com.liyifan.onewake.update.UpdateSnapshot
+import com.liyifan.onewake.update.UpdateStatus
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -283,9 +296,9 @@ class ScreenshotTest {
         val items = listOf(
             PermissionGuideItem("精确闹钟", "准点响铃", true, "去设置"),
             PermissionGuideItem("通知", "响铃与提醒", false, "去设置"),
-            PermissionGuideItem("全屏通知", "锁屏弹窗", false, "去设置"),
+            PermissionGuideItem("全屏通知", "锁屏弹窗 · 未授予不弹", false, "去设置"),
             PermissionGuideItem("蓝牙耳机", "识别耳机", true, "去设置"),
-            PermissionGuideItem("后台运行", "不被系统杀掉", false, "去设置"),
+            PermissionGuideItem("后台运行（电池优化）", "不被系统杀掉", false, "去设置"),
         )
         composeRule.setContent {
             OneWakeTheme {
@@ -460,5 +473,107 @@ class ScreenshotTest {
             }
         }
         composeRule.onRoot().captureRoboImage("event_log_dark.png")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h220dp-xhdpi")
+    fun update_banner_available_dark() {
+        captureBanner(
+            file = "update_banner_available_dark.png",
+            snapshot = UpdateSnapshot(status = UpdateStatus.AVAILABLE, availableVersion = "0.3.0"),
+        )
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h220dp-xhdpi")
+    fun update_banner_downloading_dark() {
+        captureBanner(
+            file = "update_banner_downloading_dark.png",
+            snapshot = UpdateSnapshot(
+                status = UpdateStatus.DOWNLOADING,
+                availableVersion = "0.3.0",
+                downloadedBytes = 42,
+                totalBytes = 100,
+            ),
+        )
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h220dp-xhdpi")
+    fun update_banner_waiting_wifi_dark() {
+        captureBanner(
+            file = "update_banner_waiting_wifi_dark.png",
+            snapshot = UpdateSnapshot(status = UpdateStatus.WAITING_WIFI, availableVersion = "0.3.0"),
+        )
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h220dp-xhdpi")
+    fun update_banner_error_dark() {
+        captureBanner(
+            file = "update_banner_error_dark.png",
+            snapshot = UpdateSnapshot(
+                status = UpdateStatus.ERROR,
+                availableVersion = "0.3.0",
+                errorKind = UpdateErrorKind.DOWNLOAD_FAILED,
+            ),
+        )
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h220dp-xhdpi")
+    fun update_banner_ready_dark() {
+        captureBanner(
+            file = "update_banner_ready_dark.png",
+            snapshot = UpdateSnapshot(
+                status = UpdateStatus.READY,
+                availableVersion = "0.3.0",
+                ready = UpdateReadyMarker("VERIFIED", "0.3.0", "v0.3.0", "app-release.apk", 100, 200),
+            ),
+            canInstall = true,
+        )
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h360dp-xhdpi")
+    fun update_settings_card_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                SettingsScreen(
+                    snapshot = UpdateSnapshot(status = UpdateStatus.AVAILABLE, availableVersion = "0.3.0"),
+                    currentVersion = "0.2.0",
+                    checking = false,
+                    canInstall = false,
+                    onBack = {},
+                    onCheckUpdate = {},
+                    onInstall = {},
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("update_settings_card_dark.png")
+    }
+
+    private fun captureBanner(
+        file: String,
+        snapshot: UpdateSnapshot,
+        canInstall: Boolean = false,
+    ) {
+        composeRule.setContent {
+            OneWakeTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                ) {
+                    UpdateBanner(
+                        snapshot = snapshot,
+                        showNotificationGuide = false,
+                        canInstall = canInstall,
+                    )
+                }
+            }
+        }
+        composeRule.onRoot().captureRoboImage(file)
     }
 }
