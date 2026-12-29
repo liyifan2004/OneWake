@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡、贪睡剩余次数与 Confirm/Snooze/Disarm 服务动作）、闹钟持久化、损坏重置、调度、五项权限状态汇总与系统设置跳转、设置页权限/事件直达与自动更新前台检查/全局横幅/就绪弹层/返回续装
+// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡、贪睡剩余次数与 Confirm/Snooze/Disarm 服务动作）、闹钟持久化、损坏重置、调度、五项权限状态汇总与系统设置跳转、设置页权限/事件直达与 GitHub 来源用系统浏览器 ACTION_VIEW 打开、自动更新前台检查/全局横幅/就绪弹层/返回续装
 // [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；路由与响铃状态广播触发 refreshTick 以刷新睡前状态卡、正在响铃卡、事件记录与权限状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -68,6 +68,7 @@ import com.liyifan.onewake.ui.theme.bannerEnterTransition
 import com.liyifan.onewake.ui.theme.bannerExitTransition
 import com.liyifan.onewake.ui.theme.rememberReducedMotion
 import com.liyifan.onewake.update.UpdateAppInfo
+import com.liyifan.onewake.update.UpdateConfig
 import com.liyifan.onewake.update.UpdateNotificationPolicy
 import com.liyifan.onewake.update.UpdatePromptDecision
 import com.liyifan.onewake.update.UpdatePromptPolicy
@@ -111,8 +112,11 @@ class MainActivity : ComponentActivity() {
                     container = appContainer(),
                     store = store,
                     refreshTick = refreshTick,
-                    permissionCallbacks = permissionCallbacks,
-                    ringingCallbacks = ringingCallbacks,
+                    callbacks = AppCallbacks(
+                        permission = permissionCallbacks,
+                        ringing = ringingCallbacks,
+                        onOpenSource = ::openSourceRepository,
+                    ),
                 )
             }
         }
@@ -236,6 +240,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openSourceRepository() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(sourceRepositoryUrl()))
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            // 设备没有浏览器时停留在设置页。
+        }
+    }
+
+    private fun sourceRepositoryUrl(): String = "https://github.com/${UpdateConfig.REPOSITORY_OWNER}/${UpdateConfig.REPOSITORY_NAME}"
+
     private fun packageUri(): Uri = Uri.parse("package:$packageName")
 
     private fun isPermissionGranted(permission: String): Boolean = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
@@ -258,6 +273,12 @@ private data class RingingCallbacks(
     val onConfirm: (Alarm) -> Unit,
     val onSnooze: (Alarm) -> Unit,
     val onDisarm: (Alarm) -> Unit,
+)
+
+private data class AppCallbacks(
+    val permission: PermissionCallbacks,
+    val ringing: RingingCallbacks,
+    val onOpenSource: () -> Unit,
 )
 
 private enum class AppOrigin { HOME, SETTINGS }
@@ -453,8 +474,7 @@ private fun OneWakeRoot(
     container: AppContainer,
     store: OneWakeViewModel,
     refreshTick: Int,
-    permissionCallbacks: PermissionCallbacks,
-    ringingCallbacks: RingingCallbacks,
+    callbacks: AppCallbacks,
 ) {
     val context = LocalContext.current
     val home = rememberHomeUi(container, store, refreshTick)
@@ -465,9 +485,10 @@ private fun OneWakeRoot(
         store = store,
         home = home,
         refreshTick = refreshTick,
-        permissionCallbacks = permissionCallbacks,
+        permissionCallbacks = callbacks.permission,
         updateUi = updateUi,
-        ringingCallbacks = ringingCallbacks,
+        ringingCallbacks = callbacks.ringing,
+        onOpenSource = callbacks.onOpenSource,
         context = context,
     )
 
@@ -484,7 +505,7 @@ private fun OneWakeRoot(
         UpdateOverlay(
             container = container,
             updateUi = updateUi,
-            onEnableNotifications = permissionCallbacks.requestNotification,
+            onEnableNotifications = callbacks.permission.requestNotification,
         )
     }
 }
@@ -497,6 +518,7 @@ private data class ScreenHostUi(
     val permissionCallbacks: PermissionCallbacks,
     val updateUi: UpdateOverlayState,
     val ringingCallbacks: RingingCallbacks,
+    val onOpenSource: () -> Unit,
     val context: Context,
 )
 
@@ -564,6 +586,7 @@ private fun SettingsDestination(ui: ScreenHostUi, store: OneWakeViewModel) {
         onUseMobile = { ui.container.updateManager.confirmMeteredDownload() },
         onRetry = { ui.container.updateManager.retryCurrent() },
         onInstall = { ui.container.updateManager.startInstall() },
+        onOpenSource = ui.onOpenSource,
     )
 }
 

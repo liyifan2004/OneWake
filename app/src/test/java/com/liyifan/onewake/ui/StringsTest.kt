@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 R.string 资源与 Robolectric 资源加载
-// [OUTPUT]: 提供严格静音短文案、权限新短说明、12 字上限（不计标点）与残留长文案压缩测试
+// [OUTPUT]: 提供严格静音短文案、权限新短说明、编辑页新短文案（模式解释/分组/删除确认）、12 字上限（不计标点）与残留长文案压缩测试
 // [POS]: ui 文案资源测试。验证严格静音写「永不外放」且不写「永不出声」，权限新说明与降级提示保持短句。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -45,6 +45,30 @@ class StringsTest {
         }
 
         assertEquals("后台运行（电池优化）", context.getString(R.string.permission_battery_title))
+        assertTrue(shortTexts.all { copyLength(it) <= MAX_SHORT_COPY_LENGTH })
+    }
+
+    @Test
+    fun edit_short_copy_stays_within_twelve_characters() {
+        assertEquals("永不用扬声器", context.getString(R.string.edit_mode_desc_strict))
+        assertEquals("到点没确认就外放", context.getString(R.string.edit_mode_desc_fallback))
+        assertEquals("自己设兜底和提醒", context.getString(R.string.edit_mode_desc_custom))
+        val shortTexts = listOf(
+            R.string.edit_time_tap_hint,
+            R.string.edit_group_time_repeat,
+            R.string.edit_group_wake,
+            R.string.edit_group_safety,
+            R.string.edit_group_reminder,
+            R.string.edit_group_snooze,
+            R.string.edit_group_danger,
+            R.string.edit_delete_confirm_title,
+            R.string.edit_delete_confirm_text,
+            R.string.edit_delete_confirm_ok,
+            R.string.edit_delete_confirm_cancel,
+            R.string.edit_advanced_title,
+        ).map { resId ->
+            context.getString(resId, 10)
+        }
         assertTrue(shortTexts.all { copyLength(it) <= MAX_SHORT_COPY_LENGTH })
     }
 

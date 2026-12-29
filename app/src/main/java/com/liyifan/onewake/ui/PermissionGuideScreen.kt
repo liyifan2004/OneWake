@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、PermissionGuideItem 列表、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakePrimaryButton 与 ui/theme 语义色
-// [OUTPUT]: 提供 PermissionGuideScreen 纯展示组件：顶部汇总「还差 N 项」或完成态「全部已授予」；按必需/可选分组，每组一张卡；已授予项显示安全色 ✓ 且不显示按钮，未授予项显示警戒色「未授予」与主按钮「去设置」
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、PermissionGuideItem 列表、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakeSecondaryButton 与 ui/theme 语义色
+// [OUTPUT]: 提供 PermissionGuideScreen 纯展示组件：顶部汇总「还差 N 项」或完成态「全部已授予」；按必需/可选分组，每组一张卡；已授予项显示安全色 ✓ 且不显示按钮，未授予项显示警戒色「未授予」与次按钮「去设置」（描边 + 警戒色文字，每屏最多一个主按钮）
 // [POS]: ui 包的权限引导页。具体设置跳转由 MainActivity 提供；系统返回键回到来源页（首页或设置页）。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -27,7 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.ui.components.OneWakeCard
-import com.liyifan.onewake.ui.components.OneWakePrimaryButton
+import com.liyifan.onewake.ui.components.OneWakeSecondaryButton
 import com.liyifan.onewake.ui.components.OneWakeSectionTitle
 import com.liyifan.onewake.ui.components.OneWakeTopBar
 import com.liyifan.onewake.ui.theme.OneWakeTheme
@@ -169,9 +169,10 @@ private fun PermissionRow(item: PermissionGuideItem, onAction: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
         )
         if (!item.granted) {
-            OneWakePrimaryButton(
+            OneWakeSecondaryButton(
                 text = item.actionLabel,
                 onClick = onAction,
+                contentColor = colors.warning,
                 modifier = Modifier.align(Alignment.Start),
             )
         }

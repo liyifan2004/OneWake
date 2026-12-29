@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting、ui/theme 的 OneWakeTheme 语义色与 java.time.DayOfWeek/UUID
-// [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一、光唤醒开关与提前量选择（含一行小字「更耗电 · 屏幕需朝上」提示）、自定义铃声（系统铃声选择器存 URI，可恢复内置渐强音）、进阶折叠参数（含断连提醒间隔重复 1–15 分钟），系统返回键回到首页；草稿用 rememberSaveable 在配置变更后保留
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakeChip/OneWakeTextField/OneWakeSlider/OneWakeSwitch/OneWakeTextButton/OneWakeDangerButton/OneWakeDangerConfirm、ui/theme 的 OneWakeTheme/oneWakePressScale 与 java.time.DayOfWeek/UUID
+// [OUTPUT]: 提供 AlarmEditScreen：顶栏箭头返回 + 文字保存（热区 ≥48dp）；六组卡片（时间与重复含可点时间区与「点击修改」提示 / 唤醒方式含模式三选一解释、光唤醒、铃声值行动作同左缘 / 高级设置默认折叠且标题「高级设置（N 项）」展开为兜底与安全、提醒、贪睡三组 / 危险区删除闹钟二次确认）；草稿用 rememberSaveable 在配置变更后保留
 // [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -15,24 +15,24 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -47,8 +47,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +59,19 @@ import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
+import com.liyifan.onewake.ui.components.OneWakeCard
+import com.liyifan.onewake.ui.components.OneWakeChip
+import com.liyifan.onewake.ui.components.OneWakeDangerButton
+import com.liyifan.onewake.ui.components.OneWakeDangerConfirm
+import com.liyifan.onewake.ui.components.OneWakeSectionTitle
+import com.liyifan.onewake.ui.components.OneWakeSlider
+import com.liyifan.onewake.ui.components.OneWakeSwitch
+import com.liyifan.onewake.ui.components.OneWakeTextButton
+import com.liyifan.onewake.ui.components.OneWakeTextField
+import com.liyifan.onewake.ui.components.OneWakeTopBar
+import com.liyifan.onewake.ui.components.OneWakeTopBarAction
 import com.liyifan.onewake.ui.theme.OneWakeTheme
+import com.liyifan.onewake.ui.theme.oneWakePressScale
 import java.time.DayOfWeek
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -84,34 +98,29 @@ fun AlarmEditScreen(
             .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 32.dp),
+            .padding(bottom = PAGE_BOTTOM_PADDING),
     ) {
         AlarmEditHeader(
             isNew = initialAlarm == null,
             onBack = onBack,
             onSave = { onSave(draft.toAlarm()) },
         )
-        TimeSection(hour = draft.hour, minute = draft.minute, onClick = { showTimePicker = true })
-        LabelSection(label = draft.label, onLabelChange = { draft = draft.copy(label = it) })
-        RepeatSection(
-            repeatChoice = draft.repeatChoice,
-            days = draft.days,
-            onChoiceChange = { choice ->
-                draft = draft.copy(repeatChoice = choice, days = applyRepeatChoice(choice, draft.days))
-            },
-            onToggleDay = { day ->
-                draft = draft.copy(days = if (day in draft.days) draft.days - day else draft.days + day)
-            },
-        )
-        ModeSection(mode = draft.mode, onModeChange = { draft = draft.copy(mode = it) })
-        LightWakeSection(draft = draft, onDraftChange = { draft = it })
-        RingtoneSection(draft = draft, onDraftChange = { draft = it })
-        AdvancedToggle(expanded = advancedExpanded, onToggle = { advancedExpanded = !advancedExpanded })
-        if (advancedExpanded) {
-            AdvancedSection(draft = draft, onDraftChange = { draft = it })
-        }
-        if (initialAlarm != null) {
-            DeleteAlarmButton(alarm = initialAlarm, onDelete = onDelete)
+        AlarmEditForm(
+            draft = draft,
+            advancedExpanded = advancedExpanded,
+            onDraftChange = { draft = it },
+            onToggleAdvanced = { advancedExpanded = !advancedExpanded },
+            onTimeClick = { showTimePicker = true },
+        ) {
+            if (initialAlarm != null) {
+                EditGroup(title = stringResource(R.string.edit_group_danger)) {
+                    DeleteAlarmButton(
+                        alarm = initialAlarm,
+                        onDelete = onDelete,
+                        modifier = Modifier.align(Alignment.Start),
+                    )
+                }
+            }
         }
     }
 
@@ -129,92 +138,218 @@ fun AlarmEditScreen(
 }
 
 @Composable
-private fun DeleteAlarmButton(alarm: Alarm, onDelete: (Alarm) -> Unit) {
-    TextButton(
-        onClick = { onDelete(alarm) },
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+private fun AlarmEditForm(
+    draft: AlarmDraft,
+    advancedExpanded: Boolean,
+    onDraftChange: (AlarmDraft) -> Unit,
+    onToggleAdvanced: () -> Unit,
+    onTimeClick: () -> Unit,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    Column(
+        modifier = Modifier.padding(horizontal = PAGE_HORIZONTAL_PADDING, vertical = PAGE_VERTICAL_PADDING),
+        verticalArrangement = Arrangement.spacedBy(GROUP_SPACING),
     ) {
-        Text(text = stringResource(R.string.edit_delete), color = MaterialTheme.colorScheme.error)
+        TimeRepeatGroup(draft = draft, onDraftChange = onDraftChange, onTimeClick = onTimeClick)
+        WakeGroup(draft = draft, onDraftChange = onDraftChange)
+        AdvancedToggleCard(
+            expanded = advancedExpanded,
+            itemCount = advancedItemCount(draft),
+            onToggle = onToggleAdvanced,
+        )
+        if (advancedExpanded) {
+            AdvancedGroups(draft = draft, onDraftChange = onDraftChange)
+        }
+        if (footer != null) {
+            footer()
+        }
     }
+}
+
+@Composable
+private fun TimeRepeatGroup(
+    draft: AlarmDraft,
+    onDraftChange: (AlarmDraft) -> Unit,
+    onTimeClick: () -> Unit,
+) {
+    EditGroup(title = stringResource(R.string.edit_group_time_repeat)) {
+        TimeBlockRow(hour = draft.hour, minute = draft.minute, onClick = onTimeClick)
+        OneWakeTextField(
+            value = draft.label,
+            onValueChange = { onDraftChange(draft.copy(label = it)) },
+            label = stringResource(R.string.edit_label_field),
+            placeholder = stringResource(R.string.edit_label_placeholder),
+            containerColor = OneWakeTheme.colors.surfaceControl,
+        )
+        Text(
+            text = stringResource(R.string.edit_repeat),
+            color = OneWakeTheme.colors.textSecondary,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        RepeatChips(
+            repeatChoice = draft.repeatChoice,
+            days = draft.days,
+            onChoiceChange = { choice ->
+                onDraftChange(draft.copy(repeatChoice = choice, days = applyRepeatChoice(choice, draft.days)))
+            },
+            onToggleDay = { day ->
+                onDraftChange(draft.copy(days = if (day in draft.days) draft.days - day else draft.days + day))
+            },
+        )
+    }
+}
+
+@Composable
+private fun WakeGroup(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+    EditGroup(title = stringResource(R.string.edit_group_wake)) {
+        ModeControls(mode = draft.mode, onModeChange = { onDraftChange(draft.copy(mode = it)) })
+        LightWakeControls(draft = draft, onDraftChange = onDraftChange)
+        RingtoneControls(draft = draft, onDraftChange = onDraftChange)
+    }
+}
+
+@Composable
+private fun AdvancedGroups(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+    EditGroup(title = stringResource(R.string.edit_group_safety)) {
+        DeadlineControl(
+            mode = draft.mode,
+            deadlineMinutes = draft.deadlineMinutes,
+            onDeadlineChange = { onDraftChange(draft.copy(deadlineMinutes = it)) },
+        )
+        SwitchRow(
+            title = stringResource(R.string.edit_auto_resume),
+            checked = draft.autoResumeHeadphone,
+            onCheckedChange = { onDraftChange(draft.copy(autoResumeHeadphone = it)) },
+        )
+        SwitchRow(
+            title = stringResource(R.string.edit_bluetooth_as_speaker),
+            checked = draft.bluetoothDevicesAreSpeakers,
+            onCheckedChange = { onDraftChange(draft.copy(bluetoothDevicesAreSpeakers = it)) },
+        )
+        SwitchRow(
+            title = stringResource(R.string.edit_auto_volume),
+            checked = draft.autoVolume,
+            onCheckedChange = { onDraftChange(draft.copy(autoVolume = it)) },
+        )
+    }
+    EditGroup(title = stringResource(R.string.edit_group_reminder)) {
+        DisconnectAlertControls(draft = draft, onDraftChange = onDraftChange)
+    }
+    EditGroup(title = stringResource(R.string.edit_group_snooze)) {
+        SnoozeControls(draft = draft, onDraftChange = onDraftChange)
+    }
+}
+
+@Composable
+private fun EditGroup(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(SECTION_TITLE_SPACING)) {
+        OneWakeSectionTitle(text = title)
+        OneWakeCard(content = content)
+    }
+}
+
+@Composable
+private fun DeleteAlarmButton(
+    alarm: Alarm,
+    onDelete: (Alarm) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OneWakeDangerButton(
+        text = stringResource(R.string.edit_delete),
+        confirm = OneWakeDangerConfirm(
+            title = stringResource(R.string.edit_delete_confirm_title),
+            text = stringResource(R.string.edit_delete_confirm_text),
+            confirmLabel = stringResource(R.string.edit_delete_confirm_ok),
+            dismissLabel = stringResource(R.string.edit_delete_confirm_cancel),
+        ),
+        onConfirmed = { onDelete(alarm) },
+        modifier = modifier,
+    )
 }
 
 @Composable
 private fun AlarmEditHeader(isNew: Boolean, onBack: () -> Unit, onSave: () -> Unit) {
+    OneWakeTopBar(
+        title = stringResource(if (isNew) R.string.edit_title_new else R.string.edit_title_edit),
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.edit_back),
+        action = OneWakeTopBarAction(
+            label = stringResource(R.string.edit_save),
+            onClick = onSave,
+        ),
+    )
+}
+
+@Composable
+private fun TimeBlockRow(hour: Int, minute: Int, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(TIME_BLOCK_RADIUS))
+            .oneWakePressScale(interactionSource = interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(vertical = TIME_BLOCK_VERTICAL_PADDING),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        TextButton(onClick = onBack) {
-            Text(text = stringResource(R.string.edit_back))
-        }
         Text(
-            text = stringResource(if (isNew) R.string.edit_title_new else R.string.edit_title_edit),
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.titleLarge,
+            text = formatAlarmTime(hour, minute),
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = TIME_FONT_SIZE,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onSave) {
-            Text(text = stringResource(R.string.edit_save), fontWeight = FontWeight.Bold)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HINT_CHEVRON_SPACING),
+        ) {
+            Text(
+                text = stringResource(R.string.edit_time_tap_hint),
+                color = OneWakeTheme.colors.textSecondary,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = CHEVRON,
+                color = OneWakeTheme.colors.textSecondary,
+                style = MaterialTheme.typography.titleLarge,
+            )
         }
     }
 }
 
-@Composable
-private fun TimeSection(hour: Int, minute: Int, onClick: () -> Unit) {
-    Text(
-        text = formatAlarmTime(hour, minute),
-        color = MaterialTheme.colorScheme.primary,
-        fontSize = 64.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-    )
-}
-
-@Composable
-private fun LabelSection(label: String, onLabelChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = label,
-        onValueChange = onLabelChange,
-        label = { Text(stringResource(R.string.edit_label_field)) },
-        placeholder = { Text(stringResource(R.string.edit_label_placeholder)) },
-        singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-    )
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RepeatSection(
+private fun RepeatChips(
     repeatChoice: RepeatChoice,
     days: Set<DayOfWeek>,
     onChoiceChange: (RepeatChoice) -> Unit,
     onToggleDay: (DayOfWeek) -> Unit,
 ) {
-    SectionContainer(title = stringResource(R.string.edit_repeat)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(CHIP_ROW_SPACING)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING)) {
             RepeatChoice.entries.forEach { choice ->
-                FilterChip(
+                OneWakeChip(
+                    text = stringResource(repeatChoiceRes(choice)),
                     selected = repeatChoice == choice,
                     onClick = { onChoiceChange(choice) },
-                    label = { Text(stringResource(repeatChoiceRes(choice))) },
                 )
             }
         }
         if (repeatChoice == RepeatChoice.CUSTOM) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING)) {
                 orderedWeekdays(ALL_WEEKDAYS).forEach { day ->
-                    FilterChip(
+                    OneWakeChip(
+                        text = stringResource(weekdayShortRes(day)),
                         selected = day in days,
                         onClick = { onToggleDay(day) },
-                        label = { Text(stringResource(weekdayShortRes(day))) },
                     )
                 }
             }
@@ -224,24 +359,39 @@ private fun RepeatSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModeSection(mode: Mode, onModeChange: (Mode) -> Unit) {
-    SectionContainer(title = stringResource(R.string.edit_mode)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun ModeControls(mode: Mode, onModeChange: (Mode) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(CONTROL_SPACING)) {
+        Text(
+            text = stringResource(R.string.edit_mode),
+            color = OneWakeTheme.colors.textSecondary,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING)) {
             Mode.entries.forEach { option ->
-                FilterChip(
+                OneWakeChip(
+                    text = stringResource(modeRes(option)),
                     selected = mode == option,
                     onClick = { onModeChange(option) },
-                    label = { Text(stringResource(modeRes(option))) },
                 )
             }
         }
+        Text(
+            text = stringResource(modeDescriptionRes(mode)),
+            color = OneWakeTheme.colors.textSecondary,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LightWakeSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
-    SectionContainer(title = stringResource(R.string.edit_light_wake)) {
+private fun LightWakeControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(CONTROL_SPACING)) {
+        Text(
+            text = stringResource(R.string.edit_light_wake),
+            color = OneWakeTheme.colors.textSecondary,
+            style = MaterialTheme.typography.labelLarge,
+        )
         SwitchRow(
             title = stringResource(R.string.edit_light_wake_switch),
             checked = draft.lightWakeEnabled,
@@ -255,26 +405,26 @@ private fun LightWakeSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> U
             },
         )
         if (draft.lightWakeEnabled) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING)) {
                 Alarm.LIGHT_WAKE_LEAD_OPTIONS.filter { it > 0 }.sorted().forEach { minutes ->
-                    FilterChip(
+                    OneWakeChip(
+                        text = stringResource(R.string.edit_light_wake_lead_option, minutes),
                         selected = draft.lightWakeLeadMinutes == minutes,
                         onClick = { onDraftChange(draft.copy(lightWakeLeadMinutes = minutes)) },
-                        label = { Text(stringResource(R.string.edit_light_wake_lead_option, minutes)) },
                     )
                 }
             }
         }
         Text(
             text = stringResource(R.string.edit_light_wake_risk),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = OneWakeTheme.colors.textSecondary,
             style = MaterialTheme.typography.bodySmall,
         )
     }
 }
 
 @Composable
-private fun RingtoneSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+private fun RingtoneControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) {
@@ -290,26 +440,38 @@ private fun RingtoneSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Un
         }
         onDraftChange(draft.copy(ringtoneUri = picked?.toString()))
     }
-    SectionContainer(title = stringResource(R.string.edit_ringtone)) {
+    Column(verticalArrangement = Arrangement.spacedBy(CONTROL_SPACING)) {
+        Text(
+            text = stringResource(R.string.edit_ringtone),
+            color = OneWakeTheme.colors.textSecondary,
+            style = MaterialTheme.typography.labelLarge,
+        )
         Text(
             text = ringtoneValueLabel(draft.ringtoneUri),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = OneWakeTheme.colors.textPrimary,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { picker.launch(ringtonePickerIntent(context, draft.ringtoneUri)) }) {
-                Text(text = stringResource(R.string.edit_ringtone_pick))
-            }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(RINGTONE_ACTION_SPACING),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OneWakeTextButton(
+                text = stringResource(R.string.edit_ringtone_pick),
+                onClick = { picker.launch(ringtonePickerIntent(context, draft.ringtoneUri)) },
+                horizontalPadding = 0.dp,
+            )
             if (draft.ringtoneUri != null) {
-                TextButton(onClick = { onDraftChange(draft.copy(ringtoneUri = null)) }) {
-                    Text(text = stringResource(R.string.edit_ringtone_builtin))
-                }
+                OneWakeTextButton(
+                    text = stringResource(R.string.edit_ringtone_builtin),
+                    onClick = { onDraftChange(draft.copy(ringtoneUri = null)) },
+                    horizontalPadding = 0.dp,
+                )
             }
         }
         Text(
             text = stringResource(R.string.edit_ringtone_hint),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
+            color = OneWakeTheme.colors.textSecondary,
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }
@@ -355,106 +517,88 @@ private fun ringtoneTitleOrNull(context: Context, uriString: String): String? = 
 }
 
 @Composable
-private fun AdvancedToggle(expanded: Boolean, onToggle: () -> Unit) {
-    TextButton(
-        onClick = onToggle,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-    ) {
-        Text(
-            text = stringResource(
-                if (expanded) R.string.edit_advanced_hide else R.string.edit_advanced_show,
-            ),
-        )
-    }
-}
-
-@Composable
-private fun AdvancedSection(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
-    Column(
-        modifier = Modifier.padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        DeadlineControl(
-            mode = draft.mode,
-            deadlineMinutes = draft.deadlineMinutes,
-            onDeadlineChange = { onDraftChange(draft.copy(deadlineMinutes = it)) },
-        )
-        SwitchRow(
-            title = stringResource(R.string.edit_auto_resume),
-            checked = draft.autoResumeHeadphone,
-            onCheckedChange = { onDraftChange(draft.copy(autoResumeHeadphone = it)) },
-        )
-        SwitchRow(
-            title = stringResource(R.string.edit_bluetooth_as_speaker),
-            checked = draft.bluetoothDevicesAreSpeakers,
-            onCheckedChange = { onDraftChange(draft.copy(bluetoothDevicesAreSpeakers = it)) },
-        )
-        DisconnectAlertControls(draft = draft, onDraftChange = onDraftChange)
-        SwitchRow(
-            title = stringResource(R.string.edit_auto_volume),
-            checked = draft.autoVolume,
-            onCheckedChange = { onDraftChange(draft.copy(autoVolume = it)) },
-        )
-        SnoozeControls(draft = draft, onDraftChange = onDraftChange)
+private fun AdvancedToggleCard(expanded: Boolean, itemCount: Int, onToggle: () -> Unit) {
+    OneWakeCard(onClick = onToggle) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.edit_advanced_title, itemCount),
+                color = OneWakeTheme.colors.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = if (expanded) CHEVRON_UP else CHEVRON_DOWN,
+                color = OneWakeTheme.colors.textSecondary,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
     }
 }
 
 @Composable
 private fun DisconnectAlertControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
-    SwitchRow(
-        title = stringResource(R.string.edit_disconnect_alert),
-        checked = draft.disconnectAlertEnabled,
-        onCheckedChange = { onDraftChange(draft.copy(disconnectAlertEnabled = it)) },
-    )
-    if (!draft.disconnectAlertEnabled) {
-        return
-    }
-    SliderControl(
-        title = stringResource(R.string.edit_disconnect_window),
-        valueText = stringResource(R.string.edit_deadline_value, draft.windowMinutes),
-        value = draft.windowMinutes,
-        spec = WINDOW_SLIDER_SPEC,
-        onValueChange = { onDraftChange(draft.copy(windowMinutes = it)) },
-    )
-    SliderControl(
-        title = stringResource(R.string.edit_disconnect_debounce),
-        valueText = stringResource(R.string.edit_debounce_value, draft.debounceSeconds),
-        value = draft.debounceSeconds,
-        spec = DEBOUNCE_SLIDER_SPEC,
-        onValueChange = { onDraftChange(draft.copy(debounceSeconds = it)) },
-    )
-    SwitchRow(
-        title = stringResource(R.string.edit_disconnect_repeat),
-        checked = draft.disconnectAlertRepeatEnabled,
-        onCheckedChange = { onDraftChange(draft.copy(disconnectAlertRepeatEnabled = it)) },
-    )
-    if (draft.disconnectAlertRepeatEnabled) {
-        SliderControl(
-            title = stringResource(R.string.edit_disconnect_repeat_interval),
-            valueText = stringResource(R.string.edit_deadline_value, draft.disconnectAlertRepeatMinutes),
-            value = draft.disconnectAlertRepeatMinutes,
-            spec = REPEAT_SLIDER_SPEC,
-            onValueChange = { onDraftChange(draft.copy(disconnectAlertRepeatMinutes = it)) },
+    Column(verticalArrangement = Arrangement.spacedBy(CONTROL_SPACING)) {
+        SwitchRow(
+            title = stringResource(R.string.edit_disconnect_alert),
+            checked = draft.disconnectAlertEnabled,
+            onCheckedChange = { onDraftChange(draft.copy(disconnectAlertEnabled = it)) },
         )
+        if (!draft.disconnectAlertEnabled) {
+            return@Column
+        }
+        SliderControl(
+            title = stringResource(R.string.edit_disconnect_window),
+            valueText = stringResource(R.string.edit_deadline_value, draft.windowMinutes),
+            value = draft.windowMinutes,
+            spec = WINDOW_SLIDER_SPEC,
+            onValueChange = { onDraftChange(draft.copy(windowMinutes = it)) },
+        )
+        SliderControl(
+            title = stringResource(R.string.edit_disconnect_debounce),
+            valueText = stringResource(R.string.edit_debounce_value, draft.debounceSeconds),
+            value = draft.debounceSeconds,
+            spec = DEBOUNCE_SLIDER_SPEC,
+            onValueChange = { onDraftChange(draft.copy(debounceSeconds = it)) },
+        )
+        SwitchRow(
+            title = stringResource(R.string.edit_disconnect_repeat),
+            checked = draft.disconnectAlertRepeatEnabled,
+            onCheckedChange = { onDraftChange(draft.copy(disconnectAlertRepeatEnabled = it)) },
+        )
+        if (draft.disconnectAlertRepeatEnabled) {
+            SliderControl(
+                title = stringResource(R.string.edit_disconnect_repeat_interval),
+                valueText = stringResource(R.string.edit_deadline_value, draft.disconnectAlertRepeatMinutes),
+                value = draft.disconnectAlertRepeatMinutes,
+                spec = REPEAT_SLIDER_SPEC,
+                onValueChange = { onDraftChange(draft.copy(disconnectAlertRepeatMinutes = it)) },
+            )
+        }
     }
 }
 
 @Composable
 private fun SnoozeControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
-    SliderControl(
-        title = stringResource(R.string.edit_snooze_minutes),
-        valueText = stringResource(R.string.edit_deadline_value, draft.snoozeMinutes),
-        value = draft.snoozeMinutes,
-        spec = SNOOZE_MINUTES_SLIDER_SPEC,
-        onValueChange = { onDraftChange(draft.copy(snoozeMinutes = it)) },
-    )
-    SliderControl(
-        title = stringResource(R.string.edit_snooze_max),
-        valueText = stringResource(R.string.edit_snooze_count_value, draft.snoozeMaxCount),
-        value = draft.snoozeMaxCount,
-        spec = SNOOZE_MAX_SLIDER_SPEC,
-        onValueChange = { onDraftChange(draft.copy(snoozeMaxCount = it)) },
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(CONTROL_SPACING)) {
+        SliderControl(
+            title = stringResource(R.string.edit_snooze_minutes),
+            valueText = stringResource(R.string.edit_deadline_value, draft.snoozeMinutes),
+            value = draft.snoozeMinutes,
+            spec = SNOOZE_MINUTES_SLIDER_SPEC,
+            onValueChange = { onDraftChange(draft.copy(snoozeMinutes = it)) },
+        )
+        SliderControl(
+            title = stringResource(R.string.edit_snooze_max),
+            valueText = stringResource(R.string.edit_snooze_count_value, draft.snoozeMaxCount),
+            value = draft.snoozeMaxCount,
+            spec = SNOOZE_MAX_SLIDER_SPEC,
+            onValueChange = { onDraftChange(draft.copy(snoozeMaxCount = it)) },
+        )
+    }
 }
 
 @Composable
@@ -462,12 +606,12 @@ private fun DeadlineControl(mode: Mode, deadlineMinutes: Int, onDeadlineChange: 
     when (mode) {
         Mode.STRICT_SILENT -> Text(
             text = stringResource(R.string.edit_deadline_fixed_strict),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = OneWakeTheme.colors.textSecondary,
             style = MaterialTheme.typography.bodyMedium,
         )
         Mode.FALLBACK -> Text(
             text = stringResource(R.string.edit_deadline_fixed_fallback),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = OneWakeTheme.colors.textSecondary,
             style = MaterialTheme.typography.bodyMedium,
         )
         Mode.CUSTOM -> SliderControl(
@@ -488,18 +632,14 @@ private fun SliderControl(
     spec: SliderSpec,
     onValueChange: (Int) -> Unit,
 ) {
-    Column {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(text = title, color = MaterialTheme.colorScheme.onSurface)
-            Text(text = valueText, color = OneWakeTheme.colors.textPrimary)
-        }
-        Slider(
-            value = value.toFloat(),
-            onValueChange = { onValueChange(it.roundToInt()) },
-            valueRange = spec.range,
-            steps = spec.steps,
-        )
-    }
+    OneWakeSlider(
+        title = title,
+        valueText = valueText,
+        value = value.toFloat(),
+        valueRange = spec.range,
+        step = spec.step,
+        onValueChange = { onValueChange(it.roundToInt()) },
+    )
 }
 
 @Composable
@@ -507,38 +647,21 @@ private fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .heightIn(min = MIN_TOUCH_TARGET),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = title,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = OneWakeTheme.colors.textPrimary,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
         )
-        Switch(
+        OneWakeSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = Modifier.semantics { contentDescription = title },
         )
-    }
-}
-
-@Composable
-private fun SectionContainer(title: String, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = title,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelLarge,
-        )
-        content()
     }
 }
 
@@ -573,7 +696,7 @@ private fun AlarmTimePickerDialog(
 
 private enum class RepeatChoice { ONCE, EVERYDAY, WEEKDAYS, CUSTOM }
 
-private data class SliderSpec(val range: ClosedFloatingPointRange<Float>, val steps: Int)
+private data class SliderSpec(val range: ClosedFloatingPointRange<Float>, val step: Float)
 
 private data class AlarmDraft(
     val id: String?,
@@ -747,6 +870,15 @@ private fun applyRepeatChoice(choice: RepeatChoice, currentDays: Set<DayOfWeek>)
     RepeatChoice.CUSTOM -> currentDays.ifEmpty { WEEKDAYS }
 }
 
+private fun advancedItemCount(draft: AlarmDraft): Int {
+    val reminderItems = when {
+        !draft.disconnectAlertEnabled -> REMINDER_SWITCH_ONLY_ITEMS
+        draft.disconnectAlertRepeatEnabled -> REMINDER_WITH_REPEAT_ITEMS
+        else -> REMINDER_DEFAULT_ITEMS
+    }
+    return SAFETY_ITEMS + reminderItems + SNOOZE_ITEMS
+}
+
 @Composable
 private fun repeatChoiceRes(choice: RepeatChoice): Int = when (choice) {
     RepeatChoice.ONCE -> R.string.repeat_once
@@ -760,6 +892,13 @@ private fun modeRes(mode: Mode): Int = when (mode) {
     Mode.STRICT_SILENT -> R.string.mode_strict_silent
     Mode.FALLBACK -> R.string.mode_fallback
     Mode.CUSTOM -> R.string.mode_custom
+}
+
+@Composable
+private fun modeDescriptionRes(mode: Mode): Int = when (mode) {
+    Mode.STRICT_SILENT -> R.string.edit_mode_desc_strict
+    Mode.FALLBACK -> R.string.edit_mode_desc_fallback
+    Mode.CUSTOM -> R.string.edit_mode_desc_custom
 }
 
 @Composable
@@ -784,9 +923,31 @@ private val WEEKDAYS = setOf(
 private const val ALL_DAYS_COUNT = 7
 private const val DEFAULT_HOUR = 7
 private const val DEFAULT_MINUTE = 30
-private val DEADLINE_SLIDER_SPEC = SliderSpec(0f..30f, 29)
-private val WINDOW_SLIDER_SPEC = SliderSpec(5f..60f, 10)
-private val DEBOUNCE_SLIDER_SPEC = SliderSpec(1f..30f, 28)
-private val SNOOZE_MINUTES_SLIDER_SPEC = SliderSpec(1f..20f, 18)
-private val SNOOZE_MAX_SLIDER_SPEC = SliderSpec(0f..10f, 9)
-private val REPEAT_SLIDER_SPEC = SliderSpec(1f..15f, 13)
+private const val CHEVRON = "›"
+private const val CHEVRON_DOWN = "▾"
+private const val CHEVRON_UP = "▴"
+private const val SAFETY_ITEMS = 4
+private const val REMINDER_SWITCH_ONLY_ITEMS = 1
+private const val REMINDER_DEFAULT_ITEMS = 4
+private const val REMINDER_WITH_REPEAT_ITEMS = 5
+private const val SNOOZE_ITEMS = 2
+private val PAGE_HORIZONTAL_PADDING = 16.dp
+private val PAGE_VERTICAL_PADDING = 8.dp
+private val PAGE_BOTTOM_PADDING = 32.dp
+private val GROUP_SPACING = 20.dp
+private val SECTION_TITLE_SPACING = 8.dp
+private val CONTROL_SPACING = 8.dp
+private val CHIP_SPACING = 8.dp
+private val CHIP_ROW_SPACING = 8.dp
+private val RINGTONE_ACTION_SPACING = 8.dp
+private val HINT_CHEVRON_SPACING = 4.dp
+private val TIME_BLOCK_RADIUS = 12.dp
+private val TIME_BLOCK_VERTICAL_PADDING = 4.dp
+private val TIME_FONT_SIZE = 64.sp
+private val MIN_TOUCH_TARGET = 48.dp
+private val DEADLINE_SLIDER_SPEC = SliderSpec(0f..30f, 1f)
+private val WINDOW_SLIDER_SPEC = SliderSpec(5f..60f, 5f)
+private val DEBOUNCE_SLIDER_SPEC = SliderSpec(1f..30f, 1f)
+private val SNOOZE_MINUTES_SLIDER_SPEC = SliderSpec(1f..20f, 1f)
+private val SNOOZE_MAX_SLIDER_SPEC = SliderSpec(0f..10f, 1f)
+private val REPEAT_SLIDER_SPEC = SliderSpec(1f..15f, 1f)

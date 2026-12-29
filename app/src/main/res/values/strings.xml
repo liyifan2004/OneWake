@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 无外部依赖
-[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口）、首页状态卡（单行主信息与芯片行）、闹钟列表（三行摘要）、空状态、存储重置确认、编辑页（光唤醒一行小字）、试跑页、事件记录页、权限引导（汇总、必需/可选分组、一行短说明）、设置页（权限/软件更新/诊断/关于分组）与软件更新横幅/弹层/状态卡/通知的全部字符串资源
+[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口）、首页状态卡（单行主信息与芯片行）、闹钟列表（三行摘要）、空状态、存储重置确认、编辑页（分组标题、点击修改提示、模式解释、高级设置标题、删除确认、光唤醒一行小字）、试跑页、事件记录页、权限引导（汇总、必需/可选分组、一行短说明）、设置页（权限/软件更新/诊断/关于分组）与软件更新横幅/弹层/状态卡/通知的全部字符串资源
 [POS]: app 模块唯一的字符串资源。Compose UI、通知与服务统一从这里取文案。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -101,8 +101,21 @@
     <string name="edit_label_placeholder">起床</string>
     <string name="edit_repeat">重复</string>
     <string name="edit_mode">模式</string>
-    <string name="edit_advanced_show">进阶设置</string>
-    <string name="edit_advanced_hide">收起进阶设置</string>
+    <string name="edit_time_tap_hint">点击修改</string>
+    <string name="edit_group_time_repeat">时间与重复</string>
+    <string name="edit_group_wake">唤醒方式</string>
+    <string name="edit_group_safety">兜底与安全</string>
+    <string name="edit_group_reminder">提醒</string>
+    <string name="edit_group_snooze">贪睡</string>
+    <string name="edit_group_danger">危险区</string>
+    <string name="edit_mode_desc_strict">永不用扬声器</string>
+    <string name="edit_mode_desc_fallback">到点没确认就外放</string>
+    <string name="edit_mode_desc_custom">自己设兜底和提醒</string>
+    <string name="edit_advanced_title">高级设置（%1$d 项）</string>
+    <string name="edit_delete_confirm_title">删除这个闹钟？</string>
+    <string name="edit_delete_confirm_text">删除后无法恢复</string>
+    <string name="edit_delete_confirm_ok">删除</string>
+    <string name="edit_delete_confirm_cancel">取消</string>
     <string name="edit_deadline_title">兜底分钟</string>
     <string name="edit_deadline_value">%1$d 分钟</string>
     <string name="edit_debounce_value">%1$d 秒</string>

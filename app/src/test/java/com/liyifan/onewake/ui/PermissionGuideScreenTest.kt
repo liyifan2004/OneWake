@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、PermissionGuideScreen 与 PermissionGuideItem
-// [OUTPUT]: 提供权限页测试：顶部汇总「还差 N 项」与全部授予完成态、必需/可选分组、已授予项显示 ✓ 且不显示按钮、未授予项显示「去设置」与 48dp 热区
+// [OUTPUT]: 提供权限页测试：顶部汇总「还差 N 项」与全部授予完成态、必需/可选分组、已授予项显示 ✓ 且不显示按钮、未授予项显示「去设置」次按钮（48dp 高）且与标题/说明同左缘
 // [POS]: ui 组件测试。验证 10-设计改版规格 §5.5 的权限页结构与触达门槛。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -63,6 +63,14 @@ class PermissionGuideScreenTest {
         val firstButton = buttons[0].fetchSemanticsNode().boundsInRoot
         val minTouch = 48f * density - 1f
         assertTrue("去设置热区不足：$firstButton", firstButton.height >= minTouch && firstButton.width >= minTouch)
+        assertTrue("去设置应为 48dp 次按钮：$firstButton", firstButton.height <= 48f * density + 1f)
+        val titleLeft = composeRule.onNodeWithText("通知").fetchSemanticsNode().boundsInRoot.left
+        val descLeft = composeRule.onNodeWithText("响铃与提醒").fetchSemanticsNode().boundsInRoot.left
+        assertEquals(titleLeft, descLeft)
+        assertEquals(titleLeft, firstButton.left)
+        val descBottom = composeRule.onNodeWithText("响铃与提醒").fetchSemanticsNode().boundsInRoot.bottom
+        val rowGap = firstButton.top - descBottom
+        assertTrue("说明与按钮间距应为 6dp：${rowGap / density}dp", kotlin.math.abs(rowGap - 6f * density) <= 1.5f * density)
         val back = composeRule.onNodeWithContentDescription("返回").fetchSemanticsNode().boundsInRoot
         assertTrue("返回热区不足：$back", back.height >= minTouch && back.width >= minTouch)
         buttons[0].performClick()

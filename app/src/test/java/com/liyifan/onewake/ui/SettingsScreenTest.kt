@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、SettingsScreen 与 update 包 UpdateSnapshot/UpdateStatus/UpdateReadyMarker/UpdateErrorKind
-// [OUTPUT]: 提供设置页测试：权限/软件更新/诊断/关于分组与入口回调、48dp 热区，以及六种更新状态下动作与状态一致（发现新版本主动作「下载」）
+// [OUTPUT]: 提供设置页测试：权限/软件更新/诊断/关于分组与入口回调、GitHub 来源可点并与版本行同左缘、48dp 热区，以及六种更新状态下动作与状态一致（发现新版本主动作「下载」）
 // [POS]: ui 组件测试。验证 10-设计改版规格 §5.6 的分组、入口与更新卡动作一致性。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import com.liyifan.onewake.update.UpdateErrorKind
@@ -80,6 +81,38 @@ class SettingsScreenTest {
         assertEquals(1, permissionsCount)
         composeRule.onNodeWithText("事件记录").performClick()
         assertEquals(1, eventsCount)
+    }
+
+    @Test
+    fun source_github_is_clickable_meets_touch_floor_and_aligns_with_about_rows() {
+        var sourceCount = 0
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                SettingsScreen(
+                    snapshot = UpdateSnapshot(status = UpdateStatus.IDLE),
+                    currentVersion = "0.3.0",
+                    checking = false,
+                    canInstall = false,
+                    onOpenSource = { sourceCount++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("GitHub").performScrollTo()
+        val github = composeRule.onNodeWithText("GitHub").fetchSemanticsNode().boundsInRoot
+        val minTouch = 48f * density - 1f
+        assertTrue("来源热区不足：$github", github.height >= minTouch && github.width >= minTouch)
+        val versionBounds = composeRule.onNodeWithText("版本").fetchSemanticsNode().boundsInRoot
+        assertEquals(versionBounds.left, github.left)
+        val sourceGap = github.top - versionBounds.bottom
+        assertTrue(
+            "版本与来源行间距应约 12dp（含行高差）：${sourceGap / density}dp",
+            sourceGap >= 9f * density && sourceGap <= 15f * density,
+        )
+        composeRule.onNodeWithText("GitHub").performClick()
+        assertEquals(1, sourceCount)
     }
 
     @Test

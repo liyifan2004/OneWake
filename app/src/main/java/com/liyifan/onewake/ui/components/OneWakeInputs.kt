@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Foundation/Material3/animation、ui/theme 的 OneWakeTheme/OneWakeMotion/rememberReducedMotion、pointerInput 手势与语义 API
-// [OUTPUT]: 提供 OneWakeSlider（去刻度点、4dp 轨道、24dp 圆形 thumb、当前值显示在右侧标签）、OneWakeSwitch（保持 52x32 尺寸、150ms 过渡）与 OneWakeTextField（无描边填充式输入框）
+// [OUTPUT]: 提供 OneWakeSlider（去刻度点、4dp 轨道、24dp 圆形 thumb、当前值显示在右侧标签）、OneWakeSwitch（视觉 52x32、触控热区 52x48、150ms 过渡）与 OneWakeTextField（无描边填充式输入框，可传入容器色以适配卡片内）
 // [POS]: ui/components 的表单控件（10-设计改版规格 §3）。滑杆最小位置保持品牌色 thumb 避免看似禁用；开关与输入框遵守 48dp 热区与语义角色。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -228,8 +227,7 @@ fun OneWakeSwitch(
     )
     Box(
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .size(SWITCH_WIDTH, SWITCH_HEIGHT)
+            .size(SWITCH_WIDTH, SWITCH_TOUCH_HEIGHT)
             .toggleable(
                 value = checked,
                 onValueChange = onCheckedChange,
@@ -238,7 +236,7 @@ fun OneWakeSwitch(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.size(SWITCH_WIDTH, SWITCH_HEIGHT)) {
             val trackColor = lerp(colors.surfaceControl, colors.brand, progress)
             val borderColor = lerp(colors.surfaceBorder, Color.Transparent, progress)
             drawRoundRect(
@@ -278,6 +276,7 @@ fun OneWakeTextField(
     placeholder: String? = null,
     enabled: Boolean = true,
     singleLine: Boolean = true,
+    containerColor: Color = OneWakeTheme.colors.surfaceCard,
 ) {
     val colors = OneWakeTheme.colors
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FIELD_LABEL_SPACING)) {
@@ -301,7 +300,7 @@ fun OneWakeTextField(
                 .fillMaxWidth()
                 .heightIn(min = FIELD_MIN_HEIGHT)
                 .clip(RoundedCornerShape(FIELD_RADIUS))
-                .background(colors.surfaceCard)
+                .background(containerColor)
                 .padding(horizontal = FIELD_HORIZONTAL_PADDING),
             decorationBox = { innerTextField ->
                 Box(
@@ -375,6 +374,7 @@ private val SLIDER_TRACK_HEIGHT = 4.dp
 private val SLIDER_THUMB_SIZE = 12.dp
 private val SWITCH_WIDTH = 52.dp
 private val SWITCH_HEIGHT = 32.dp
+private val SWITCH_TOUCH_HEIGHT = 48.dp
 private val SWITCH_MIN_THUMB_RADIUS = 8.dp
 private val SWITCH_MAX_THUMB_RADIUS = 12.dp
 private val SWITCH_MARGIN = 4.dp

@@ -1,9 +1,10 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、AlarmEditScreen 与 core 包 Alarm
-// [OUTPUT]: 提供进阶设置、光唤醒（含一行小字提示）、贪睡、断连提醒间隔重复与自定义铃声测试：默认值、开关交互与保存映射
+// [OUTPUT]: 提供时间区可点与提示、六组卡片与折叠高级设置、模式解释、铃声左缘对齐、危险区删除二次确认、48dp 热区、进阶设置、光唤醒（含一行小字提示）、贪睡、断连提醒间隔重复与自定义铃声测试
 // [POS]: ui 组件测试。验证草稿字段默认值、开关交互与保存映射。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
@@ -197,6 +199,185 @@ class AlarmEditScreenTest {
         assertEquals(5, saved?.disconnectAlertRepeatMinutes)
         assertEquals(customUri, saved?.ringtoneUri)
         composeRule.onNodeWithText("恢复内置渐强音").assertIsDisplayed()
+    }
+
+    @Test
+    fun time_block_hints_tap_opens_picker_and_meets_touch_floor() {
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("点击修改").assertIsDisplayed()
+        val timeBlock = composeRule.onNodeWithText("07:30").fetchSemanticsNode().boundsInRoot
+        assertTrue("时间区高度不足：$timeBlock", timeBlock.height >= 48f * density - 1f)
+        composeRule.onNodeWithText("07:30").performClick()
+        composeRule.onNodeWithText("确定").assertIsDisplayed()
+        composeRule.onNodeWithText("取消").performClick()
+    }
+
+    @Test
+    fun mode_choice_shows_explanation_matching_selection() {
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("到点没确认就外放").assertIsDisplayed()
+        composeRule.onNodeWithText("严格静音").performClick()
+        composeRule.onNodeWithText("永不用扬声器").assertIsDisplayed()
+        composeRule.onNodeWithText("自定义").performClick()
+        composeRule.onNodeWithText("自己设兜底和提醒").assertIsDisplayed()
+    }
+
+    @Test
+    fun six_groups_keep_advanced_collapsed_by_default() {
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("时间与重复").assertIsDisplayed()
+        composeRule.onNodeWithText("唤醒方式").assertIsDisplayed()
+        composeRule.onNodeWithText("高级设置（10 项）").assertIsDisplayed()
+        composeRule.onAllNodesWithText("兜底与安全").assertCountEquals(0)
+        composeRule.onAllNodesWithText("提醒").assertCountEquals(0)
+        composeRule.onAllNodesWithText("贪睡").assertCountEquals(0)
+
+        composeRule.onNodeWithText("高级设置（10 项）").performClick()
+        composeRule.onNodeWithText("兜底与安全").assertIsDisplayed()
+        composeRule.onNodeWithText("提醒").assertIsDisplayed()
+        composeRule.onNodeWithText("贪睡").assertIsDisplayed()
+
+        composeRule.onNodeWithText("高级设置（10 项）").performClick()
+        composeRule.onAllNodesWithText("兜底与安全").assertCountEquals(0)
+    }
+
+    @Test
+    fun delete_alarm_is_in_danger_zone_and_requires_confirmation() {
+        val existing = Alarm(
+            id = "delete-me",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+        )
+        var deleted: Alarm? = null
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = existing,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = { deleted = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("危险区").assertIsDisplayed()
+        composeRule.onNodeWithText("删除闹钟").performClick()
+        composeRule.onNodeWithText("删除这个闹钟？").assertIsDisplayed()
+        assertEquals(null, deleted)
+        composeRule.onNodeWithText("取消").performClick()
+        assertEquals(null, deleted)
+
+        composeRule.onNodeWithText("删除闹钟").performClick()
+        composeRule.onNodeWithText("删除").performClick()
+        assertEquals(existing, deleted)
+    }
+
+    @Test
+    fun ringtone_value_and_actions_share_left_edge_with_other_wake_controls() {
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = {},
+                    initiallyAdvancedExpanded = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("自定义").performClick()
+        val valueBounds = composeRule.onNodeWithText("内置渐强音（默认）").fetchSemanticsNode().boundsInRoot
+        val pickBounds = composeRule.onNodeWithText("选择铃声").fetchSemanticsNode().boundsInRoot
+        val valueLeft = valueBounds.left
+        val pickLeft = pickBounds.left
+        val valueActionGap = pickBounds.top - valueBounds.bottom
+        assertTrue(
+            "铃声值与动作间距应为 8dp：${valueActionGap / density}dp",
+            kotlin.math.abs(valueActionGap - 8f * density) <= 1.5f * density,
+        )
+        val wakeLeft = composeRule.onNodeWithText("开启光唤醒").fetchSemanticsNode().boundsInRoot.left
+        assertEquals(valueLeft, pickLeft)
+        assertEquals(valueLeft, wakeLeft)
+
+        val safetyLeft = composeRule.onNodeWithText("兜底分钟").fetchSemanticsNode().boundsInRoot.left
+        val reminderLeft = composeRule.onNodeWithText("断连提醒").fetchSemanticsNode().boundsInRoot.left
+        composeRule.onNodeWithText("再睡时长（分钟）").performScrollTo()
+        val snoozeLeft = composeRule.onNodeWithText("再睡时长（分钟）").fetchSemanticsNode().boundsInRoot.left
+        assertEquals(valueLeft, safetyLeft)
+        assertEquals(valueLeft, reminderLeft)
+        assertEquals(valueLeft, snoozeLeft)
+
+        val timeGroupLeft = composeRule.onNodeWithText("时间与重复").fetchSemanticsNode().boundsInRoot.left
+        val wakeGroupLeft = composeRule.onNodeWithText("唤醒方式").fetchSemanticsNode().boundsInRoot.left
+        val safetyGroupLeft = composeRule.onNodeWithText("兜底与安全").fetchSemanticsNode().boundsInRoot.left
+        assertEquals(timeGroupLeft, wakeGroupLeft)
+        assertEquals(timeGroupLeft, safetyGroupLeft)
+        composeRule.onNodeWithText("读取失败时自动回退内置渐强音。").assertExists()
+    }
+
+    @Test
+    fun clickable_targets_meet_48dp() {
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+        val minTouch = 48f * density - 1f
+
+        listOf("保存", "选择铃声", "每天", "高级设置（10 项）", "严格静音").forEach { label ->
+            val bounds = composeRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+            assertTrue("$label 热区不足：$bounds", bounds.height >= minTouch && bounds.width >= minTouch)
+        }
+        val back = composeRule.onNodeWithContentDescription("返回").fetchSemanticsNode().boundsInRoot
+        assertTrue("返回热区不足：$back", back.height >= minTouch && back.width >= minTouch)
+        val lightWake = composeRule.onNodeWithContentDescription("开启光唤醒").fetchSemanticsNode().boundsInRoot
+        assertTrue("光唤醒开关热区不足：$lightWake", lightWake.height >= minTouch && lightWake.width >= minTouch)
     }
 
     @Test

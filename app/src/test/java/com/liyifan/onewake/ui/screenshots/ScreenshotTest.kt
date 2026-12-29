@@ -251,6 +251,7 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h1000dp-xhdpi")
     fun alarm_edit_new_dark() {
         composeRule.setContent {
             OneWakeTheme {
@@ -266,7 +267,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h1600dp-xhdpi")
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h2000dp-xhdpi")
     fun alarm_edit_advanced_dark() {
         val alarm = Alarm(
             id = "a1",
@@ -293,7 +294,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h1600dp-xhdpi")
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h2000dp-xhdpi")
     fun alarm_edit_light_wake_dark() {
         val alarm = sampleAlarms.first().copy(
             lightWakeEnabled = true,
