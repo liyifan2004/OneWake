@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 无外部依赖
-[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页、首页状态卡（芯片行与两行摘要）、闹钟列表（三行摘要）、编辑页（光唤醒一行小字）、试跑页、事件记录页、权限引导（一行短说明）、设置页与软件更新横幅/弹层/状态卡/通知的全部字符串资源
+[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口）、首页状态卡（芯片行与两行摘要）、闹钟列表（三行摘要）、编辑页（光唤醒一行小字）、试跑页、事件记录页、权限引导（一行短说明）、设置页与软件更新横幅/弹层/状态卡/通知的全部字符串资源
 [POS]: app 模块唯一的字符串资源。Compose UI、通知与服务统一从这里取文案。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -15,19 +15,27 @@
     <string name="update_notification_text_progress">下载中 %1$d%%</string>
     <string name="update_notification_text_indeterminate">下载中…</string>
     <string name="ring_notification_title">独醒 · 闹钟响铃</string>
-    <string name="ring_text_headphone">正在耳机中响铃</string>
-    <string name="ring_text_headphone_named">正在耳机中响铃（%1$s）</string>
-    <string name="ring_text_vibrate">未连接耳机，只震动</string>
-    <string name="ring_text_speaker">兜底：扬声器响铃</string>
+    <string name="ring_text_headphone">只在耳机里响</string>
+    <string name="ring_text_vibrate">只震动，不出声</string>
+    <string name="ring_text_speaker">正在外放</string>
+    <string name="ring_text_speaker_elapsed">已外放 %1$d 秒</string>
     <string name="ring_text_none">闹钟响铃中</string>
     <string name="action_confirm">我醒了</string>
-    <string name="action_disarm_and_disable">关闭并停用此闹钟</string>
-    <string name="ring_snooze_button">再睡 %1$d 分钟</string>
+    <string name="action_disarm_and_disable">停用这个闹钟</string>
+    <string name="ring_disarm_confirm_title">停用这个闹钟？</string>
+    <string name="ring_disarm_confirm_text">停用后以后不再响。</string>
+    <string name="ring_disarm_confirm_ok">停用</string>
+    <string name="ring_disarm_confirm_cancel">取消</string>
+    <string name="ring_snooze_button">再睡 %1$d 分钟（剩 %2$d 次）</string>
     <string name="disconnect_notification_title">耳机已断开</string>
     <string name="disconnect_notification_text">闹钟将在 %1$s 响铃，耳机未连接</string>
     <string name="ring_confirm_hint">长按 1 秒</string>
     <string name="ring_label_default">该起床了</string>
+    <string name="light_wake_stage">光唤醒</string>
+    <string name="light_wake_remaining">还有 %1$d 分钟响铃</string>
+    <string name="light_wake_imminent">即将响铃</string>
     <string name="light_wake_place_hint">请将手机屏幕朝上放置</string>
+    <string name="light_wake_stop">停止光唤醒</string>
 
     <string name="home_title">独醒</string>
     <string name="home_events_entry">记录</string>

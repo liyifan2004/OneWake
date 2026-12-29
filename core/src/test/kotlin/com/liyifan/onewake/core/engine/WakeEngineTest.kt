@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 engine 包 reduce/SessionState/EngineEvent/EngineEffect、model 包与 testutil 夹具
-// [OUTPUT]: 提供 R1、R2、R3、R6、R7 的具名单元测试
+// [OUTPUT]: 提供 R1、R2、R3、R6、R7、R9 的具名单元测试
 // [POS]: engine 包规则测试。验证确认唯一终止、兜底升级、严格静音例外、确认门槛与确认取消兜底。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.engine
@@ -161,8 +161,37 @@ class WakeEngineTest {
     }
 
     @Test
-    fun r9_once_deadline_escalates_it_never_reverts_to_headphone() {
+    fun r9_fallback_reconnect_switches_back_to_headphone_and_disconnect_returns_to_speaker() {
         var state = reduce(SessionState(), EngineEvent.Arm(alarm())).first
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first
+        state = reduce(state, EngineEvent.Start).first
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.SPEAKER)).first
+        state = reduce(state, EngineEvent.Deadline).first
+        assertEquals(OutputChannel.SPEAKER, state.activeChannel)
+        assertTrue(state.fallbackActive)
+
+        val reconnected = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE))
+        assertEquals(SessionPhase.RINGING, reconnected.first.phase)
+        assertEquals(OutputChannel.HEADPHONE, reconnected.first.activeChannel)
+        assertTrue(reconnected.second.contains(EngineEffect.StopOutput))
+        assertEquals(listOf(OutputChannel.HEADPHONE), reconnected.second.startOutputChannels())
+        assertTrue(reconnected.second.contains(EngineEffect.Log(EngineLogEvent.HEADPHONE_RESUMED)))
+
+        val disconnectedAgain = reduce(reconnected.first, EngineEvent.RouteChanged(RouteState.SPEAKER))
+        assertEquals(SessionPhase.RINGING, disconnectedAgain.first.phase)
+        assertEquals(OutputChannel.SPEAKER, disconnectedAgain.first.activeChannel)
+        assertTrue(disconnectedAgain.second.contains(EngineEffect.StopOutput))
+        assertEquals(listOf(OutputChannel.SPEAKER), disconnectedAgain.second.startOutputChannels())
+        assertTrue(disconnectedAgain.second.contains(EngineEffect.Log(EngineLogEvent.DEADLINE_ESCALATED)))
+
+        val confirmed = reduce(disconnectedAgain.first, EngineEvent.Confirm())
+        assertEquals(SessionPhase.CONFIRMED, confirmed.first.phase)
+        assertEquals(OutputChannel.NONE, confirmed.first.activeChannel)
+    }
+
+    @Test
+    fun r9_fallback_reconnect_switches_back_even_when_auto_resume_is_disabled() {
+        var state = reduce(SessionState(), EngineEvent.Arm(alarm(autoResumeHeadphone = false))).first
         state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first
         state = reduce(state, EngineEvent.Start).first
         state = reduce(state, EngineEvent.RouteChanged(RouteState.SPEAKER)).first
@@ -170,9 +199,8 @@ class WakeEngineTest {
         assertEquals(OutputChannel.SPEAKER, state.activeChannel)
 
         val reconnected = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE))
-        assertEquals(SessionPhase.RINGING, reconnected.first.phase)
-        assertEquals(OutputChannel.SPEAKER, reconnected.first.activeChannel)
-        assertTrue(reconnected.second.startOutputChannels().isEmpty())
+        assertEquals(OutputChannel.HEADPHONE, reconnected.first.activeChannel)
+        assertEquals(listOf(OutputChannel.HEADPHONE), reconnected.second.startOutputChannels())
     }
 
     @Test

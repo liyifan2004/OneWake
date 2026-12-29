@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页（含清空记录）/设置页/试跑页切换（300ms 滑动转场，返回反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡与长按确认）、闹钟持久化、损坏重置、调度、五项权限系统设置跳转与自动更新前台检查/全局横幅/就绪弹层/返回续装
+// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页（含清空记录）/设置页/试跑页切换（300ms 滑动转场，返回反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡、贪睡剩余次数与 Confirm/Snooze/Disarm 服务动作）、闹钟持久化、损坏重置、调度、五项权限系统设置跳转与自动更新前台检查/全局横幅/就绪弹层/返回续装
 // [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；路由与响铃状态广播触发 refreshTick 以刷新睡前状态卡、正在响铃卡、事件记录与权限状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -100,6 +100,11 @@ class MainActivity : ComponentActivity() {
             requestBluetooth = ::requestBluetoothPermission,
             openBattery = ::openBatteryOptimizationSettings,
         )
+        val ringingCallbacks = RingingCallbacks(
+            onConfirm = ::confirmRingingAlarm,
+            onSnooze = ::snoozeRingingAlarm,
+            onDisarm = ::disarmRingingAlarm,
+        )
         setContent {
             OneWakeTheme {
                 OneWakeRoot(
@@ -107,7 +112,7 @@ class MainActivity : ComponentActivity() {
                     store = store,
                     refreshTick = refreshTick,
                     permissionCallbacks = permissionCallbacks,
-                    onConfirmRinging = ::confirmRingingAlarm,
+                    ringingCallbacks = ringingCallbacks,
                 )
             }
         }
@@ -134,8 +139,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun confirmRingingAlarm(alarm: Alarm) {
+        sendRingingServiceAction(AlarmIntents.ACTION_SERVICE_CONFIRM, alarm)
+    }
+
+    private fun snoozeRingingAlarm(alarm: Alarm) {
+        sendRingingServiceAction(AlarmIntents.ACTION_SERVICE_SNOOZE, alarm)
+    }
+
+    private fun disarmRingingAlarm(alarm: Alarm) {
+        sendRingingServiceAction(AlarmIntents.ACTION_SERVICE_DISARM, alarm)
+    }
+
+    private fun sendRingingServiceAction(action: String, alarm: Alarm) {
         val intent = Intent(this, AlarmRingingService::class.java).apply {
-            action = AlarmIntents.ACTION_SERVICE_CONFIRM
+            this.action = action
             putExtra(AlarmIntents.EXTRA_ALARM_ID, alarm.id)
         }
         startService(intent)
@@ -237,6 +254,12 @@ private data class PermissionCallbacks(
     val openBattery: () -> Unit,
 )
 
+private data class RingingCallbacks(
+    val onConfirm: (Alarm) -> Unit,
+    val onSnooze: (Alarm) -> Unit,
+    val onDisarm: (Alarm) -> Unit,
+)
+
 private sealed interface AppScreen {
     data object Home : AppScreen
     data class Edit(val alarm: Alarm?) : AppScreen
@@ -332,6 +355,7 @@ private class OneWakeViewModel(
 private data class HomeUi(
     val nextAlarm: Alarm?,
     val ringingAlarm: Alarm?,
+    val ringingSnoozeRemaining: Int,
     val headphoneConnected: Boolean,
     val headphoneDeviceName: String?,
     val volumePercent: Int,
@@ -353,6 +377,16 @@ private fun rememberHomeUi(container: AppContainer, store: OneWakeViewModel, ref
         val ringingId = container.sessionStore.activeRingingSession()?.alarmId
         store.alarms.firstOrNull { it.id == ringingId }
     }
+    val ringingSnoozeRemaining = remember(store.alarms, refreshTick) {
+        val ringingId = container.sessionStore.activeRingingSession()?.alarmId
+        val alarm = store.alarms.firstOrNull { it.id == ringingId }
+        if (alarm == null) {
+            0
+        } else {
+            val snoozeCount = container.sessionStore.snoozeState(alarm.id)?.count ?: 0
+            (alarm.snoozeMaxCount - snoozeCount).coerceAtLeast(0)
+        }
+    }
     val bluetoothAsSpeaker = nextAlarm?.bluetoothDevicesAreSpeakers == true
     val headphoneConnected = remember(refreshTick, bluetoothAsSpeaker) {
         container.routeDetector.currentRoute(bluetoothAsSpeaker) == RouteState.HEADPHONE
@@ -365,6 +399,7 @@ private fun rememberHomeUi(container: AppContainer, store: OneWakeViewModel, ref
     return HomeUi(
         nextAlarm = nextAlarm,
         ringingAlarm = ringingAlarm,
+        ringingSnoozeRemaining = ringingSnoozeRemaining,
         headphoneConnected = headphoneConnected,
         headphoneDeviceName = headphoneDeviceName,
         volumePercent = volumePercent,
@@ -404,7 +439,7 @@ private fun OneWakeRoot(
     store: OneWakeViewModel,
     refreshTick: Int,
     permissionCallbacks: PermissionCallbacks,
-    onConfirmRinging: (Alarm) -> Unit,
+    ringingCallbacks: RingingCallbacks,
 ) {
     val context = LocalContext.current
     val home = rememberHomeUi(container, store, refreshTick)
@@ -417,7 +452,7 @@ private fun OneWakeRoot(
         refreshTick = refreshTick,
         permissionCallbacks = permissionCallbacks,
         updateUi = updateUi,
-        onConfirmRinging = onConfirmRinging,
+        ringingCallbacks = ringingCallbacks,
         context = context,
     )
 
@@ -446,7 +481,7 @@ private data class ScreenHostUi(
     val refreshTick: Int,
     val permissionCallbacks: PermissionCallbacks,
     val updateUi: UpdateOverlayState,
-    val onConfirmRinging: (Alarm) -> Unit,
+    val ringingCallbacks: RingingCallbacks,
     val context: Context,
 )
 
@@ -466,7 +501,10 @@ private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
             ),
             storageError = store.storageError,
             ringingAlarm = home.ringingAlarm,
-            onConfirmRinging = { home.ringingAlarm?.let(ui.onConfirmRinging) },
+            onConfirmRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onConfirm) },
+            ringingSnoozeRemaining = home.ringingSnoozeRemaining,
+            onSnoozeRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onSnooze) },
+            onDisarmRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onDisarm) },
             actions = homeActions(store, home),
         )
         is AppScreen.Edit -> AlarmEditScreen(

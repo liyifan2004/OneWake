@@ -1,10 +1,14 @@
-// [INPUT]: 依赖 OneWakeDefaultColors、OneWakeMotion 与 androidx.compose.ui.graphics.Color
-// [OUTPUT]: 提供设计系统底座契约测试：语义色值与 10-设计改版规格 §1 一致、主按钮文字与状态色对比度达标、动效时长与按压缩放与 §4 一致
-// [POS]: ui/theme 的 token 回归测试。把规格中的颜色与动效数值固定为可执行断言，防止后续改版漂移。
+// [INPUT]: 依赖 OneWakeDefaultColors、OneWakeMotion、ui 包的 ringingPalette/lightBackgroundColor/lightContentColor/lightSecondaryColor 与 androidx.compose.ui.graphics.Color
+// [OUTPUT]: 提供设计系统底座契约测试：语义色值与 10-设计改版规格 §1 一致、主按钮文字与状态色对比度达标、响铃页暗/亮两套主按钮边界与状态色对比度达标、光唤醒两端文字对比度达标、动效时长与按压缩放与 §4 一致
+// [POS]: ui/theme 的 token 回归测试。把规格中的颜色、对比度与动效数值固定为可执行断言，防止后续改版漂移。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.liyifan.onewake.ui.lightBackgroundColor
+import com.liyifan.onewake.ui.lightContentColor
+import com.liyifan.onewake.ui.lightSecondaryColor
+import com.liyifan.onewake.ui.ringingPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +42,51 @@ class OneWakeThemeTest {
     }
 
     @Test
+    fun ringing_confirm_boundary_and_status_contrast_meet_spec() {
+        val dark = ringingPalette(null)
+        assertTrue(contrast(dark.confirmText, dark.confirmFill) >= PRIMARY_CONTRAST_MIN)
+        assertTrue(contrast(dark.confirmBoundary, dark.background) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(dark.safe, dark.background) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(dark.warning, dark.background) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(dark.vibrate, dark.background) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(dark.safe, OneWakeDefaultColors.surfaceCard) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(dark.warning, OneWakeDefaultColors.surfaceCard) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(dark.ringTrack, dark.background) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(dark.ringProgress, dark.background) >= STATUS_CONTRAST_MIN)
+
+        val light = ringingPalette(1f)
+        assertTrue(contrast(light.confirmText, light.confirmFill) >= PRIMARY_CONTRAST_MIN)
+        assertTrue(contrast(light.confirmBoundary, light.background) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(light.safe, light.background) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(light.warning, light.background) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(light.vibrate, light.background) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(light.ringTrack, light.background) >= STATUS_CONTRAST_MIN)
+        assertTrue(contrast(light.ringProgress, light.background) >= STATUS_CONTRAST_MIN)
+    }
+
+    @Test
+    fun fallback_breath_min_alpha_keeps_warning_contrast_above_status_floor() {
+        val darkBackground = OneWakeDefaultColors.surfaceBackground
+        val darkBreath = blend(OneWakeDefaultColors.warning, darkBackground, OneWakeMotion.FALLBACK_BREATH_MIN_ALPHA)
+        assertTrue(contrast(darkBreath, darkBackground) >= STATUS_CONTRAST_MIN)
+        val cardBreath = blend(OneWakeDefaultColors.warning, OneWakeDefaultColors.surfaceCard, OneWakeMotion.FALLBACK_BREATH_MIN_ALPHA)
+        assertTrue(contrast(cardBreath, OneWakeDefaultColors.surfaceCard) >= STATUS_CONTRAST_MIN)
+        val light = ringingPalette(1f)
+        val lightBreath = blend(light.warning, light.background, OneWakeMotion.FALLBACK_BREATH_MIN_ALPHA)
+        assertTrue(contrast(lightBreath, light.background) >= STATUS_CONTRAST_MIN)
+    }
+
+    @Test
+    fun light_wake_background_and_text_contrast_meet_spec() {
+        assertEquals(Color(0xFF12100E), lightBackgroundColor(0f))
+        listOf(0f, 1f).forEach { progress ->
+            val background = lightBackgroundColor(progress)
+            assertTrue(contrast(lightContentColor(progress), background) >= PRIMARY_CONTRAST_MIN)
+            assertTrue(contrast(lightSecondaryColor(progress), background) >= PRIMARY_CONTRAST_MIN)
+        }
+    }
+
+    @Test
     fun motion_tokens_match_spec() {
         assertEquals(300, OneWakeMotion.PAGE_TRANSITION_MILLIS)
         assertEquals(100, OneWakeMotion.PRESS_MILLIS)
@@ -48,6 +97,13 @@ class OneWakeThemeTest {
         assertEquals(1000, OneWakeMotion.HOLD_PROGRESS_MILLIS)
         assertEquals(1200, OneWakeMotion.FALLBACK_BREATH_PERIOD_MILLIS)
     }
+
+    private fun blend(foreground: Color, background: Color, alpha: Float): Color = Color(
+        red = foreground.red * alpha + background.red * (1f - alpha),
+        green = foreground.green * alpha + background.green * (1f - alpha),
+        blue = foreground.blue * alpha + background.blue * (1f - alpha),
+        alpha = 1f,
+    )
 
     private fun contrast(first: Color, second: Color): Double {
         val firstLuminance = relativeLuminance(first)

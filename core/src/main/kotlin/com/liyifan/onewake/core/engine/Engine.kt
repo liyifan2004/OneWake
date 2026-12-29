@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 model 包的 Alarm、Mode、OutputChannel、RouteState、ConfirmMethod 与 rules 包的 ConfirmPolicy、SnoozePolicy/SnoozePlan
 // [OUTPUT]: 提供 SessionPhase、SessionState、EngineEvent（含 Snooze）、EngineEffect（含 ScheduleSnooze）、EngineLogEvent 与纯函数 reduce(state, event)
-// [POS]: engine 包的唯一状态机。规则 R1–R4、R6、R7 与贪睡终止（停止全部输出、取消兜底、产出顺延计划）在此落地；不读系统时间、不读音频状态，一切由事件喂入。
+// [POS]: engine 包的唯一状态机。规则 R1–R4、R6、R7、R9 与贪睡终止（停止全部输出、取消兜底、产出顺延计划）在此落地；兜底阶段耳机重连切回耳机、再次断开回外放；不读系统时间、不读音频状态，一切由事件喂入。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.engine
 
@@ -38,6 +38,7 @@ data class SessionState(
     val disconnectAlertPending: Boolean = false,
     val disconnectAlertSent: Boolean = false,
     val snoozeCount: Int = 0,
+    val fallbackActive: Boolean = false,
 )
 
 sealed interface EngineEvent {
@@ -101,6 +102,7 @@ private fun handleArm(state: SessionState, event: EngineEvent.Arm): Pair<Session
         disconnectAlertPending = false,
         disconnectAlertSent = false,
         snoozeCount = event.snoozeCount,
+        fallbackActive = false,
     )
     return next to listOf(EngineEffect.Log(EngineLogEvent.ARMED))
 }
@@ -120,6 +122,7 @@ private fun handleDisarm(state: SessionState): Pair<SessionState, List<EngineEff
         activeChannel = OutputChannel.NONE,
         alertWindowOpen = false,
         disconnectAlertPending = false,
+        fallbackActive = false,
     )
     return next to effects
 }
@@ -151,26 +154,51 @@ private fun handleRouteChanged(state: SessionState, route: RouteState): Pair<Ses
 private fun applyRingRouteChange(state: SessionState, effects: MutableList<EngineEffect>): SessionState {
     val alarm = state.alarm ?: return state
     return when (state.route) {
-        RouteState.SPEAKER -> when (state.activeChannel) {
-            OutputChannel.HEADPHONE -> {
-                effects += EngineEffect.StopOutput
-                effects += EngineEffect.StartOutput(OutputChannel.VIBRATE)
-                effects += EngineEffect.Log(EngineLogEvent.ROUTE_OUTPUT_STOPPED)
-                state.copy(activeChannel = OutputChannel.VIBRATE)
-            }
-            else -> state
-        }
-        RouteState.HEADPHONE -> when (state.activeChannel) {
-            OutputChannel.VIBRATE -> if (alarm.autoResumeHeadphone) {
-                effects += EngineEffect.StartOutput(OutputChannel.HEADPHONE)
-                effects += EngineEffect.Log(EngineLogEvent.HEADPHONE_RESUMED)
-                state.copy(activeChannel = OutputChannel.HEADPHONE)
-            } else {
-                state
-            }
-            else -> state
-        }
+        RouteState.SPEAKER -> applyRouteToSpeaker(state, effects)
+        RouteState.HEADPHONE -> applyRouteToHeadphone(state, alarm, effects)
     }
+}
+
+private fun applyRouteToSpeaker(state: SessionState, effects: MutableList<EngineEffect>): SessionState {
+    if (state.fallbackActive) {
+        if (state.activeChannel == OutputChannel.SPEAKER) {
+            return state
+        }
+        if (state.activeChannel != OutputChannel.NONE) {
+            effects += EngineEffect.StopOutput
+        }
+        effects += EngineEffect.StartOutput(OutputChannel.SPEAKER)
+        effects += EngineEffect.Log(EngineLogEvent.DEADLINE_ESCALATED)
+        return state.copy(activeChannel = OutputChannel.SPEAKER)
+    }
+    if (state.activeChannel != OutputChannel.HEADPHONE) {
+        return state
+    }
+    effects += EngineEffect.StopOutput
+    effects += EngineEffect.StartOutput(OutputChannel.VIBRATE)
+    effects += EngineEffect.Log(EngineLogEvent.ROUTE_OUTPUT_STOPPED)
+    return state.copy(activeChannel = OutputChannel.VIBRATE)
+}
+
+private fun applyRouteToHeadphone(
+    state: SessionState,
+    alarm: Alarm,
+    effects: MutableList<EngineEffect>,
+): SessionState = when (state.activeChannel) {
+    OutputChannel.SPEAKER -> {
+        effects += EngineEffect.StopOutput
+        effects += EngineEffect.StartOutput(OutputChannel.HEADPHONE)
+        effects += EngineEffect.Log(EngineLogEvent.HEADPHONE_RESUMED)
+        state.copy(activeChannel = OutputChannel.HEADPHONE)
+    }
+    OutputChannel.VIBRATE -> if (alarm.autoResumeHeadphone || state.fallbackActive) {
+        effects += EngineEffect.StartOutput(OutputChannel.HEADPHONE)
+        effects += EngineEffect.Log(EngineLogEvent.HEADPHONE_RESUMED)
+        state.copy(activeChannel = OutputChannel.HEADPHONE)
+    } else {
+        state
+    }
+    else -> state
 }
 
 private fun handleStart(state: SessionState): Pair<SessionState, List<EngineEffect>> {
@@ -202,7 +230,10 @@ private fun handleDeadline(state: SessionState): Pair<SessionState, List<EngineE
     if (neverSpeaker) {
         return state to listOf(EngineEffect.Log(EngineLogEvent.DEADLINE_IGNORED))
     }
-    val next = state.copy(activeChannel = OutputChannel.SPEAKER)
+    val next = state.copy(
+        activeChannel = OutputChannel.SPEAKER,
+        fallbackActive = true,
+    )
     return next to listOf(
         EngineEffect.StartOutput(OutputChannel.SPEAKER),
         EngineEffect.Log(EngineLogEvent.DEADLINE_ESCALATED),
@@ -228,6 +259,7 @@ private fun handleConfirm(state: SessionState, event: EngineEvent.Confirm): Pair
         activeChannel = OutputChannel.NONE,
         alertWindowOpen = false,
         disconnectAlertPending = false,
+        fallbackActive = false,
     )
     return next to effects
 }
@@ -250,6 +282,7 @@ private fun handleSnooze(state: SessionState, event: EngineEvent.Snooze): Pair<S
         alertWindowOpen = false,
         disconnectAlertPending = false,
         snoozeCount = plan.snoozeCount,
+        fallbackActive = false,
     )
     return next to effects
 }

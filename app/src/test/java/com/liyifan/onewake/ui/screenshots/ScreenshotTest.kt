@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot、hasScrollAction、performScrollToIndex）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、ui/components 全部基础组件、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen、UpdateBanner、SettingsScreen 与样例数据
-// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/正在响铃卡/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、权限引导（五项）、响铃页（耳机含设备名/扬声器/贪睡按钮/光唤醒亮底/光唤醒亮底含贪睡按钮）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）、更新横幅（发现/下载中/等待 Wi-Fi/错误/就绪）、设置页软件更新卡共 27 张深色页面截图，以及组件总览 1 张
+// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/响铃态正在响铃卡含贪睡与停用/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、权限引导（五项）、响铃页（耳机含设备名/只震动/兜底外放含已外放秒数/贪睡与停用/暗亮两套长按半程进度环/光唤醒亮底/光唤醒亮底含贪睡与停用/光唤醒亮底兜底外放）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）、更新横幅（发现/下载中/等待 Wi-Fi/错误/就绪）、设置页软件更新卡共 31 张深色页面截图，以及组件总览 1 张
 // [POS]: ui/screenshots 的 Roborazzi 截图测试。仅在 recordRoborazzi/verifyRoborazzi 任务下执行；图片输出到 app/src/test/screenshots。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -46,60 +49,60 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.DayOfWeek
 
+private val weekdays = setOf(
+    DayOfWeek.MONDAY,
+    DayOfWeek.TUESDAY,
+    DayOfWeek.WEDNESDAY,
+    DayOfWeek.THURSDAY,
+    DayOfWeek.FRIDAY,
+)
+
+private val sampleAlarms = listOf(
+    Alarm(
+        id = "a1",
+        hour = 7,
+        minute = 30,
+        days = weekdays,
+        enabled = true,
+        label = "起床",
+        mode = Mode.FALLBACK,
+    ),
+    Alarm(
+        id = "a2",
+        hour = 8,
+        minute = 0,
+        days = emptySet(),
+        enabled = true,
+        label = "开会",
+        mode = Mode.CUSTOM,
+        deadlineMinutes = 0,
+    ),
+    Alarm(
+        id = "a3",
+        hour = 6,
+        minute = 45,
+        days = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+        enabled = false,
+        label = "晨跑",
+        mode = Mode.STRICT_SILENT,
+    ),
+)
+
+private val noOpActions = AlarmListActions(
+    onToggleEnabled = { _, _ -> },
+    onAdd = {},
+    onEdit = {},
+    onOpenPermissions = {},
+    onOpenEvents = {},
+    onStartTrial = {},
+)
+
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h800dp-xhdpi")
 class ScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    private val weekdays = setOf(
-        DayOfWeek.MONDAY,
-        DayOfWeek.TUESDAY,
-        DayOfWeek.WEDNESDAY,
-        DayOfWeek.THURSDAY,
-        DayOfWeek.FRIDAY,
-    )
-
-    private val sampleAlarms = listOf(
-        Alarm(
-            id = "a1",
-            hour = 7,
-            minute = 30,
-            days = weekdays,
-            enabled = true,
-            label = "起床",
-            mode = Mode.FALLBACK,
-        ),
-        Alarm(
-            id = "a2",
-            hour = 8,
-            minute = 0,
-            days = emptySet(),
-            enabled = true,
-            label = "开会",
-            mode = Mode.CUSTOM,
-            deadlineMinutes = 0,
-        ),
-        Alarm(
-            id = "a3",
-            hour = 6,
-            minute = 45,
-            days = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
-            enabled = false,
-            label = "晨跑",
-            mode = Mode.STRICT_SILENT,
-        ),
-    )
-
-    private val noOpActions = AlarmListActions(
-        onToggleEnabled = { _, _ -> },
-        onAdd = {},
-        onEdit = {},
-        onOpenPermissions = {},
-        onOpenEvents = {},
-        onStartTrial = {},
-    )
 
     @Test
     fun alarm_list_headphone_dark() {
@@ -196,6 +199,9 @@ class ScreenshotTest {
                     actions = noOpActions,
                     ringingAlarm = ringingAlarm,
                     onConfirmRinging = {},
+                    ringingSnoozeRemaining = 3,
+                    onSnoozeRinging = {},
+                    onDisarmRinging = {},
                 )
             }
         }
@@ -219,10 +225,13 @@ class ScreenshotTest {
                     actions = noOpActions,
                     ringingAlarm = ringingAlarm,
                     onConfirmRinging = {},
+                    ringingSnoozeRemaining = 3,
+                    onSnoozeRinging = {},
+                    onDisarmRinging = {},
                 )
             }
         }
-        composeRule.onNode(hasScrollAction()).performScrollToIndex(sampleAlarms.lastIndex)
+        composeRule.onNode(hasScrollAction()).performScrollToIndex(sampleAlarms.size)
         composeRule.onRoot().captureRoboImage("alarm_list_ringing_scrolled_bottom_dark.png")
     }
 
@@ -325,6 +334,21 @@ class ScreenshotTest {
     }
 
     @Test
+    fun ringing_vibrate_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                RingingScreen(
+                    alarm = sampleAlarms.first(),
+                    channel = OutputChannel.VIBRATE,
+                    onConfirmed = {},
+                    onDisarm = {},
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("ringing_vibrate_dark.png")
+    }
+
+    @Test
     fun ringing_speaker_dark() {
         composeRule.setContent {
             OneWakeTheme {
@@ -333,6 +357,7 @@ class ScreenshotTest {
                     channel = OutputChannel.SPEAKER,
                     onConfirmed = {},
                     onDisarm = {},
+                    speakerElapsedSeconds = 12,
                 )
             }
         }
@@ -350,6 +375,7 @@ class ScreenshotTest {
                     onDisarm = {},
                     headphoneDeviceName = "AirPods",
                     snoozeMinutes = 5,
+                    snoozeRemaining = 3,
                     canSnooze = true,
                     onSnooze = {},
                 )
@@ -376,6 +402,23 @@ class ScreenshotTest {
     }
 
     @Test
+    fun ringing_light_wake_speaker_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                RingingScreen(
+                    alarm = sampleAlarms.first(),
+                    channel = OutputChannel.SPEAKER,
+                    onConfirmed = {},
+                    onDisarm = {},
+                    lightProgress = 1f,
+                    speakerElapsedSeconds = 12,
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("ringing_light_wake_speaker_dark.png")
+    }
+
+    @Test
     fun ringing_light_wake_snooze_dark() {
         composeRule.setContent {
             OneWakeTheme {
@@ -387,6 +430,7 @@ class ScreenshotTest {
                     headphoneDeviceName = "AirPods",
                     lightProgress = 1f,
                     snoozeMinutes = 5,
+                    snoozeRemaining = 2,
                     canSnooze = true,
                     onSnooze = {},
                 )
@@ -396,10 +440,57 @@ class ScreenshotTest {
     }
 
     @Test
+    fun ringing_hold_progress_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                RingingScreen(
+                    alarm = sampleAlarms.first(),
+                    channel = OutputChannel.HEADPHONE,
+                    onConfirmed = {},
+                    onDisarm = {},
+                    headphoneDeviceName = "AirPods",
+                )
+            }
+        }
+        captureHalfHoldProgress("ringing_hold_progress_dark.png")
+    }
+
+    @Test
+    fun ringing_light_wake_hold_progress_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                RingingScreen(
+                    alarm = sampleAlarms.first(),
+                    channel = OutputChannel.HEADPHONE,
+                    onConfirmed = {},
+                    onDisarm = {},
+                    headphoneDeviceName = "AirPods",
+                    lightProgress = 1f,
+                )
+            }
+        }
+        captureHalfHoldProgress("ringing_light_wake_hold_progress_dark.png")
+    }
+
+    private fun captureHalfHoldProgress(file: String) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithContentDescription("我醒了").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onRoot().captureRoboImage(file)
+    }
+
+    @Test
     fun light_wake_early_dark() {
         composeRule.setContent {
             OneWakeTheme {
-                LightWakeScreen(progress = 0.02f, alarm = sampleAlarms.first())
+                LightWakeScreen(
+                    progress = 0.02f,
+                    alarm = sampleAlarms.first(),
+                    remainingMillis = 588_000L,
+                    onStopLight = {},
+                )
             }
         }
         composeRule.onRoot().captureRoboImage("light_wake_early_dark.png")
@@ -409,7 +500,12 @@ class ScreenshotTest {
     fun light_wake_mid_dark() {
         composeRule.setContent {
             OneWakeTheme {
-                LightWakeScreen(progress = 0.35f, alarm = sampleAlarms.first())
+                LightWakeScreen(
+                    progress = 0.35f,
+                    alarm = sampleAlarms.first(),
+                    remainingMillis = 390_000L,
+                    onStopLight = {},
+                )
             }
         }
         composeRule.onRoot().captureRoboImage("light_wake_mid_dark.png")
@@ -419,7 +515,12 @@ class ScreenshotTest {
     fun light_wake_full_dark() {
         composeRule.setContent {
             OneWakeTheme {
-                LightWakeScreen(progress = 1f, alarm = sampleAlarms.first())
+                LightWakeScreen(
+                    progress = 1f,
+                    alarm = sampleAlarms.first(),
+                    remainingMillis = 0L,
+                    onStopLight = {},
+                )
             }
         }
         composeRule.onRoot().captureRoboImage("light_wake_full_dark.png")

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Foundation/Material3、ui/theme 的 OneWakeTheme 与 oneWakePressScale、Compose runtime 状态
-// [OUTPUT]: 提供按钮四档组件：OneWakePrimaryButton（实心琥珀 56dp）、OneWakeSecondaryButton（描边 48dp）、OneWakeTextButton（无容器热区 ≥48dp）、OneWakeDangerButton（警戒色描边 48dp，始终经 OneWakeDangerConfirm 二次确认对话框）
+// [OUTPUT]: 提供按钮四档组件：OneWakePrimaryButton（实心琥珀 56dp）、OneWakeSecondaryButton（描边 48dp，可传入亮底配色）、OneWakeTextButton（无容器热区 ≥48dp）、OneWakeDangerButton（警戒色描边 48dp，可传入亮底触发色，始终经 OneWakeDangerConfirm 二次确认对话框）
 // [POS]: ui/components 的按钮层级实现（10-设计改版规格 §2）。所有按钮统一缩进与最小 48dp 热区，按压反馈 100ms scale 0.98；危险动作必须确认后才调用回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
@@ -64,6 +64,8 @@ fun OneWakeSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentColor: Color = OneWakeTheme.colors.textPrimary,
+    borderColor: Color = OneWakeTheme.colors.surfaceBorder,
 ) {
     val colors = OneWakeTheme.colors
     OneWakeActionButton(
@@ -73,8 +75,8 @@ fun OneWakeSecondaryButton(
         enabled = enabled,
         style = ActionButtonStyle(
             containerColor = Color.Transparent,
-            contentColor = if (enabled) colors.textPrimary else colors.textTertiary,
-            borderColor = colors.surfaceBorder,
+            contentColor = if (enabled) contentColor else colors.textTertiary,
+            borderColor = if (enabled) borderColor else colors.surfaceBorder,
             height = SECONDARY_BUTTON_HEIGHT,
             horizontalPadding = BUTTON_HORIZONTAL_PADDING,
         ),
@@ -118,6 +120,7 @@ fun OneWakeDangerButton(
     onConfirmed: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    buttonColor: Color = OneWakeTheme.colors.warning,
 ) {
     var showConfirm by remember { mutableStateOf(false) }
     val colors = OneWakeTheme.colors
@@ -128,8 +131,8 @@ fun OneWakeDangerButton(
         enabled = enabled,
         style = ActionButtonStyle(
             containerColor = Color.Transparent,
-            contentColor = if (enabled) colors.warning else colors.textTertiary,
-            borderColor = if (enabled) colors.warning else colors.surfaceBorder,
+            contentColor = if (enabled) buttonColor else colors.textTertiary,
+            borderColor = if (enabled) buttonColor else colors.surfaceBorder,
             height = SECONDARY_BUTTON_HEIGHT,
             horizontalPadding = BUTTON_HORIZONTAL_PADDING,
         ),

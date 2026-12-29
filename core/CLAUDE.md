@@ -6,7 +6,7 @@ members:
   build.gradle.kts: 纯 Kotlin JVM 模块构建，依赖 kotlinx.serialization 与 JUnit，无任何 Android 依赖
   src/main/kotlin/com/liyifan/onewake/core/model/Alarm.kt: 数据模型 Alarm（含 bluetoothDevicesAreSpeakers、光唤醒开关与提前量、贪睡分钟与上限、断连提醒间隔重复开关与分钟、自定义铃声 URI）与 Mode/OutputChannel/RouteState/ConfirmMethod 枚举，含 effectiveDeadlineMinutes 模式解析、effectiveLightWakeLeadMinutes 与参数校验
   src/main/kotlin/com/liyifan/onewake/core/model/DayOfWeekSerializers.kt: java.time.DayOfWeek 与 Set<DayOfWeek> 的 JSON 序列化适配
-  src/main/kotlin/com/liyifan/onewake/core/engine/Engine.kt: 唤醒引擎纯函数 reducer（reduce），处理 Arm/Disarm/RouteChanged/Start/Deadline/Confirm/Snooze 与断连提醒事件，产出 EngineEffect（含 ScheduleSnooze）
+  src/main/kotlin/com/liyifan/onewake/core/engine/Engine.kt: 唤醒引擎纯函数 reducer（reduce），处理 Arm/Disarm/RouteChanged/Start/Deadline/Confirm/Snooze 与断连提醒事件，落地 R9 兜底阶段耳机重连切回耳机、再断开回外放，产出 EngineEffect（含 ScheduleSnooze）
   src/main/kotlin/com/liyifan/onewake/core/engine/SessionRecovery.kt: R12 会话恢复纯规则，判定 Deadline 能否升级并重建 RINGING 初始状态
   src/main/kotlin/com/liyifan/onewake/core/rules/ConfirmPolicy.kt: R6 确认门槛纯规则（长按 1000ms）
   src/main/kotlin/com/liyifan/onewake/core/rules/DisconnectAlertPolicy.kt: R4 同一提醒窗口去重纯判定（isSuppressed 与 nextAllowedAlertMillis，支持每 N 分钟重复到点重置）
@@ -20,10 +20,10 @@ members:
   src/main/kotlin/com/liyifan/onewake/core/storage/JsonAlarmRepository.kt: JSON 文件闹钟仓库，读改写互斥串行；保存前保留 alarms.json.bak；损坏时隔离为 alarms.json.corrupt-<时间戳> 并从备份恢复或抛 StorageException
   src/main/kotlin/com/liyifan/onewake/core/storage/WakeSessionStore.kt: JSON 文件会话存储，互斥串行持久化 R12 响铃会话（alarmId、T_start）、R4 断连已提醒时间戳与贪睡顺延记录（nextStartMillis、count）
   src/main/kotlin/com/liyifan/onewake/core/storage/EventLog.kt: JSON Lines 事件记录，互斥串行写入、超过 200 行保留最新 200 条，clear 清空记录
-  src/test/kotlin/com/liyifan/onewake/core/engine/WakeEngineTest.kt: R1/R2/R3/R6/R7/R8/R9 规则测试（含 R1 唯一终止反例）
+  src/test/kotlin/com/liyifan/onewake/core/engine/WakeEngineTest.kt: R1/R2/R3/R6/R7/R8/R9 规则测试（含兜底重连切回耳机与再断开回外放、关闭自动重连仍生效与 R1 唯一终止反例）
   src/test/kotlin/com/liyifan/onewake/core/engine/SessionRecoveryTest.kt: R12 Deadline 恢复与不可升级模式测试
   src/test/kotlin/com/liyifan/onewake/core/engine/DisconnectAlertTest.kt: R4 与 E9 断连提醒测试
-  src/test/kotlin/com/liyifan/onewake/core/engine/EdgeCasesTest.kt: E1/E2/E3/E10/E11/E13/E14 与 R15 边界测试（E2 与 E3 各自独立场景）
+  src/test/kotlin/com/liyifan/onewake/core/engine/EdgeCasesTest.kt: E1/E2/E3/E10/E11/E13/E14 与 R15 边界测试（E13 覆盖兜底重连切回耳机与再断开回外放，E2 与 E3 各自独立场景）
   src/test/kotlin/com/liyifan/onewake/core/rules/DisconnectAlertPolicyTest.kt: R4 去重窗口判定与断连提醒间隔重复（1–15 分钟、默认 5）测试
   src/test/kotlin/com/liyifan/onewake/core/rules/VolumePolicyTest.kt: R5 测试
   src/test/kotlin/com/liyifan/onewake/core/rules/LightRampTest.kt: 光唤醒曲线端点、3 秒 8%、单调性、超界与 L=0 测试

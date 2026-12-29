@@ -1,16 +1,12 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm、WakeConfirmButton 与 ui/theme 的 OneWakeTheme 语义色
-// [OUTPUT]: 提供 RingingNowCard：首页顶部「正在响铃」卡（标题用警戒色），显示闹钟时间与备注，并复用长按 1 秒门槛的「我醒了」按钮
-// [POS]: ui 包的首页正在响铃提示卡。AlarmListScreen 在存在活动响铃会话时渲染；门槛与响铃页共用 WakeConfirmButton，不提供绕过路径。
+// [INPUT]: 依赖 Compose Foundation/Material3、R.string、core 包 Alarm、WakeConfirmButton、ui/components 的 OneWakeCard/OneWakeSecondaryButton/OneWakeDangerButton/OneWakeDangerConfirm 与 ui/theme 语义色
+// [OUTPUT]: 提供 RingingNowCard：首页「正在响铃」卡（警戒色标题、时间与备注、长按 1 秒「我醒了」主控件、次按钮「再睡 N 分钟（剩 M 次）」、危险「停用这个闹钟」二次确认），动作区上下间距 16dp
+// [POS]: ui 包的首页正在响铃提示卡。AlarmListScreen 在响铃态把它作为滚动列表首项渲染；门槛与响铃页共用 WakeConfirmButton，不提供绕过路径。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +18,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.ui.components.OneWakeCard
+import com.liyifan.onewake.ui.components.OneWakeDangerButton
+import com.liyifan.onewake.ui.components.OneWakeDangerConfirm
+import com.liyifan.onewake.ui.components.OneWakeSecondaryButton
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 @Composable
@@ -29,29 +29,27 @@ fun RingingNowCard(
     alarm: Alarm,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
+    snoozeMinutes: Int = 0,
+    snoozeRemaining: Int = 0,
+    canSnooze: Boolean = false,
+    onSnooze: (() -> Unit)? = null,
+    onDisarm: () -> Unit = {},
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.home_ringing_title),
-                color = OneWakeTheme.colors.warning,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = ringingAlarmSummary(alarm),
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-            )
+    val snoozeAction = onSnooze
+    OneWakeCard(modifier = modifier) {
+        Text(
+            text = stringResource(R.string.home_ringing_title),
+            color = OneWakeTheme.colors.warning,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = ringingAlarmSummary(alarm),
+            color = OneWakeTheme.colors.textPrimary,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -62,10 +60,28 @@ fun RingingNowCard(
                 )
                 Text(
                     text = stringResource(R.string.home_ringing_hint),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = OneWakeTheme.colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            if (canSnooze && snoozeAction != null && snoozeMinutes > 0) {
+                OneWakeSecondaryButton(
+                    text = stringResource(R.string.ring_snooze_button, snoozeMinutes, snoozeRemaining),
+                    onClick = snoozeAction,
+                    modifier = Modifier.align(Alignment.Start),
+                )
+            }
+            OneWakeDangerButton(
+                text = stringResource(R.string.action_disarm_and_disable),
+                confirm = OneWakeDangerConfirm(
+                    title = stringResource(R.string.ring_disarm_confirm_title),
+                    text = stringResource(R.string.ring_disarm_confirm_text),
+                    confirmLabel = stringResource(R.string.ring_disarm_confirm_ok),
+                    dismissLabel = stringResource(R.string.ring_disarm_confirm_cancel),
+                ),
+                onConfirmed = onDisarm,
+                modifier = Modifier.align(Alignment.Start),
+            )
         }
     }
 }

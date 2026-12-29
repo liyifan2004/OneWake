@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 AlarmRingingService、AlarmIntents、RingActivity、appContainer()、core 包 Alarm/AlarmSchedule/Mode、Robolectric ShadowAlarmManager/ShadowService/ShadowApplication 与 java.time
-// [OUTPUT]: 提供 R12 响铃会话持久化与恢复、Start 时登记下次重复、所有早退路径先 startForeground（评审 2）、R14 无通知权限直接拉起响铃页与贪睡（顺延、deadline 重算、上限、严格静音、SNOOZED 事件）测试
+// [OUTPUT]: 提供 R12 响铃会话持久化与恢复、Start 时登记下次重复、所有早退路径先 startForeground（评审 2）、R14 无通知权限直接拉起响铃页、贪睡（顺延、deadline 重算、上限、严格静音、SNOOZED 事件）与 R9 兜底阶段耳机重连切回耳机/再断开回外放事件记录测试
 // [POS]: app 测试的响铃服务测试。用 Robolectric 创建真实 Service 与 OneWakeApplication 容器，验证服务接线。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -10,6 +10,8 @@ import android.app.Application
 import android.app.Notification
 import android.app.Service
 import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.RingActivity
@@ -30,7 +32,9 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.shadows.AudioDeviceInfoBuilder
 import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowService
 import java.time.DayOfWeek
 import java.time.ZoneId
@@ -271,6 +275,39 @@ class AlarmRingingServiceTest {
         assertEquals(state?.nextStartMillis, scheduledTrigger(alarm.id, AlarmIntents.ACTION_ALARM_START))
         assertNull(scheduledTrigger(alarm.id, AlarmIntents.ACTION_ALARM_DEADLINE))
         assertEquals(1, container.eventLog.readAll().count { it.type == "SNOOZED" })
+    }
+
+    @Test
+    fun r9_fallback_reconnect_switches_to_headphone_and_disconnect_returns_to_speaker_in_event_log() {
+        val alarm = repeatingAlarm("svc-r9")
+        container.alarmRepository.saveAll(listOf(alarm))
+        val audioManager: AudioManager = application.getSystemService(AudioManager::class.java)
+        val shadowAudioManager = Shadows.shadowOf(audioManager)
+        val speaker = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER).build()
+        val wiredHeadphone = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_WIRED_HEADPHONES).build()
+        shadowAudioManager.setOutputDevices(listOf(speaker, wiredHeadphone))
+
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_START, alarm.id), 0, 1)
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_DEADLINE, alarm.id), 0, 1)
+        assertTrue(container.eventLog.readAll().any { it.type == "DEADLINE_ESCALATED" })
+
+        shadowAudioManager.setOutputDevices(listOf(speaker))
+        application.sendBroadcast(Intent(Intent.ACTION_HEADSET_PLUG))
+        ShadowLooper.idleMainLooper()
+        shadowAudioManager.setOutputDevices(listOf(speaker, wiredHeadphone))
+        application.sendBroadcast(Intent(Intent.ACTION_HEADSET_PLUG))
+        ShadowLooper.idleMainLooper()
+
+        val afterReconnect = container.eventLog.readAll().map { it.type }
+        assertTrue(afterReconnect.contains("HEADPHONE_RESUMED"))
+
+        shadowAudioManager.setOutputDevices(listOf(speaker))
+        application.sendBroadcast(Intent(Intent.ACTION_HEADSET_PLUG))
+        ShadowLooper.idleMainLooper()
+
+        val types = container.eventLog.readAll().map { it.type }
+        assertTrue("兜底再次断开应回到外放：$types", types.count { it == "DEADLINE_ESCALATED" } >= 2)
+        assertTrue("兜底重连不得转震动：$types", types.none { it == "ROUTE_OUTPUT_STOPPED" })
     }
 
     @Test

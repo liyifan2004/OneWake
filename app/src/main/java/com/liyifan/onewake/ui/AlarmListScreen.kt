@@ -1,9 +1,10 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm、AlarmSummaryText、BedtimeStatusCard、ui/theme 的 OneWakeTheme 语义色与 java.time.DayOfWeek
-// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶部标题与记录/权限/设置入口、顶部「正在响铃」卡（有活动响铃会话时）、睡前状态卡、闹钟列表（每卡三行：时间、备注、重复 · 规则短句；底部留白 104dp 清开右下新建按钮）、开关、右下新建按钮与存储错误时的「重置数据」入口
-// [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；列表与「正在响铃」卡共用 Scaffold，底部留白保证滚动到底时最后一张闹钟卡的开关与摘要行完全露出。
+// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶部标题与记录/权限/设置入口；响铃态只保留滚动列表首项「正在响铃」卡（含贪睡与危险操作）、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态显示睡前状态卡、三行闹钟列表（底部留白 104dp 清开右下新建按钮）、开关、新建按钮与存储错误时的「重置数据」入口
+// [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；响铃时列表正常滚动且「正在响铃」卡不再钉住，底部留白保证非响铃列表滚动到底时最后一张闹钟卡的开关与摘要行完全露出。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,9 +13,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -24,8 +27,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,35 +53,75 @@ fun AlarmListScreen(
     storageError: String? = null,
     ringingAlarm: Alarm? = null,
     onConfirmRinging: () -> Unit = {},
+    ringingSnoozeRemaining: Int = 0,
+    onSnoozeRinging: () -> Unit = {},
+    onDisarmRinging: () -> Unit = {},
 ) {
+    val ringingHome = ringingAlarm?.let { alarm ->
+        RingingHomeUi(
+            alarm = alarm,
+            snoozeRemaining = ringingSnoozeRemaining,
+            onConfirm = onConfirmRinging,
+            onSnooze = onSnoozeRinging,
+            onDisarm = onDisarmRinging,
+        )
+    }
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            val addLabel = stringResource(R.string.home_add_alarm)
-            FloatingActionButton(
-                onClick = actions.onAdd,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.semantics { contentDescription = addLabel },
-            ) {
-                Text(text = "+", fontSize = 28.sp, fontWeight = FontWeight.Medium)
+            if (ringingHome == null) {
+                val addLabel = stringResource(R.string.home_add_alarm)
+                FloatingActionButton(
+                    onClick = actions.onAdd,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.semantics { contentDescription = addLabel },
+                ) {
+                    Text(text = "+", fontSize = 28.sp, fontWeight = FontWeight.Medium)
+                }
             }
         },
     ) { innerPadding ->
-        Column(
+        HomeContent(
+            alarms = alarms,
+            status = status,
+            actions = actions,
+            storageError = storageError,
+            ringingHome = ringingHome,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-        ) {
-            HomeHeader(
-                onOpenEvents = actions.onOpenEvents,
-                onOpenPermissions = actions.onOpenPermissions,
-                onOpenSettings = actions.onOpenSettings,
-            )
-            if (ringingAlarm != null) {
-                RingingNowCard(alarm = ringingAlarm, onConfirm = onConfirmRinging)
+        )
+    }
+}
+
+@Composable
+private fun HomeContent(
+    alarms: List<Alarm>,
+    status: BedtimeStatusUi,
+    actions: AlarmListActions,
+    storageError: String?,
+    ringingHome: RingingHomeUi?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        HomeHeader(
+            onOpenEvents = actions.onOpenEvents,
+            onOpenPermissions = actions.onOpenPermissions,
+            onOpenSettings = actions.onOpenSettings,
+        )
+        if (ringingHome != null) {
+            if (storageError != null) {
+                StorageErrorRow(storageError = storageError, onReset = actions.onResetStorage)
             }
+            RingingHomeList(
+                alarms = alarms,
+                actions = actions,
+                ringingHome = ringingHome,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
             BedtimeStatusCard(
                 status = status,
                 onOpenPermissions = actions.onOpenPermissions,
@@ -91,6 +139,69 @@ fun AlarmListScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
+    }
+}
+
+private data class RingingHomeUi(
+    val alarm: Alarm,
+    val snoozeRemaining: Int,
+    val onConfirm: () -> Unit,
+    val onSnooze: () -> Unit,
+    val onDisarm: () -> Unit,
+)
+
+@Composable
+private fun RingingHomeList(
+    alarms: List<Alarm>,
+    actions: AlarmListActions,
+    ringingHome: RingingHomeUi,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val showTopFade by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        }
+    }
+    val background = MaterialTheme.colorScheme.background
+    Box(modifier = modifier.fillMaxWidth()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = RINGING_LIST_BOTTOM_CLEARANCE,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "ringing-now") {
+                RingingNowCard(
+                    alarm = ringingHome.alarm,
+                    onConfirm = ringingHome.onConfirm,
+                    snoozeMinutes = ringingHome.alarm.snoozeMinutes,
+                    snoozeRemaining = ringingHome.snoozeRemaining,
+                    canSnooze = ringingHome.snoozeRemaining > 0,
+                    onSnooze = ringingHome.onSnooze,
+                    onDisarm = ringingHome.onDisarm,
+                )
+            }
+            items(items = alarms, key = { it.id }) { alarm ->
+                AlarmRow(
+                    alarm = alarm,
+                    actions = actions,
+                )
+            }
+        }
+        if (showTopFade) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(RINGING_TOP_FADE_HEIGHT)
+                    .background(Brush.verticalGradient(listOf(background, Color.Transparent))),
+            )
         }
     }
 }
@@ -235,3 +346,5 @@ private fun AlarmRow(
 
 // 底部留白 = FAB 高度 56dp + Scaffold 下边距 16dp + 额外间距 32dp，滚动到底时最后一张卡片完全高于 FAB。
 private val LIST_BOTTOM_CLEARANCE = 104.dp
+private val RINGING_LIST_BOTTOM_CLEARANCE = 24.dp
+private val RINGING_TOP_FADE_HEIGHT = 16.dp

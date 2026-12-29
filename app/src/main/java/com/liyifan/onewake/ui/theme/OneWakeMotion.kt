@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose animation.core/animation、runtime、foundation.interaction、androidx.compose.ui.graphics.graphicsLayer、android.provider.Settings 与 LocalContext
-// [OUTPUT]: 提供 OneWakeMotion 时长/曲线常量、rememberReducedMotion、Modifier.oneWakePressScale、rememberFallbackBreathAlpha、OneWakePageDirection、OneWakePageTransition 与横幅进出过渡 bannerEnterTransition/bannerExitTransition
+// [OUTPUT]: 提供 OneWakeMotion 时长/曲线常量（兜底呼吸 1.2s 周期、最小透明度 0.70 保证警告色对底 ≥3:1）、rememberReducedMotion、Modifier.oneWakePressScale、rememberFallbackBreathAlpha、OneWakePageDirection、OneWakePageTransition 与横幅进出过渡 bannerEnterTransition/bannerExitTransition
 // [POS]: ui/theme 的动效基础。所有组件与页面转场从这里取时长与曲线；系统开启「减少动画」时全部即时切换（时长归零、无过渡）。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.theme
@@ -46,7 +46,7 @@ object OneWakeMotion {
     const val FALLBACK_BREATH_PERIOD_MILLIS = 1200
     const val FALLBACK_BREATH_HALF_MILLIS = FALLBACK_BREATH_PERIOD_MILLIS / 2
     const val PRESS_SCALE = 0.98f
-    const val FALLBACK_BREATH_MIN_ALPHA = 0.55f
+    const val FALLBACK_BREATH_MIN_ALPHA = 0.70f
 
     val EmphasizedEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val StandardEasing: Easing = FastOutSlowInEasing

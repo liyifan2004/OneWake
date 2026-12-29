@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 engine 包 reducer、model 包与 testutil 夹具
-// [OUTPUT]: 提供边界用例 E1、E2、E3、E10、E11、E13、E14 与 R15 的具名测试
+// [OUTPUT]: 提供边界用例 E1、E2、E3、E10、E11、E13（含 R9 兜底重连与再断开）、E14 与 R15 的具名测试
 // [POS]: engine 包边界测试。验证实际路由优先、断开立即转震动、重连策略与确认门槛。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.engine
@@ -82,7 +82,7 @@ class EdgeCasesTest {
     }
 
     @Test
-    fun e10_reconnect_after_speaker_escalation_keeps_speaker() {
+    fun e10_reconnect_after_speaker_escalation_switches_back_to_headphone_per_r9() {
         var state = ringingInHeadphone()
         state = reduce(state, EngineEvent.RouteChanged(RouteState.SPEAKER)).first
         val escalated = reduce(state, EngineEvent.Deadline)
@@ -90,8 +90,9 @@ class EdgeCasesTest {
         assertEquals(OutputChannel.SPEAKER, state.activeChannel)
 
         val reconnected = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE))
-        assertEquals(OutputChannel.SPEAKER, reconnected.first.activeChannel)
-        assertTrue(reconnected.second.startOutputChannels().isEmpty())
+        assertEquals(OutputChannel.HEADPHONE, reconnected.first.activeChannel)
+        assertTrue(reconnected.second.contains(EngineEffect.StopOutput))
+        assertEquals(listOf(OutputChannel.HEADPHONE), reconnected.second.startOutputChannels())
     }
 
     @Test
@@ -111,15 +112,32 @@ class EdgeCasesTest {
     }
 
     @Test
-    fun e13_reconnect_after_fallback_triggered_keeps_speaker() {
+    fun e13_reconnect_after_fallback_triggered_switches_back_to_headphone() {
         var state = ringingInHeadphone()
         state = reduce(state, EngineEvent.RouteChanged(RouteState.SPEAKER)).first
         state = reduce(state, EngineEvent.Deadline).first
         assertEquals(OutputChannel.SPEAKER, state.activeChannel)
 
         val reconnected = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE))
-        assertEquals(OutputChannel.SPEAKER, reconnected.first.activeChannel)
-        assertTrue(reconnected.second.startOutputChannels().isEmpty())
+        assertEquals(SessionPhase.RINGING, reconnected.first.phase)
+        assertEquals(OutputChannel.HEADPHONE, reconnected.first.activeChannel)
+        assertTrue(reconnected.second.contains(EngineEffect.StopOutput))
+        assertEquals(listOf(OutputChannel.HEADPHONE), reconnected.second.startOutputChannels())
+        assertTrue(reconnected.second.contains(EngineEffect.Log(EngineLogEvent.HEADPHONE_RESUMED)))
+    }
+
+    @Test
+    fun e13_headphone_disconnect_after_fallback_reconnect_returns_to_speaker() {
+        var state = ringingInHeadphone()
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.SPEAKER)).first
+        state = reduce(state, EngineEvent.Deadline).first
+        state = reduce(state, EngineEvent.RouteChanged(RouteState.HEADPHONE)).first
+        assertEquals(OutputChannel.HEADPHONE, state.activeChannel)
+
+        val disconnected = reduce(state, EngineEvent.RouteChanged(RouteState.SPEAKER))
+        assertEquals(OutputChannel.SPEAKER, disconnected.first.activeChannel)
+        assertTrue(disconnected.second.contains(EngineEffect.StopOutput))
+        assertEquals(listOf(OutputChannel.SPEAKER), disconnected.second.startOutputChannels())
     }
 
     @Test
