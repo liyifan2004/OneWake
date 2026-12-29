@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-[INPUT]: 依赖 @color/ic_launcher_background 与 @drawable/ic_launcher_foreground
-[OUTPUT]: 声明应用圆形自适应图标
+[INPUT]: 依赖 @color/ic_launcher_background、@drawable/ic_launcher_foreground 与 @drawable/ic_launcher_monochrome
+[OUTPUT]: 声明应用圆形自适应图标三层（背景 #14110F、独醒之眼前景、Android 13 主题单色层）
 [POS]: Android 8.0+ 的圆形启动图标；AndroidManifest.xml 的 android:roundIcon 指向此资源，低版本回退到 mipmap-*/ic_launcher_round.png
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>

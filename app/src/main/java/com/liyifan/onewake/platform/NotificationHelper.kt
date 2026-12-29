@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 android.app.Notification/NotificationChannel/NotificationManager、androidx.core.app.NotificationCompat/ContextCompat、R.string、Alarm、OutputChannel 与 AlarmIntents
-// [OUTPUT]: 提供 NotificationHelper：创建静音通知渠道（响铃、断连、软件更新）、构建/更新响铃全屏通知、占位前台通知、自动更新前台/进度通知（独立通知 ID）、POST_NOTIFICATIONS 检查与显示断连提醒通知
+// [OUTPUT]: 提供 NotificationHelper：创建静音通知渠道（响铃、断连、软件更新）、构建/更新响铃全屏通知、占位前台通知、自动更新前台/进度通知（独立通知 ID）、POST_NOTIFICATIONS 检查与显示断连提醒通知；全部通知小图标使用 ic_stat_onewake
 // [POS]: platform 包的通知封装。所有渠道关闭系统提示音与震动，避免通知本身从扬声器出声；实际输出只由 AlarmOutputController 控制；R14 由 canPostNotifications 决定是否直接拉起响铃页；软件更新通知 ID 独立于响铃与断连通知。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -60,7 +60,7 @@ class NotificationHelper(private val context: Context) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     fun buildPlaceholderRingingNotification(): Notification = NotificationCompat.Builder(context, CHANNEL_RINGING)
-        .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        .setSmallIcon(R.drawable.ic_stat_onewake)
         .setContentTitle(context.getString(R.string.ring_notification_title))
         .setContentText(context.getString(R.string.ring_text_none))
         .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -75,7 +75,7 @@ class NotificationHelper(private val context: Context) {
         val ringIntent = AlarmIntents.ringActivityPendingIntent(context, alarm.id, channelName)
         val text = context.getString(channelTextRes(channel))
         return NotificationCompat.Builder(context, CHANNEL_RINGING)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_onewake)
             .setContentTitle(context.getString(R.string.ring_notification_title))
             .setContentText(text)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -108,7 +108,7 @@ class NotificationHelper(private val context: Context) {
         )
         val time = formatTime(alarm.hour, alarm.minute)
         val notification = NotificationCompat.Builder(context, CHANNEL_DISCONNECT)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setSmallIcon(R.drawable.ic_stat_onewake)
             .setContentTitle(context.getString(R.string.disconnect_notification_title))
             .setContentText(context.getString(R.string.disconnect_notification_text, time))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -122,7 +122,7 @@ class NotificationHelper(private val context: Context) {
 
     fun buildUpdateNotification(percent: Int?): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_UPDATE)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_stat_onewake)
             .setContentTitle(context.getString(R.string.update_notification_title))
             .setContentText(updateNotificationText(percent))
             .setOngoing(true)

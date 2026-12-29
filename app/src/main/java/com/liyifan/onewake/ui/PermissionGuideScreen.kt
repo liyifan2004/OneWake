@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string 与 PermissionGuideItem 列表
-// [OUTPUT]: 提供 PermissionGuideScreen 纯展示组件，系统返回键回到首页
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、PermissionGuideItem 列表与 ui/theme 的 OneWakeTheme 语义色
+// [OUTPUT]: 提供 PermissionGuideScreen 纯展示组件（已授予用安全色、未授予用警戒色），系统返回键回到首页
 // [POS]: ui 包的权限引导页。每项展示标题、一行短说明、当前状态与去设置按钮；具体设置跳转由 MainActivity 提供。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.R
+import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 @Composable
 fun PermissionGuideScreen(
@@ -98,9 +99,9 @@ private fun PermissionCard(item: PermissionGuideItem, onAction: () -> Unit) {
                         if (item.granted) R.string.permission_granted else R.string.permission_not_granted,
                     ),
                     color = if (item.granted) {
-                        MaterialTheme.colorScheme.primary
+                        OneWakeTheme.colors.safe
                     } else {
-                        MaterialTheme.colorScheme.error
+                        OneWakeTheme.colors.warning
                     },
                     style = MaterialTheme.typography.labelLarge,
                 )

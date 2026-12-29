@@ -1,4 +1,4 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm、AlarmSummaryText、BedtimeStatusCard 与 java.time.DayOfWeek
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm、AlarmSummaryText、BedtimeStatusCard、ui/theme 的 OneWakeTheme 语义色与 java.time.DayOfWeek
 // [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶部标题与记录/权限/设置入口、顶部「正在响铃」卡（有活动响铃会话时）、睡前状态卡、闹钟列表（每卡三行：时间、备注、重复 · 规则短句；底部留白 104dp 清开右下新建按钮）、开关、右下新建按钮与存储错误时的「重置数据」入口
 // [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；列表与「正在响铃」卡共用 Scaffold，底部留白保证滚动到底时最后一张闹钟卡的开关与摘要行完全露出。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 @Composable
 fun AlarmListScreen(
@@ -218,7 +219,7 @@ private fun AlarmRow(
                 )
                 Text(
                     text = alarmListSummary(alarm),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = OneWakeTheme.colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

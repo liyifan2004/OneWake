@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose 运行时、OneWakeTheme、RingingScreen、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp/SnoozePolicy、AlarmIntents、appContainer()、AlarmRepository 与 StorageException
-// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变）在 T_start 后不关闭直接承接响铃页，以及「再睡 N 分钟」贪睡按钮（读取会话存储计数，达上限隐藏）
+// [INPUT]: 依赖 Compose 运行时/animation/core/graphicsLayer、OneWakeTheme/OneWakeMotion/rememberReducedMotion、RingingScreen、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp/SnoozePolicy、AlarmIntents、appContainer()、AlarmRepository 与 StorageException
+// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，响铃页进入 200ms 淡入（尊重减少动画），支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变）在 T_start 后不关闭直接承接响铃页，以及「再睡 N 分钟」贪睡按钮（读取会话存储计数，达上限隐藏）
 // [POS]: app 模块的响铃与光唤醒页宿主。光唤醒由 AlarmIntents.lightWakePendingIntent 直接拉起，响铃由全屏通知拉起；监听服务广播切换通道并在离开时恢复系统亮度；确认、贪睡或关闭后结束 Activity 并交还系统熄屏。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -13,12 +13,20 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -32,8 +40,35 @@ import com.liyifan.onewake.platform.AlarmIntents
 import com.liyifan.onewake.platform.AlarmRingingService
 import com.liyifan.onewake.ui.LightWakeScreen
 import com.liyifan.onewake.ui.RingingScreen
+import com.liyifan.onewake.ui.theme.OneWakeMotion
 import com.liyifan.onewake.ui.theme.OneWakeTheme
+import com.liyifan.onewake.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
+
+@Composable
+private fun RingingScreenFade(ringing: Boolean, content: @Composable () -> Unit) {
+    val reducedMotion = rememberReducedMotion()
+    val ringingAlpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(ringing, reducedMotion) {
+        if (ringing) {
+            if (reducedMotion) {
+                ringingAlpha.snapTo(1f)
+            } else {
+                ringingAlpha.snapTo(0f)
+                ringingAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = OneWakeMotion.RINGING_ENTER_MILLIS,
+                        easing = OneWakeMotion.StandardEasing,
+                    ),
+                )
+            }
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ringingAlpha.value }) {
+        content()
+    }
+}
 
 class RingActivity : ComponentActivity() {
     private var alarmId: String = ""
@@ -92,17 +127,19 @@ class RingActivity : ComponentActivity() {
                 if (lightMode && !ringing) {
                     LightWakeScreen(progress = lightProgress, alarm = currentAlarm)
                 } else {
-                    RingingScreen(
-                        alarm = currentAlarm,
-                        channel = channel,
-                        onConfirmed = ::confirmAlarm,
-                        onDisarm = ::disarmAlarm,
-                        headphoneDeviceName = headphoneDeviceName,
-                        lightProgress = if (lightMode) lightProgress else null,
-                        snoozeMinutes = currentAlarm?.snoozeMinutes ?: 0,
-                        canSnooze = currentAlarm != null && SnoozePolicy.canSnooze(currentAlarm, snoozeCount),
-                        onSnooze = ::snoozeAlarm,
-                    )
+                    RingingScreenFade(ringing = ringing) {
+                        RingingScreen(
+                            alarm = currentAlarm,
+                            channel = channel,
+                            onConfirmed = ::confirmAlarm,
+                            onDisarm = ::disarmAlarm,
+                            headphoneDeviceName = headphoneDeviceName,
+                            lightProgress = if (lightMode) lightProgress else null,
+                            snoozeMinutes = currentAlarm?.snoozeMinutes ?: 0,
+                            canSnooze = currentAlarm != null && SnoozePolicy.canSnooze(currentAlarm, snoozeCount),
+                            onSnooze = ::snoozeAlarm,
+                        )
+                    }
                 }
                 val startMillis = lightStartMillis
                 if (startMillis != null) {

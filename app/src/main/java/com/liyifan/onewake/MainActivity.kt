@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose UI/Material3、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService 与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页（含清空记录）/设置页/试跑页切换，负责实时路由与响铃状态刷新（首页正在响铃卡与长按确认）、闹钟持久化、损坏重置、调度、五项权限系统设置跳转与自动更新前台检查/全局横幅/就绪弹层/返回续装
+// [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
+// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页（含清空记录）/设置页/试跑页切换（300ms 滑动转场，返回反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡与长按确认）、闹钟持久化、损坏重置、调度、五项权限系统设置跳转与自动更新前台检查/全局横幅/就绪弹层/返回续装
 // [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；路由与响铃状态广播触发 refreshTick 以刷新睡前状态卡、正在响铃卡、事件记录与权限状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -21,6 +21,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,7 +61,12 @@ import com.liyifan.onewake.ui.SettingsScreen
 import com.liyifan.onewake.ui.UpdateBanner
 import com.liyifan.onewake.ui.UpdateReadyDialog
 import com.liyifan.onewake.ui.nextEnabledAlarm
+import com.liyifan.onewake.ui.theme.OneWakePageDirection
+import com.liyifan.onewake.ui.theme.OneWakePageTransition
 import com.liyifan.onewake.ui.theme.OneWakeTheme
+import com.liyifan.onewake.ui.theme.bannerEnterTransition
+import com.liyifan.onewake.ui.theme.bannerExitTransition
+import com.liyifan.onewake.ui.theme.rememberReducedMotion
 import com.liyifan.onewake.update.UpdateAppInfo
 import com.liyifan.onewake.update.UpdateNotificationPolicy
 import com.liyifan.onewake.update.UpdatePromptDecision
@@ -404,54 +410,90 @@ private fun OneWakeRoot(
     val home = rememberHomeUi(container, store, refreshTick)
     val updateUi = rememberUpdateOverlayState(container, refreshTick, isRinging = home.ringingAlarm != null)
     LaunchedEffect(refreshTick) { store.loadAndReschedule() }
+    val screenUi = ScreenHostUi(
+        container = container,
+        store = store,
+        home = home,
+        refreshTick = refreshTick,
+        permissionCallbacks = permissionCallbacks,
+        updateUi = updateUi,
+        onConfirmRinging = onConfirmRinging,
+        context = context,
+    )
 
     Box(modifier = Modifier.fillMaxSize()) {
-        when (val current = store.screen) {
-            AppScreen.Home -> AlarmListScreen(
-                alarms = store.alarms,
-                status = BedtimeStatusUi(
-                    headphoneConnected = home.headphoneConnected,
-                    nextAlarm = home.nextAlarm,
-                    alarmVolumePercent = home.volumePercent,
-                    exactAlarmDegraded = home.exactAlarmDegraded,
-                    headphoneDeviceName = home.headphoneDeviceName,
-                ),
-                storageError = store.storageError,
-                ringingAlarm = home.ringingAlarm,
-                onConfirmRinging = { home.ringingAlarm?.let(onConfirmRinging) },
-                actions = homeActions(store, home),
-            )
-            is AppScreen.Edit -> AlarmEditScreen(
-                initialAlarm = current.alarm,
-                onBack = { store.navigate(AppScreen.Home) },
-                onSave = store::save,
-                onDelete = store::delete,
-            )
-            AppScreen.Permissions -> PermissionGuideScreen(
-                items = buildPermissionItems(container, context, refreshTick),
-                onBack = { store.navigate(AppScreen.Home) },
-                onAction = { index -> handlePermissionAction(index, permissionCallbacks) },
-            )
-            is AppScreen.Trial -> TrialRoute(alarm = current.alarm, onExit = { store.navigate(AppScreen.Home) })
-            AppScreen.Events -> EventLogRoute(
-                container = container,
-                alarms = store.alarms,
-                onBack = { store.navigate(AppScreen.Home) },
-            )
-            AppScreen.Settings -> SettingsScreen(
-                snapshot = updateUi.snapshot,
-                currentVersion = UpdateAppInfo.versionName(context),
-                checking = updateUi.checking,
-                canInstall = updateUi.canInstall,
-                onBack = { store.navigate(AppScreen.Home) },
-                onCheckUpdate = { container.updateManager.checkManually() },
-                onInstall = { container.updateManager.startInstall() },
-            )
+        OneWakePageTransition(
+            targetState = store.screen,
+            modifier = Modifier.fillMaxSize(),
+            directionFor = { _, target ->
+                if (target is AppScreen.Home) OneWakePageDirection.REVERSE else OneWakePageDirection.FORWARD
+            },
+        ) { current ->
+            AppScreenContent(screen = current, ui = screenUi)
         }
         UpdateOverlay(
             container = container,
             updateUi = updateUi,
             onEnableNotifications = permissionCallbacks.requestNotification,
+        )
+    }
+}
+
+private data class ScreenHostUi(
+    val container: AppContainer,
+    val store: OneWakeViewModel,
+    val home: HomeUi,
+    val refreshTick: Int,
+    val permissionCallbacks: PermissionCallbacks,
+    val updateUi: UpdateOverlayState,
+    val onConfirmRinging: (Alarm) -> Unit,
+    val context: Context,
+)
+
+@Composable
+private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
+    val store = ui.store
+    val home = ui.home
+    when (screen) {
+        AppScreen.Home -> AlarmListScreen(
+            alarms = store.alarms,
+            status = BedtimeStatusUi(
+                headphoneConnected = home.headphoneConnected,
+                nextAlarm = home.nextAlarm,
+                alarmVolumePercent = home.volumePercent,
+                exactAlarmDegraded = home.exactAlarmDegraded,
+                headphoneDeviceName = home.headphoneDeviceName,
+            ),
+            storageError = store.storageError,
+            ringingAlarm = home.ringingAlarm,
+            onConfirmRinging = { home.ringingAlarm?.let(ui.onConfirmRinging) },
+            actions = homeActions(store, home),
+        )
+        is AppScreen.Edit -> AlarmEditScreen(
+            initialAlarm = screen.alarm,
+            onBack = { store.navigate(AppScreen.Home) },
+            onSave = store::save,
+            onDelete = store::delete,
+        )
+        AppScreen.Permissions -> PermissionGuideScreen(
+            items = buildPermissionItems(ui.container, ui.context, ui.refreshTick),
+            onBack = { store.navigate(AppScreen.Home) },
+            onAction = { index -> handlePermissionAction(index, ui.permissionCallbacks) },
+        )
+        is AppScreen.Trial -> TrialRoute(alarm = screen.alarm, onExit = { store.navigate(AppScreen.Home) })
+        AppScreen.Events -> EventLogRoute(
+            container = ui.container,
+            alarms = store.alarms,
+            onBack = { store.navigate(AppScreen.Home) },
+        )
+        AppScreen.Settings -> SettingsScreen(
+            snapshot = ui.updateUi.snapshot,
+            currentVersion = UpdateAppInfo.versionName(ui.context),
+            checking = ui.updateUi.checking,
+            canInstall = ui.updateUi.canInstall,
+            onBack = { store.navigate(AppScreen.Home) },
+            onCheckUpdate = { ui.container.updateManager.checkManually() },
+            onInstall = { ui.container.updateManager.startInstall() },
         )
     }
 }
@@ -473,15 +515,20 @@ private fun BoxScope.UpdateOverlay(
     updateUi: UpdateOverlayState,
     onEnableNotifications: () -> Unit,
 ) {
-    if (updateUi.decision.showBanner) {
+    val reducedMotion = rememberReducedMotion()
+    AnimatedVisibility(
+        visible = updateUi.decision.showBanner,
+        enter = bannerEnterTransition(reducedMotion),
+        exit = bannerExitTransition(reducedMotion),
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
         UpdateBanner(
             snapshot = updateUi.snapshot,
             showNotificationGuide = updateUi.decision.showNotificationGuidance,
             canInstall = updateUi.canInstall,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
             onDownload = { container.updateManager.retryCurrent() },
             onCancelDownload = { container.updateManager.cancelDownload() },
             onRetry = { container.updateManager.retryCurrent() },

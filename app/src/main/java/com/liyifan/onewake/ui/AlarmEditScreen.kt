@@ -1,4 +1,4 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting 与 java.time.DayOfWeek/UUID
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting、ui/theme 的 OneWakeTheme 语义色与 java.time.DayOfWeek/UUID
 // [OUTPUT]: 提供 AlarmEditScreen：时间选择、备注、重复（仅一次/每天/工作日/自选星期）、模式三选一、光唤醒开关与提前量选择（含一行小字「更耗电 · 屏幕需朝上」提示）、自定义铃声（系统铃声选择器存 URI，可恢复内置渐强音）、进阶折叠参数（含断连提醒间隔重复 1–15 分钟），系统返回键回到首页；草稿用 rememberSaveable 在配置变更后保留
 // [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
+import com.liyifan.onewake.ui.theme.OneWakeTheme
 import java.time.DayOfWeek
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -490,7 +491,7 @@ private fun SliderControl(
     Column {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(text = title, color = MaterialTheme.colorScheme.onSurface)
-            Text(text = valueText, color = MaterialTheme.colorScheme.primary)
+            Text(text = valueText, color = OneWakeTheme.colors.textPrimary)
         }
         Slider(
             value = value.toFloat(),

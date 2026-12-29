@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/OutputChannel 与 AlarmFormatting
-// [OUTPUT]: 提供 TrialScreen 纯展示组件（倒计时、试跑中、试跑完成）
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/OutputChannel、AlarmFormatting 与 ui/theme 的 OneWakeTheme 语义色
+// [OUTPUT]: 提供 TrialScreen 纯展示组件（倒计时、试跑中、试跑完成）；试跑通道状态按语义色分级，说明文案用文字次色
 // [POS]: ui 包的试跑页。TrialRoute 驱动阶段变化；本文件只展示并明示「试跑不会外放兜底」。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.OutputChannel
+import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 @Composable
 fun TrialScreen(
@@ -71,7 +72,7 @@ fun TrialScreen(
             }
             Text(
                 text = stringResource(R.string.trial_no_speaker_note),
-                color = MaterialTheme.colorScheme.primary,
+                color = OneWakeTheme.colors.textSecondary,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
             )
@@ -107,7 +108,7 @@ private fun SimulatingContent(channel: OutputChannel, onExit: () -> Unit) {
     )
     Text(
         text = stringResource(trialChannelRes(channel)),
-        color = MaterialTheme.colorScheme.primary,
+        color = trialChannelColor(channel),
         style = MaterialTheme.typography.titleMedium,
     )
     Button(onClick = onExit) {
@@ -126,6 +127,12 @@ private fun FinishedContent(onExit: () -> Unit) {
     Button(onClick = onExit) {
         Text(text = stringResource(R.string.trial_back))
     }
+}
+
+@Composable
+private fun trialChannelColor(channel: OutputChannel): androidx.compose.ui.graphics.Color = when (channel) {
+    OutputChannel.HEADPHONE -> OneWakeTheme.colors.safe
+    OutputChannel.VIBRATE, OutputChannel.NONE, OutputChannel.SPEAKER -> OneWakeTheme.colors.textSecondary
 }
 
 private fun trialChannelRes(channel: OutputChannel): Int = when (channel) {

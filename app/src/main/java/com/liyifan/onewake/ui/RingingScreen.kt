@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Material3、foundation/gestures、ui.semantics、ui.graphics.Color、R.string、core 包 Alarm/OutputChannel/ConfirmPolicy 与 LightWakeScreen 的配色函数
-// [OUTPUT]: 提供 RingingScreen 与 WakeConfirmButton（触摸与无障碍语义都需保持长按 1 秒才确认，可指定按钮尺寸供首页响铃卡复用），支持光唤醒暖色背景下的配色覆盖与「再睡 N 分钟」次要按钮（canSnooze 为 true 时显示，单击即可）
+// [INPUT]: 依赖 Compose Material3、foundation/gestures、ui.semantics、ui.graphics.Color、R.string、core 包 Alarm/OutputChannel/ConfirmPolicy、LightWakeScreen 的配色函数与 ui/theme 的 OneWakeTheme 语义色
+// [OUTPUT]: 提供 RingingScreen（通道状态按语义色分级：耳机安全色、只震动文字次色、兜底外放警戒色）与 WakeConfirmButton（触摸与无障碍语义都需保持长按 1 秒才确认，可指定按钮尺寸供首页响铃卡复用），支持光唤醒暖色背景下的配色覆盖与「再睡 N 分钟」次要按钮（canSnooze 为 true 时显示，单击即可）
 // [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；通道提示随引擎当前输出通道变化并在耳机通道显示设备名；语义 onClick 与触摸共用同一长按时序，不能绕过 R6；光唤醒开启时以 lightProgress 延续渐变背景与深色内容，避免屏幕突然变黑；贪睡按钮与「关闭并停用此闹钟」明确区分，达上限时隐藏。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -56,6 +56,7 @@ import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.rules.ConfirmPolicy
+import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 @Composable
 fun RingingScreen(
@@ -71,6 +72,7 @@ fun RingingScreen(
     onSnooze: (() -> Unit)? = null,
 ) {
     val palette = ringingPalette(lightProgress)
+    val channelColor = ringingChannelColor(channel, palette)
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -97,7 +99,7 @@ fun RingingScreen(
             )
             Text(
                 text = channelText(channel, headphoneDeviceName),
-                color = palette.accent,
+                color = channelColor,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
             )
@@ -314,7 +316,20 @@ private data class RingingPalette(
     val accent: Color,
     val confirmTrack: Color,
     val confirmText: Color,
+    val channelText: Color,
 )
+
+@Composable
+private fun ringingChannelColor(channel: OutputChannel, palette: RingingPalette): Color {
+    if (palette.channelText != Color.Unspecified) {
+        return palette.channelText
+    }
+    return when (channel) {
+        OutputChannel.HEADPHONE -> OneWakeTheme.colors.safe
+        OutputChannel.SPEAKER -> OneWakeTheme.colors.warning
+        OutputChannel.VIBRATE, OutputChannel.NONE -> OneWakeTheme.colors.textSecondary
+    }
+}
 
 @Composable
 private fun ringingPalette(lightProgress: Float?): RingingPalette {
@@ -326,6 +341,7 @@ private fun ringingPalette(lightProgress: Float?): RingingPalette {
             accent = MaterialTheme.colorScheme.primary,
             confirmTrack = MaterialTheme.colorScheme.surfaceVariant,
             confirmText = MaterialTheme.colorScheme.onSurface,
+            channelText = Color.Unspecified,
         )
     }
     val content = lightContentColor(lightProgress)
@@ -336,6 +352,7 @@ private fun ringingPalette(lightProgress: Float?): RingingPalette {
         accent = content,
         confirmTrack = content.copy(alpha = CONFIRM_TRACK_ALPHA),
         confirmText = content,
+        channelText = content,
     )
 }
 

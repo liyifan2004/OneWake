@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+[INPUT]: 无外部依赖；几何源自 design/icons/concepts-2026-12-29/sheet.html 的 f-J「独醒之眼」
+[OUTPUT]: 提供 Android 13+ 主题图标单色层：白色眼形描边 + 实心瞳孔，系统按主题着色
+[POS]: mipmap-anydpi-v26/ic_launcher.xml 与 ic_launcher_round.xml 的 monochrome 层；与前景同坐标系同缩放
+[PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.167194"
+        android:scaleY="0.167194"
+        android:translateX="11.1983"
+        android:translateY="11.1983">
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M96,256 Q256,92 416,256 Q256,420 96,256 Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="26" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M202,256 A54,54 0 1 1 310,256 A54,54 0 1 1 202,256 Z" />
+    </group>
+</vector>

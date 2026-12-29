@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot、hasScrollAction、performScrollToIndex）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen 与样例数据
-// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/正在响铃卡/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、权限引导（五项）、响铃页（耳机含设备名/扬声器/贪睡按钮/光唤醒亮底/光唤醒亮底含贪睡按钮）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）、更新横幅（发现/下载中/等待 Wi-Fi/错误/就绪）与设置页软件更新卡共 27 张深色截图
+// [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot、hasScrollAction、performScrollToIndex）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、ui/components 全部基础组件、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen、UpdateBanner、SettingsScreen 与样例数据
+// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/正在响铃卡/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、权限引导（五项）、响铃页（耳机含设备名/扬声器/贪睡按钮/光唤醒亮底/光唤醒亮底含贪睡按钮）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）、更新横幅（发现/下载中/等待 Wi-Fi/错误/就绪）、设置页软件更新卡共 27 张深色页面截图，以及组件总览 1 张
 // [POS]: ui/screenshots 的 Roborazzi 截图测试。仅在 recordRoborazzi/verifyRoborazzi 任务下执行；图片输出到 app/src/test/screenshots。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
@@ -551,6 +551,17 @@ class ScreenshotTest {
             }
         }
         composeRule.onRoot().captureRoboImage("update_settings_card_dark.png")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h1000dp-xhdpi")
+    fun component_overview_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                ComponentOverviewContent()
+            }
+        }
+        composeRule.onRoot().captureRoboImage("component_overview_dark.png")
     }
 
     private fun captureBanner(

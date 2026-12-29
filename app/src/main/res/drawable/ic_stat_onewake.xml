@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+[INPUT]: 无外部依赖；几何源自 design/icons/concepts-2026-12-29/sheet.html 的 f-J「独醒之眼」并按 24dp 通知小图标加粗描边
+[OUTPUT]: 提供通知小图标（24dp 白色单色眼形 + 瞳孔，透明背景），替代系统通知图标
+[POS]: NotificationHelper 的响铃占位/响铃/断连/软件更新通知统一引用此图标
+[PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M4.5,12 Q12,4.4 19.5,12 Q12,19.6 4.5,12 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.4,12 A2.6,2.6 0 1 1 14.6,12 A2.6,2.6 0 1 1 9.4,12 Z" />
+</vector>

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 从 design/icons/final/*.svg 渲染全部图标位图：
+# 从 design/icons/final/*.svg（概念 J 独醒之眼）渲染全部图标位图：
 #   1. app/src/main/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher{,_round}.png
 #   2. design/icons/final/renders/ 下的 512/48/29/24px 预览图与实寸对比预览
 # 依赖本机 Chrome 的 headless 截图能力（可用 CHROME_BIN 覆盖路径）。
@@ -69,7 +69,7 @@ img{display:block}
 .lbl{font-size:12px;opacity:.7}
 h3{margin:0 0 6px 28px;padding-top:18px;font-size:15px}
 </style>
-<h3>A · 耳机闹钟（最终图标 · 圆角方形）</h3>
+<h3>J · 独醒之眼（最终图标 · 圆角方形）</h3>
 <div class="row">$(for s in 200 120 48 29 24; do printf '<div class="col"><img src="file://%s" width="%s"><span class="lbl">%s</span></div>' "$legacy_svg" "$s" "$s"; done)</div>
 <div class="row dark">$(for s in 120 48 29 24; do printf '<div class="col"><img src="file://%s" width="%s"><span class="lbl">%s</span></div>' "$legacy_svg" "$s" "$s"; done)</div>
 <h3>圆形兜底 · round</h3>

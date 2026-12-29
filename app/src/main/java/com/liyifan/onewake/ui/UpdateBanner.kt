@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、update 包 UpdateSnapshot/UpdateStatus 与 ui 包 UpdateText
-// [OUTPUT]: 提供 UpdateBanner 全局更新横幅：发现/下载中（含进度条）/等待 Wi-Fi/错误/就绪五种状态，按状态给出下载/取消/用流量下载/重试/立即更新或去开启安装权限，并支持未授权通知时显示「开启通知」引导
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、update 包 UpdateSnapshot/UpdateStatus、ui 包 UpdateText 与 ui/theme 的 OneWakeTheme 语义色
+// [OUTPUT]: 提供 UpdateBanner 全局更新横幅（卡片表面 + 文字主色，错误状态用警戒色）：发现/下载中（含进度条）/等待 Wi-Fi/错误/就绪五种状态，按状态给出下载/取消/用流量下载/重试/立即更新或去开启安装权限，并支持未授权通知时显示「开启通知」引导
 // [POS]: ui 包的自动更新全局横幅纯展示组件。MainActivity 在 UpdatePromptPolicy 判定 showBanner 时叠加到所有页面顶部；响铃页位于独立 Activity，不渲染横幅。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.R
+import com.liyifan.onewake.ui.theme.OneWakeTheme
 import com.liyifan.onewake.update.UpdateSnapshot
 import com.liyifan.onewake.update.UpdateStatus
 
@@ -41,9 +42,10 @@ fun UpdateBanner(
     if (snapshot.status == UpdateStatus.IDLE) {
         return
     }
+    val colors = OneWakeTheme.colors
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceCard),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -51,7 +53,7 @@ fun UpdateBanner(
         ) {
             Text(
                 text = updateBannerTitle(snapshot),
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = if (snapshot.status == UpdateStatus.ERROR) colors.warning else colors.textPrimary,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -61,7 +63,7 @@ fun UpdateBanner(
             if (snapshot.status == UpdateStatus.ERROR) {
                 Text(
                     text = updateErrorText(snapshot.errorKind),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = colors.warning,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm 与 WakeConfirmButton
-// [OUTPUT]: 提供 RingingNowCard：首页顶部「正在响铃」卡，显示闹钟时间与备注，并复用长按 1 秒门槛的「我醒了」按钮
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm、WakeConfirmButton 与 ui/theme 的 OneWakeTheme 语义色
+// [OUTPUT]: 提供 RingingNowCard：首页顶部「正在响铃」卡（标题用警戒色），显示闹钟时间与备注，并复用长按 1 秒门槛的「我醒了」按钮
 // [POS]: ui 包的首页正在响铃提示卡。AlarmListScreen 在存在活动响铃会话时渲染；门槛与响铃页共用 WakeConfirmButton，不提供绕过路径。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 @Composable
 fun RingingNowCard(
@@ -41,7 +42,7 @@ fun RingingNowCard(
         ) {
             Text(
                 text = stringResource(R.string.home_ringing_title),
-                color = MaterialTheme.colorScheme.primary,
+                color = OneWakeTheme.colors.warning,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
             )
