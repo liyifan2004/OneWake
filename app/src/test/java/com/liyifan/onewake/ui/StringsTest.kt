@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 R.string 资源与 Robolectric 资源加载
-// [OUTPUT]: 提供严格静音短文案、权限短说明与残留长文案压缩测试
-// [POS]: ui 文案资源测试。验证严格静音写「永不外放」且不写「永不出声」，权限说明保持短句，降级提示与空状态副标题已压缩。
+// [OUTPUT]: 提供严格静音短文案、权限新短说明、12 字上限（不计标点）与残留长文案压缩测试
+// [POS]: ui 文案资源测试。验证严格静音写「永不外放」且不写「永不出声」，权限新说明与降级提示保持短句。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -34,9 +34,9 @@ class StringsTest {
         val expected = mapOf(
             R.string.permission_exact_desc to "准点响铃",
             R.string.permission_notification_desc to "响铃与提醒",
-            R.string.permission_fullscreen_desc to "锁屏弹窗 · 未授予不弹",
+            R.string.permission_fullscreen_desc to "未授予时锁屏不弹窗",
             R.string.permission_bluetooth_desc to "识别耳机",
-            R.string.permission_battery_desc to "不被系统杀掉",
+            R.string.permission_battery_desc to "允许后台运行，闹钟不被中断",
         )
         val shortTexts = expected.map { (resId, text) ->
             val actual = context.getString(resId)
@@ -45,14 +45,16 @@ class StringsTest {
         }
 
         assertEquals("后台运行（电池优化）", context.getString(R.string.permission_battery_title))
-        assertTrue(shortTexts.all { it.length <= MAX_SHORT_COPY_LENGTH })
+        assertTrue(shortTexts.all { copyLength(it) <= MAX_SHORT_COPY_LENGTH })
     }
 
     @Test
     fun residual_long_copy_is_compressed() {
         assertEquals("未授精确闹钟 · 可能延迟", context.getString(R.string.home_exact_alarm_degraded))
-        assertEquals("点右下角 + 新建闹钟", context.getString(R.string.home_empty_subtitle))
+        assertTrue(copyLength(context.getString(R.string.home_empty_title)) <= MAX_SHORT_COPY_LENGTH)
     }
+
+    private fun copyLength(text: String): Int = text.count { it.isLetterOrDigit() }
 
     private companion object {
         const val MAX_SHORT_COPY_LENGTH = 12

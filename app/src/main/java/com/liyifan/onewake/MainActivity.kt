@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页/事件记录页（含清空记录）/设置页/试跑页切换（300ms 滑动转场，返回反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡、贪睡剩余次数与 Confirm/Snooze/Disarm 服务动作）、闹钟持久化、损坏重置、调度、五项权限系统设置跳转与自动更新前台检查/全局横幅/就绪弹层/返回续装
+// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡、贪睡剩余次数与 Confirm/Snooze/Disarm 服务动作）、闹钟持久化、损坏重置、调度、五项权限状态汇总与系统设置跳转、设置页权限/事件直达与自动更新前台检查/全局横幅/就绪弹层/返回续装
 // [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；路由与响铃状态广播触发 refreshTick 以刷新睡前状态卡、正在响铃卡、事件记录与权限状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -260,13 +260,28 @@ private data class RingingCallbacks(
     val onDisarm: (Alarm) -> Unit,
 )
 
+private enum class AppOrigin { HOME, SETTINGS }
+
 private sealed interface AppScreen {
     data object Home : AppScreen
     data class Edit(val alarm: Alarm?) : AppScreen
-    data object Permissions : AppScreen
+    data class Permissions(val origin: AppOrigin = AppOrigin.HOME) : AppScreen
     data class Trial(val alarm: Alarm) : AppScreen
-    data object Events : AppScreen
+    data class Events(val origin: AppOrigin = AppOrigin.HOME) : AppScreen
     data object Settings : AppScreen
+}
+
+private fun AppScreen.depth(): Int = when (this) {
+    AppScreen.Home -> 0
+    is AppScreen.Permissions -> if (origin == AppOrigin.SETTINGS) 2 else 1
+    is AppScreen.Events -> if (origin == AppOrigin.SETTINGS) 2 else 1
+    else -> 1
+}
+
+private fun AppScreen.backTarget(): AppScreen = when (this) {
+    is AppScreen.Permissions -> if (origin == AppOrigin.SETTINGS) AppScreen.Settings else AppScreen.Home
+    is AppScreen.Events -> if (origin == AppOrigin.SETTINGS) AppScreen.Settings else AppScreen.Home
+    else -> AppScreen.Home
 }
 
 private class OneWakeViewModel(
@@ -460,8 +475,8 @@ private fun OneWakeRoot(
         OneWakePageTransition(
             targetState = store.screen,
             modifier = Modifier.fillMaxSize(),
-            directionFor = { _, target ->
-                if (target is AppScreen.Home) OneWakePageDirection.REVERSE else OneWakePageDirection.FORWARD
+            directionFor = { initial, target ->
+                if (target.depth() < initial.depth()) OneWakePageDirection.REVERSE else OneWakePageDirection.FORWARD
             },
         ) { current ->
             AppScreenContent(screen = current, ui = screenUi)
@@ -513,35 +528,50 @@ private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
             onSave = store::save,
             onDelete = store::delete,
         )
-        AppScreen.Permissions -> PermissionGuideScreen(
-            items = buildPermissionItems(ui.container, ui.context, ui.refreshTick),
-            onBack = { store.navigate(AppScreen.Home) },
-            onAction = { index -> handlePermissionAction(index, ui.permissionCallbacks) },
-        )
+        is AppScreen.Permissions -> {
+            val permissionState = rememberPermissionState(ui.container, ui.context, ui.refreshTick)
+            PermissionGuideScreen(
+                items = buildPermissionItems(permissionState),
+                onBack = { store.navigate(screen.backTarget()) },
+                onAction = { index -> handlePermissionAction(index, ui.permissionCallbacks) },
+            )
+        }
         is AppScreen.Trial -> TrialRoute(alarm = screen.alarm, onExit = { store.navigate(AppScreen.Home) })
-        AppScreen.Events -> EventLogRoute(
+        is AppScreen.Events -> EventLogRoute(
             container = ui.container,
             alarms = store.alarms,
-            onBack = { store.navigate(AppScreen.Home) },
+            onBack = { store.navigate(screen.backTarget()) },
         )
-        AppScreen.Settings -> SettingsScreen(
-            snapshot = ui.updateUi.snapshot,
-            currentVersion = UpdateAppInfo.versionName(ui.context),
-            checking = ui.updateUi.checking,
-            canInstall = ui.updateUi.canInstall,
-            onBack = { store.navigate(AppScreen.Home) },
-            onCheckUpdate = { ui.container.updateManager.checkManually() },
-            onInstall = { ui.container.updateManager.startInstall() },
-        )
+        AppScreen.Settings -> SettingsDestination(ui = ui, store = store)
     }
+}
+
+@Composable
+private fun SettingsDestination(ui: ScreenHostUi, store: OneWakeViewModel) {
+    val permissionState = rememberPermissionState(ui.container, ui.context, ui.refreshTick)
+    SettingsScreen(
+        snapshot = ui.updateUi.snapshot,
+        currentVersion = UpdateAppInfo.versionName(ui.context),
+        checking = ui.updateUi.checking,
+        canInstall = ui.updateUi.canInstall,
+        missingPermissionCount = permissionState.missingCount,
+        onBack = { store.navigate(AppScreen.Home) },
+        onOpenPermissions = { store.navigate(AppScreen.Permissions(AppOrigin.SETTINGS)) },
+        onOpenEvents = { store.navigate(AppScreen.Events(AppOrigin.SETTINGS)) },
+        onCheckUpdate = { ui.container.updateManager.checkManually() },
+        onDownload = { ui.container.updateManager.retryCurrent() },
+        onCancelDownload = { ui.container.updateManager.cancelDownload() },
+        onUseMobile = { ui.container.updateManager.confirmMeteredDownload() },
+        onRetry = { ui.container.updateManager.retryCurrent() },
+        onInstall = { ui.container.updateManager.startInstall() },
+    )
 }
 
 private fun homeActions(store: OneWakeViewModel, home: HomeUi): AlarmListActions = AlarmListActions(
     onToggleEnabled = store::toggleEnabled,
     onAdd = { store.navigate(AppScreen.Edit(null)) },
     onEdit = { alarm -> store.navigate(AppScreen.Edit(alarm)) },
-    onOpenPermissions = { store.navigate(AppScreen.Permissions) },
-    onOpenEvents = { store.navigate(AppScreen.Events) },
+    onOpenPermissions = { store.navigate(AppScreen.Permissions()) },
     onOpenSettings = { store.navigate(AppScreen.Settings) },
     onStartTrial = { home.nextAlarm?.let { alarm -> store.navigate(AppScreen.Trial(alarm)) } },
     onResetStorage = store::resetStorage,
@@ -634,48 +664,70 @@ private fun currentAlarmVolumePercent(context: Context): Int {
     return audioManager.getStreamVolume(AudioManager.STREAM_ALARM) * PERCENT_MAX / maxVolume
 }
 
+private data class PermissionState(
+    val exactAlarm: Boolean,
+    val notification: Boolean,
+    val fullScreen: Boolean,
+    val bluetooth: Boolean,
+    val battery: Boolean,
+) {
+    val missingCount: Int
+        get() = listOf(exactAlarm, notification, fullScreen, bluetooth, battery).count { !it }
+}
+
 @Composable
-private fun buildPermissionItems(
+private fun rememberPermissionState(
     container: AppContainer,
     context: Context,
     refreshTick: Int,
-): List<PermissionGuideItem> {
+): PermissionState = remember(refreshTick) {
+    PermissionState(
+        exactAlarm = container.scheduler.canScheduleExactAlarms(),
+        notification = isNotificationGranted(context),
+        fullScreen = isFullScreenIntentGranted(context),
+        bluetooth = isBluetoothGranted(context),
+        battery = isIgnoringBatteryOptimizations(context),
+    )
+}
+
+@Composable
+private fun buildPermissionItems(state: PermissionState): List<PermissionGuideItem> {
     val actionLabel = stringResource(R.string.permission_open_settings)
-    val exactGranted = remember(refreshTick) { container.scheduler.canScheduleExactAlarms() }
-    val notificationGranted = remember(refreshTick) { isNotificationGranted(context) }
-    val fullScreenGranted = remember(refreshTick) { isFullScreenIntentGranted(context) }
-    val bluetoothGranted = remember(refreshTick) { isBluetoothGranted(context) }
-    val batteryGranted = remember(refreshTick) { isIgnoringBatteryOptimizations(context) }
     return listOf(
         PermissionGuideItem(
             title = stringResource(R.string.permission_exact_title),
             description = stringResource(R.string.permission_exact_desc),
-            granted = exactGranted,
+            granted = state.exactAlarm,
             actionLabel = actionLabel,
+            required = true,
         ),
         PermissionGuideItem(
             title = stringResource(R.string.permission_notification_title),
             description = stringResource(R.string.permission_notification_desc),
-            granted = notificationGranted,
+            granted = state.notification,
             actionLabel = actionLabel,
+            required = true,
         ),
         PermissionGuideItem(
             title = stringResource(R.string.permission_fullscreen_title),
             description = stringResource(R.string.permission_fullscreen_desc),
-            granted = fullScreenGranted,
+            granted = state.fullScreen,
             actionLabel = actionLabel,
-        ),
-        PermissionGuideItem(
-            title = stringResource(R.string.permission_bluetooth_title),
-            description = stringResource(R.string.permission_bluetooth_desc),
-            granted = bluetoothGranted,
-            actionLabel = actionLabel,
+            required = true,
         ),
         PermissionGuideItem(
             title = stringResource(R.string.permission_battery_title),
             description = stringResource(R.string.permission_battery_desc),
-            granted = batteryGranted,
+            granted = state.battery,
             actionLabel = actionLabel,
+            required = true,
+        ),
+        PermissionGuideItem(
+            title = stringResource(R.string.permission_bluetooth_title),
+            description = stringResource(R.string.permission_bluetooth_desc),
+            granted = state.bluetooth,
+            actionLabel = actionLabel,
+            required = false,
         ),
     )
 }
@@ -685,8 +737,8 @@ private fun handlePermissionAction(index: Int, callbacks: PermissionCallbacks) {
         PERMISSION_INDEX_EXACT -> callbacks.openExactAlarm()
         PERMISSION_INDEX_NOTIFICATION -> callbacks.requestNotification()
         PERMISSION_INDEX_FULLSCREEN -> callbacks.openFullScreenIntent()
-        PERMISSION_INDEX_BLUETOOTH -> callbacks.requestBluetooth()
         PERMISSION_INDEX_BATTERY -> callbacks.openBattery()
+        PERMISSION_INDEX_BLUETOOTH -> callbacks.requestBluetooth()
     }
 }
 
@@ -714,6 +766,6 @@ private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
 private const val PERMISSION_INDEX_EXACT = 0
 private const val PERMISSION_INDEX_NOTIFICATION = 1
 private const val PERMISSION_INDEX_FULLSCREEN = 2
-private const val PERMISSION_INDEX_BLUETOOTH = 3
-private const val PERMISSION_INDEX_BATTERY = 4
+private const val PERMISSION_INDEX_BATTERY = 3
+private const val PERMISSION_INDEX_BLUETOOTH = 4
 private const val PERCENT_MAX = 100

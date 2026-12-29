@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test（createAndroidComposeRule<MainActivity>）、Robolectric、MainActivity 与 ActivityScenario.recreate
-// [OUTPUT]: 提供评审 12 的测试：配置变更（重建 Activity）后当前页面与编辑草稿保留
+// [OUTPUT]: 提供测试：配置变更（重建 Activity）后当前页面（经设置进入权限引导）与编辑草稿（空状态新建入口）保留
 // [POS]: app 测试的旋转/配置变更状态保留测试。通过 ActivityScenario.recreate 模拟屏幕旋转。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -24,18 +24,21 @@ class ConfigChangeTest {
 
     @Test
     fun current_screen_is_retained_after_recreation() {
-        composeRule.onNodeWithText("权限").performClick()
-        composeRule.onNodeWithText("权限引导").assertExists()
+        composeRule.onNodeWithContentDescription("设置").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("权限引导").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("还差", substring = true).assertExists()
 
         composeRule.activityRule.scenario.recreate()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("权限引导").assertExists()
+        composeRule.onNodeWithText("还差", substring = true).assertExists()
     }
 
     @Test
     fun editing_draft_is_retained_after_recreation() {
-        composeRule.onNodeWithContentDescription("新建闹钟").performClick()
+        composeRule.onNodeWithText("新建闹钟").performClick()
         composeRule.onNodeWithText("新建闹钟").assertExists()
         composeRule.onNode(hasSetTextAction()).performTextInput("旋转保留草稿")
 

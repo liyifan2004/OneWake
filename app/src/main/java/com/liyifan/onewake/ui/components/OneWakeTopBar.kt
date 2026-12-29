@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose Foundation/Canvas、ui/theme 的 OneWakeTheme 与 OneWakeTextButton
-// [OUTPUT]: 提供 OneWakeTopBar（返回箭头图标 + 标题 + 右侧最多一个动作）与 OneWakeTopBarAction 数据类
-// [POS]: ui/components 的顶栏组件（10-设计改版规格 §3）。返回按钮热区 48dp 并使用箭头图标；右侧动作通过单个 OneWakeTopBarAction 限制最多一个。
+// [INPUT]: 依赖 Compose Foundation/Canvas、androidx.compose.material3.Icon、androidx.compose.ui.res.painterResource、ui/theme 的 OneWakeTheme 与 OneWakeTextButton
+// [OUTPUT]: 提供 OneWakeTopBar（返回箭头图标 + 标题 + 右侧最多一个动作，动作可为文字按钮或 48dp 图标按钮）
+// [POS]: ui/components 的顶栏组件（10-设计改版规格 §3）。返回按钮与图标动作热区均为 48dp；右侧动作通过单个 OneWakeTopBarAction 限制最多一个。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
 
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,8 +57,37 @@ fun OneWakeTopBar(
             modifier = Modifier.weight(1f),
         )
         if (action != null) {
-            OneWakeTextButton(text = action.label, onClick = action.onClick)
+            if (action.iconRes != null) {
+                TopBarIconAction(action = action)
+            } else {
+                OneWakeTextButton(text = action.label, onClick = action.onClick)
+            }
         }
+    }
+}
+
+@Composable
+private fun TopBarIconAction(action: OneWakeTopBarAction) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val iconRes = action.iconRes ?: return
+    Box(
+        modifier = Modifier
+            .size(MIN_TOUCH_TARGET)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = action.onClick,
+            )
+            .semantics { contentDescription = action.label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = OneWakeTheme.colors.textPrimary,
+            modifier = Modifier.size(ACTION_ICON_SIZE),
+        )
     }
 }
 
@@ -118,3 +149,4 @@ private val TOP_BAR_MIN_HEIGHT = 56.dp
 private val TOP_BAR_SIDE_PADDING = 16.dp
 private val TOP_BAR_END_PADDING = 8.dp
 private val BACK_ICON_SIZE = 24.dp
+private val ACTION_ICON_SIZE = 24.dp

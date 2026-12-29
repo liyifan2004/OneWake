@@ -1,11 +1,10 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm、AlarmSummaryText、BedtimeStatusCard、ui/theme 的 OneWakeTheme 语义色与 java.time.DayOfWeek
-// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶部标题与记录/权限/设置入口；响铃态只保留滚动列表首项「正在响铃」卡（含贪睡与危险操作）、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态显示睡前状态卡、三行闹钟列表（底部留白 104dp 清开右下新建按钮）、开关、新建按钮与存储错误时的「重置数据」入口
-// [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；响铃时列表正常滚动且「正在响铃」卡不再钉住，底部留白保证非响铃列表滚动到底时最后一张闹钟卡的开关与摘要行完全露出。
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm、AlarmSummaryText、BedtimeStatusCard、ui/components 的 OneWakeCard/OneWakePrimaryButton/OneWakeDangerButton/OneWakeDangerConfirm/OneWakeSwitch/OneWakeTopBar/OneWakeTopBarAction 与 ui/theme 语义色
+// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶栏只留标题「独醒」与设置图标按钮；响铃态只保留滚动列表首项「正在响铃」卡（含贪睡与危险操作）、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态显示单行主信息状态卡、三行闹钟列表（关闭态整卡 50% 不透明度、底部留白 104dp 清开右下新建按钮）、空状态内「新建闹钟」主按钮与卡片化存储错误（危险「重置数据」+ 二次确认）
+// [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；事件记录与权限入口位于设置页，仅权限降级提示保留直达回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,30 +17,35 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.ui.components.OneWakeCard
+import com.liyifan.onewake.ui.components.OneWakeDangerButton
+import com.liyifan.onewake.ui.components.OneWakeDangerConfirm
+import com.liyifan.onewake.ui.components.OneWakePrimaryButton
+import com.liyifan.onewake.ui.components.OneWakeSwitch
+import com.liyifan.onewake.ui.components.OneWakeTopBar
+import com.liyifan.onewake.ui.components.OneWakeTopBarAction
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 @Composable
@@ -70,7 +74,7 @@ fun AlarmListScreen(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            if (ringingHome == null) {
+            if (ringingHome == null && alarms.isNotEmpty()) {
                 val addLabel = stringResource(R.string.home_add_alarm)
                 FloatingActionButton(
                     onClick = actions.onAdd,
@@ -106,14 +110,10 @@ private fun HomeContent(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        HomeHeader(
-            onOpenEvents = actions.onOpenEvents,
-            onOpenPermissions = actions.onOpenPermissions,
-            onOpenSettings = actions.onOpenSettings,
-        )
+        HomeHeader(onOpenSettings = actions.onOpenSettings)
         if (ringingHome != null) {
             if (storageError != null) {
-                StorageErrorRow(storageError = storageError, onReset = actions.onResetStorage)
+                StorageErrorCard(storageError = storageError, onReset = actions.onResetStorage)
             }
             RingingHomeList(
                 alarms = alarms,
@@ -128,10 +128,13 @@ private fun HomeContent(
                 onStartTrial = actions.onStartTrial,
             )
             if (storageError != null) {
-                StorageErrorRow(storageError = storageError, onReset = actions.onResetStorage)
+                StorageErrorCard(storageError = storageError, onReset = actions.onResetStorage)
             }
             if (alarms.isEmpty()) {
-                EmptyAlarms(modifier = Modifier.weight(1f))
+                EmptyAlarms(
+                    onAdd = actions.onAdd,
+                    modifier = Modifier.weight(1f),
+                )
             } else {
                 AlarmList(
                     alarms = alarms,
@@ -207,61 +210,48 @@ private fun RingingHomeList(
 }
 
 @Composable
-private fun StorageErrorRow(storageError: String, onReset: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun StorageErrorCard(storageError: String, onReset: () -> Unit) {
+    OneWakeCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         Text(
             text = storageError,
-            color = MaterialTheme.colorScheme.error,
+            color = OneWakeTheme.colors.warning,
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onReset) {
-            Text(text = stringResource(R.string.home_storage_reset_action))
-        }
+        OneWakeDangerButton(
+            text = stringResource(R.string.home_storage_reset_action),
+            confirm = OneWakeDangerConfirm(
+                title = stringResource(R.string.home_storage_reset_confirm_title),
+                text = stringResource(R.string.home_storage_reset_confirm_text),
+                confirmLabel = stringResource(R.string.home_storage_reset_confirm_ok),
+                dismissLabel = stringResource(R.string.home_storage_reset_confirm_cancel),
+            ),
+            onConfirmed = onReset,
+            modifier = Modifier.align(Alignment.Start),
+        )
     }
 }
 
 @Composable
-private fun HomeHeader(onOpenEvents: () -> Unit, onOpenPermissions: () -> Unit, onOpenSettings: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.home_title),
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = onOpenEvents) {
-            Text(text = stringResource(R.string.home_events_entry))
-        }
-        TextButton(onClick = onOpenPermissions) {
-            Text(text = stringResource(R.string.home_permissions_entry))
-        }
-        TextButton(onClick = onOpenSettings) {
-            Text(text = stringResource(R.string.home_settings_entry))
-        }
-    }
+private fun HomeHeader(onOpenSettings: () -> Unit) {
+    OneWakeTopBar(
+        title = stringResource(R.string.home_title),
+        action = OneWakeTopBarAction(
+            label = stringResource(R.string.home_settings_entry),
+            onClick = onOpenSettings,
+            iconRes = R.drawable.ic_settings,
+        ),
+    )
 }
 
 @Composable
-private fun EmptyAlarms(modifier: Modifier = Modifier) {
+private fun EmptyAlarms(onAdd: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.padding(24.dp),
         ) {
             Text(
@@ -269,10 +259,9 @@ private fun EmptyAlarms(modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.titleLarge,
             )
-            Text(
-                text = stringResource(R.string.home_empty_subtitle),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
+            OneWakePrimaryButton(
+                text = stringResource(R.string.home_add_alarm),
+                onClick = onAdd,
             )
         }
     }
@@ -303,16 +292,12 @@ private fun AlarmRow(
     alarm: Alarm,
     actions: AlarmListActions,
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { actions.onEdit(alarm) },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    OneWakeCard(
+        modifier = Modifier.alpha(if (alarm.enabled) ENABLED_ALARM_CARD_ALPHA else DISABLED_ALARM_CARD_ALPHA),
+        onClick = { actions.onEdit(alarm) },
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -322,20 +307,26 @@ private fun AlarmRow(
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 40.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = alarm.label.ifBlank { stringResource(R.string.ring_label_default) },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = alarmListSummary(alarm),
                     color = OneWakeTheme.colors.textSecondary,
                     style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             val toggleLabel = stringResource(R.string.home_alarm_enabled_desc)
-            Switch(
+            OneWakeSwitch(
                 checked = alarm.enabled,
                 onCheckedChange = { checked -> actions.onToggleEnabled(alarm, checked) },
                 modifier = Modifier.semantics { contentDescription = toggleLabel },
@@ -348,3 +339,5 @@ private fun AlarmRow(
 private val LIST_BOTTOM_CLEARANCE = 104.dp
 private val RINGING_LIST_BOTTOM_CLEARANCE = 24.dp
 private val RINGING_TOP_FADE_HEIGHT = 16.dp
+private const val ENABLED_ALARM_CARD_ALPHA = 1f
+private const val DISABLED_ALARM_CARD_ALPHA = 0.5f

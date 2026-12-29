@@ -32,7 +32,7 @@ gradle.taskGraph.whenReady {
     tasks.withType<Test>().configureEach {
         filter {
             if (runsRoborazzi) {
-                includeTestsMatching("com.liyifan.onewake.ui.screenshots.ScreenshotTest")
+                includeTestsMatching("com.liyifan.onewake.ui.screenshots.*")
             } else {
                 excludeTestsMatching("com.liyifan.onewake.ui.screenshots.ScreenshotTest")
             }

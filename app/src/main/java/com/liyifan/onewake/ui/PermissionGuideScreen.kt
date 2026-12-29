@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、PermissionGuideItem 列表与 ui/theme 的 OneWakeTheme 语义色
-// [OUTPUT]: 提供 PermissionGuideScreen 纯展示组件（已授予用安全色、未授予用警戒色），系统返回键回到首页
-// [POS]: ui 包的权限引导页。每项展示标题、一行短说明、当前状态与去设置按钮；具体设置跳转由 MainActivity 提供。
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、PermissionGuideItem 列表、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakePrimaryButton 与 ui/theme 语义色
+// [OUTPUT]: 提供 PermissionGuideScreen 纯展示组件：顶部汇总「还差 N 项」或完成态「全部已授予」；按必需/可选分组，每组一张卡；已授予项显示安全色 ✓ 且不显示按钮，未授予项显示警戒色「未授予」与主按钮「去设置」
+// [POS]: ui 包的权限引导页。具体设置跳转由 MainActivity 提供；系统返回键回到来源页（首页或设置页）。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -15,19 +15,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.R
+import com.liyifan.onewake.ui.components.OneWakeCard
+import com.liyifan.onewake.ui.components.OneWakePrimaryButton
+import com.liyifan.onewake.ui.components.OneWakeSectionTitle
+import com.liyifan.onewake.ui.components.OneWakeTopBar
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 @Composable
@@ -38,6 +40,8 @@ fun PermissionGuideScreen(
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
+    val required = items.withIndex().filter { it.value.required }
+    val optional = items.withIndex().filterNot { it.value.required }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -46,74 +50,132 @@ fun PermissionGuideScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onBack) {
-                Text(text = stringResource(R.string.permission_back))
-            }
-            Text(
-                text = stringResource(R.string.permission_title),
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+        OneWakeTopBar(
+            title = stringResource(R.string.permission_title),
+            onBack = onBack,
+            backContentDescription = stringResource(R.string.permission_back),
+        )
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            items.forEachIndexed { index, item ->
-                PermissionCard(item = item, onAction = { onAction(index) })
+            PermissionSummaryCard(missingCount = items.count { !it.granted })
+            if (required.isNotEmpty()) {
+                PermissionGroup(
+                    title = stringResource(R.string.permission_group_required),
+                    entries = required,
+                    onAction = onAction,
+                )
+            }
+            if (optional.isNotEmpty()) {
+                PermissionGroup(
+                    title = stringResource(R.string.permission_group_optional),
+                    entries = optional,
+                    onAction = onAction,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PermissionCard(item: PermissionGuideItem, onAction: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+private fun PermissionSummaryCard(missingCount: Int) {
+    val colors = OneWakeTheme.colors
+    OneWakeCard {
+        if (missingCount == 0) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = item.title,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = CHECK_MARK,
+                    color = colors.safe,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = stringResource(
-                        if (item.granted) R.string.permission_granted else R.string.permission_not_granted,
-                    ),
-                    color = if (item.granted) {
-                        OneWakeTheme.colors.safe
-                    } else {
-                        OneWakeTheme.colors.warning
-                    },
-                    style = MaterialTheme.typography.labelLarge,
+                    text = stringResource(R.string.permission_summary_all_granted),
+                    color = colors.safe,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                 )
             }
+        } else {
             Text(
-                text = item.description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
+                text = stringResource(R.string.permission_summary_missing, missingCount),
+                color = colors.warning,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
             )
-            Button(onClick = onAction) {
-                Text(text = item.actionLabel)
+        }
+    }
+}
+
+@Composable
+private fun PermissionGroup(
+    title: String,
+    entries: List<IndexedValue<PermissionGuideItem>>,
+    onAction: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OneWakeSectionTitle(text = title)
+        OneWakeCard {
+            entries.forEach { entry ->
+                PermissionRow(
+                    item = entry.value,
+                    onAction = { onAction(entry.index) },
+                )
             }
         }
     }
 }
+
+@Composable
+private fun PermissionRow(item: PermissionGuideItem, onAction: () -> Unit) {
+    val colors = OneWakeTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = item.title,
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            if (item.granted) {
+                val grantedLabel = stringResource(R.string.permission_granted)
+                Text(
+                    text = CHECK_MARK,
+                    color = colors.safe,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { contentDescription = grantedLabel },
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.permission_not_granted),
+                    color = colors.warning,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+        Text(
+            text = item.description,
+            color = colors.textSecondary,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (!item.granted) {
+            OneWakePrimaryButton(
+                text = item.actionLabel,
+                onClick = onAction,
+                modifier = Modifier.align(Alignment.Start),
+            )
+        }
+    }
+}
+
+private const val CHECK_MARK = "✓"

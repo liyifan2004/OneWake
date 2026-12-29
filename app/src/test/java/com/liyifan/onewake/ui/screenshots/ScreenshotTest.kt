@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot、hasScrollAction、performScrollToIndex）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、ui/components 全部基础组件、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen、UpdateBanner、SettingsScreen 与样例数据
-// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/响铃态正在响铃卡含贪睡与停用/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、权限引导（五项）、响铃页（耳机含设备名/只震动/兜底外放含已外放秒数/贪睡与停用/暗亮两套长按半程进度环/光唤醒亮底/光唤醒亮底含贪睡与停用/光唤醒亮底兜底外放）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）、更新横幅（发现/下载中/等待 Wi-Fi/错误/就绪）、设置页软件更新卡共 31 张深色页面截图，以及组件总览 1 张
+// [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot、hasScrollAction、performScrollToIndex）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen、UpdateBanner 与样例数据
+// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/空状态/响铃态正在响铃卡含贪睡与停用/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、响铃页（耳机含设备名/只震动/兜底外放含已外放秒数/贪睡与停用/暗亮两套长按半程进度环/光唤醒亮底/光唤醒亮底含贪睡与停用/光唤醒亮底兜底外放）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）、更新横幅（发现/下载中/等待 Wi-Fi/错误/就绪）共 30 张深色页面截图，以及组件总览 1 张；权限页与设置页截图在 SettingsScreenshotTest
 // [POS]: ui/screenshots 的 Roborazzi 截图测试。仅在 recordRoborazzi/verifyRoborazzi 任务下执行；图片输出到 app/src/test/screenshots。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
@@ -30,10 +30,7 @@ import com.liyifan.onewake.ui.AlarmListScreen
 import com.liyifan.onewake.ui.BedtimeStatusUi
 import com.liyifan.onewake.ui.EventLogScreen
 import com.liyifan.onewake.ui.LightWakeScreen
-import com.liyifan.onewake.ui.PermissionGuideItem
-import com.liyifan.onewake.ui.PermissionGuideScreen
 import com.liyifan.onewake.ui.RingingScreen
-import com.liyifan.onewake.ui.SettingsScreen
 import com.liyifan.onewake.ui.TrialPhase
 import com.liyifan.onewake.ui.TrialScreen
 import com.liyifan.onewake.ui.UpdateBanner
@@ -93,7 +90,6 @@ private val noOpActions = AlarmListActions(
     onAdd = {},
     onEdit = {},
     onOpenPermissions = {},
-    onOpenEvents = {},
     onStartTrial = {},
 )
 
@@ -180,6 +176,25 @@ class ScreenshotTest {
             }
         }
         composeRule.onRoot().captureRoboImage("alarm_list_storage_error_dark.png")
+    }
+
+    @Test
+    fun alarm_list_empty_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = emptyList(),
+                    status = BedtimeStatusUi(
+                        headphoneConnected = false,
+                        nextAlarm = null,
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                    ),
+                    actions = noOpActions,
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("alarm_list_empty_dark.png")
     }
 
     @Test
@@ -298,23 +313,6 @@ class ScreenshotTest {
             }
         }
         composeRule.onRoot().captureRoboImage("alarm_edit_light_wake_dark.png")
-    }
-
-    @Test
-    fun permission_guide_dark() {
-        val items = listOf(
-            PermissionGuideItem("精确闹钟", "准点响铃", true, "去设置"),
-            PermissionGuideItem("通知", "响铃与提醒", false, "去设置"),
-            PermissionGuideItem("全屏通知", "锁屏弹窗 · 未授予不弹", false, "去设置"),
-            PermissionGuideItem("蓝牙耳机", "识别耳机", true, "去设置"),
-            PermissionGuideItem("后台运行（电池优化）", "不被系统杀掉", false, "去设置"),
-        )
-        composeRule.setContent {
-            OneWakeTheme {
-                PermissionGuideScreen(items = items, onBack = {}, onAction = {})
-            }
-        }
-        composeRule.onRoot().captureRoboImage("permission_guide_dark.png")
     }
 
     @Test
@@ -633,25 +631,6 @@ class ScreenshotTest {
             ),
             canInstall = true,
         )
-    }
-
-    @Test
-    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h360dp-xhdpi")
-    fun update_settings_card_dark() {
-        composeRule.setContent {
-            OneWakeTheme {
-                SettingsScreen(
-                    snapshot = UpdateSnapshot(status = UpdateStatus.AVAILABLE, availableVersion = "0.3.0"),
-                    currentVersion = "0.2.0",
-                    checking = false,
-                    canInstall = false,
-                    onBack = {},
-                    onCheckUpdate = {},
-                    onInstall = {},
-                )
-            }
-        }
-        composeRule.onRoot().captureRoboImage("update_settings_card_dark.png")
     }
 
     @Test

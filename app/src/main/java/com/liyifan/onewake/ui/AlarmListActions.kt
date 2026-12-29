@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 core 包 Alarm
-// [OUTPUT]: 提供 AlarmListActions 回调集合（切换开关、新建、编辑、打开权限引导、打开事件记录、打开设置、开始试跑、重置损坏数据）
-// [POS]: ui 包的列表页回调模型。MainActivity 构造它并传给 AlarmListScreen。
+// [OUTPUT]: 提供 AlarmListActions 回调集合（切换开关、新建、编辑、打开权限引导、打开设置、开始试跑、重置损坏数据）
+// [POS]: ui 包的列表页回调模型。MainActivity 构造它并传给 AlarmListScreen；事件记录入口位于设置页，不再经首页顶栏直达。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -11,7 +11,6 @@ data class AlarmListActions(
     val onAdd: () -> Unit,
     val onEdit: (Alarm) -> Unit,
     val onOpenPermissions: () -> Unit,
-    val onOpenEvents: () -> Unit,
     val onOpenSettings: () -> Unit = {},
     val onStartTrial: () -> Unit,
     val onResetStorage: () -> Unit = {},
