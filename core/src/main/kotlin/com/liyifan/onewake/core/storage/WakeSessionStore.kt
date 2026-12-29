@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 kotlinx.serialization.json、writeTextAtomically 与 java.io.File
-// [OUTPUT]: 提供 RingingSession、SnoozeState 与 WakeSessionStore：持久化 R12 响铃会话（alarmId、T_start）、R4 断连已提醒时间戳与贪睡顺延记录（alarmId、nextStartMillis、count），读改写互斥串行
+// [OUTPUT]: 提供 RingingSession、SnoozeState 与 WakeSessionStore：持久化 R12 响铃会话（alarmId、T_start 与首次外放时间戳）、R4 断连已提醒时间戳与贪睡顺延记录（alarmId、nextStartMillis、count），读改写互斥串行
 // [POS]: storage 包的会话存储。响铃服务、断连复查、调度器与响铃页共享；文件缺失或损坏退回空状态，写入失败抛 StorageException。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
@@ -14,6 +14,7 @@ import java.io.IOException
 data class RingingSession(
     val alarmId: String,
     val startAtMillis: Long,
+    val speakerStartedAtMillis: Long? = null,
 )
 
 @Serializable
@@ -40,6 +41,17 @@ class WakeSessionStore(
     fun startRingingSession(alarmId: String, startAtMillis: Long) {
         synchronized(lock) {
             save(load().copy(ringing = RingingSession(alarmId, startAtMillis)))
+        }
+    }
+
+    fun recordSpeakerStarted(alarmId: String, atMillis: Long) {
+        synchronized(lock) {
+            val current = load()
+            val ringing = current.ringing
+            if (ringing == null || ringing.alarmId != alarmId || ringing.speakerStartedAtMillis != null) {
+                return
+            }
+            save(current.copy(ringing = ringing.copy(speakerStartedAtMillis = atMillis)))
         }
     }
 

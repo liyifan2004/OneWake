@@ -351,7 +351,51 @@ class AlarmEditScreenTest {
         val safetyGroupLeft = composeRule.onNodeWithText("兜底与安全").fetchSemanticsNode().boundsInRoot.left
         assertEquals(timeGroupLeft, wakeGroupLeft)
         assertEquals(timeGroupLeft, safetyGroupLeft)
+        composeRule.onAllNodesWithText("读取失败时自动回退内置渐强音。").assertCountEquals(0)
+    }
+
+    @Test
+    fun ringtone_fallback_hint_is_secondary_and_only_shown_for_custom_ringtone() {
+        val existing = Alarm(
+            id = "edit-custom-ringtone",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+            ringtoneUri = "content://media/internal/audio/media/42",
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = existing,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+
         composeRule.onNodeWithText("读取失败时自动回退内置渐强音。").assertExists()
+    }
+
+    @Test
+    fun snooze_max_label_drops_parentheses_explanation() {
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = {},
+                    initiallyAdvancedExpanded = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("贪睡次数上限").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("0 = 不显示按钮", substring = true).assertCountEquals(0)
     }
 
     @Test

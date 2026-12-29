@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose 运行时/animation/core/graphicsLayer、OneWakeTheme/OneWakeMotion/rememberReducedMotion、RingingScreen、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp/SnoozePolicy、AlarmIntents、appContainer()、AlarmRepository 与 StorageException
-// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，响铃页进入 200ms 淡入（尊重减少动画），支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变、剩余时间与长按 1 秒停止光唤醒）在 T_start 后不关闭直接承接响铃页，兜底外放秒数计时，以及「再睡 N 分钟（剩 M 次）」贪睡按钮（读取会话存储计数，达上限隐藏）
-// [POS]: app 模块的响铃与光唤醒页宿主。光唤醒由 AlarmIntents.lightWakePendingIntent 直接拉起，响铃由全屏通知拉起；监听服务广播切换通道并在离开时恢复系统亮度；确认、贪睡或关闭后结束 Activity 并交还系统熄屏。
+// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，响铃页进入 200ms 淡入（尊重减少动画），支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变、剩余时间与长按 1 秒停止光唤醒）在 T_start 后不关闭直接承接响铃页，兜底外放秒数从会话存储读取服务层记录的首次外放时间戳（不从页面打开起算），以及「再睡 N 分钟（剩 M 次）」贪睡按钮（读取会话存储计数，达上限隐藏）
+// [POS]: app 模块的响铃与光唤醒页宿主。光唤醒由 AlarmIntents.lightWakePendingIntent 直接拉起，响铃由全屏通知拉起；监听服务广播切换通道，兜底外放秒数只读取 WakeSessionStore 中服务层写入的首次外放时间戳并在离开时恢复系统亮度；确认、贪睡或关闭后结束 Activity 并交还系统熄屏。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -174,9 +174,7 @@ class RingActivity : ComponentActivity() {
         LaunchedEffect(channel, speakerStart) {
             if (channel == OutputChannel.SPEAKER && speakerStart != null) {
                 while (true) {
-                    speakerElapsedSeconds = ((System.currentTimeMillis() - speakerStart) / MILLIS_PER_SECOND)
-                        .toInt()
-                        .coerceAtLeast(0)
+                    speakerElapsedSeconds = speakerElapsedSeconds(speakerStart, System.currentTimeMillis())
                     delay(MILLIS_PER_SECOND)
                 }
             }
@@ -188,6 +186,7 @@ class RingActivity : ComponentActivity() {
         refreshHeadphoneDeviceName()
         refreshRingingState()
         refreshSnoozeCount()
+        refreshSpeakerStartedAtMillis()
     }
 
     private fun registerStateReceiver() {
@@ -204,6 +203,7 @@ class RingActivity : ComponentActivity() {
         super.onResume()
         refreshRingingState()
         refreshSnoozeCount()
+        refreshSpeakerStartedAtMillis()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -243,10 +243,31 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun updateChannel(nextChannel: OutputChannel) {
-        val previous = channel
         channel = nextChannel
-        if (nextChannel == OutputChannel.SPEAKER && previous != OutputChannel.SPEAKER && speakerStartedAtMillis == null) {
-            speakerStartedAtMillis = System.currentTimeMillis()
+        refreshSpeakerStartedAtMillis()
+    }
+
+    private fun refreshSpeakerStartedAtMillis() {
+        if (channel != OutputChannel.SPEAKER) {
+            speakerStartedAtMillis = null
+            speakerElapsedSeconds = 0
+            return
+        }
+        if (alarmId.isBlank()) {
+            return
+        }
+        val storedStartedAt = try {
+            appContainer().sessionStore.activeRingingSession()
+                ?.takeIf { session -> session.alarmId == alarmId }
+                ?.speakerStartedAtMillis
+        } catch (_: StorageException) {
+            null
+        }
+        speakerStartedAtMillis = storedStartedAt
+        speakerElapsedSeconds = if (storedStartedAt == null) {
+            0
+        } else {
+            speakerElapsedSeconds(storedStartedAt, System.currentTimeMillis())
         }
     }
 
@@ -397,6 +418,9 @@ class RingActivity : ComponentActivity() {
         private const val MIN_WINDOW_BRIGHTNESS = 0.02f
         private const val MAX_WINDOW_BRIGHTNESS = 1.0f
         private const val LIGHT_REFRESH_INTERVAL_MILLIS = 100L
-        private const val MILLIS_PER_SECOND = 1000L
     }
 }
+
+internal fun speakerElapsedSeconds(startedAtMillis: Long, nowMillis: Long): Int = ((nowMillis - startedAtMillis) / MILLIS_PER_SECOND).toInt().coerceAtLeast(0)
+
+private const val MILLIS_PER_SECOND = 1000L

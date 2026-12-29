@@ -18,7 +18,7 @@ members:
   src/main/kotlin/com/liyifan/onewake/core/storage/AlarmRepository.kt: 闹钟仓库接口（含 reset）与 StorageException
   src/main/kotlin/com/liyifan/onewake/core/storage/AtomicTextFile.kt: 带唯一临时后缀的共享原子文本写入帮手
   src/main/kotlin/com/liyifan/onewake/core/storage/JsonAlarmRepository.kt: JSON 文件闹钟仓库，读改写互斥串行；保存前保留 alarms.json.bak；损坏时隔离为 alarms.json.corrupt-<时间戳> 并从备份恢复或抛 StorageException
-  src/main/kotlin/com/liyifan/onewake/core/storage/WakeSessionStore.kt: JSON 文件会话存储，互斥串行持久化 R12 响铃会话（alarmId、T_start）、R4 断连已提醒时间戳与贪睡顺延记录（nextStartMillis、count）
+  src/main/kotlin/com/liyifan/onewake/core/storage/WakeSessionStore.kt: JSON 文件会话存储，互斥串行持久化 R12 响铃会话（alarmId、T_start 与首次外放时间戳 speakerStartedAtMillis）、R4 断连已提醒时间戳与贪睡顺延记录（nextStartMillis、count）
   src/main/kotlin/com/liyifan/onewake/core/storage/EventLog.kt: JSON Lines 事件记录，互斥串行写入、超过 200 行保留最新 200 条，clear 清空记录
   src/test/kotlin/com/liyifan/onewake/core/engine/WakeEngineTest.kt: R1/R2/R3/R6/R7/R8/R9 规则测试（含兜底重连切回耳机与再断开回外放、关闭自动重连仍生效与 R1 唯一终止反例）
   src/test/kotlin/com/liyifan/onewake/core/engine/SessionRecoveryTest.kt: R12 Deadline 恢复与不可升级模式测试

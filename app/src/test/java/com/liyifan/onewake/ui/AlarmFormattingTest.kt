@@ -114,10 +114,29 @@ class AlarmFormattingTest {
             val label = eventTypeLabel(type)
             assertEquals("试跑事件应本地化：$type", true, label.any { it.code > 127 })
         }
-        assertEquals("试跑兜底扬声器", eventTypeLabel("TRIAL_DEADLINE_ESCALATED"))
+        assertEquals("试跑外放兜底", eventTypeLabel("TRIAL_DEADLINE_ESCALATED"))
         assertEquals("试跑停止", eventTypeLabel("TRIAL_STOPPED"))
         assertEquals("试跑事件", eventTypeLabel("TRIAL_UNKNOWN_FUTURE"))
         assertEquals("恢复试跑前音量", eventTypeLabel("VOLUME_RESTORED"))
         assertEquals("重置闹钟数据", eventTypeLabel("STORAGE_RESET"))
+    }
+
+    @Test
+    fun event_terminology_and_detail_are_localized() {
+        assertEquals("外放兜底", eventTypeLabel("DEADLINE_ESCALATED"))
+        assertEquals("音量调到 60%", eventDetailLabel("to=60"))
+        assertEquals("第1次 · 新 T_start 05:35", eventDetailLabel("第1次 · 新 T_start 05:35"))
+        assertEquals("", eventDetailLabel(""))
+    }
+
+    @Test
+    fun event_tones_separate_normal_warning_and_trial() {
+        assertEquals(EventTone.NORMAL, eventTone("CONFIRMED"))
+        assertEquals(EventTone.NORMAL, eventTone("VOLUME_RAISED"))
+        assertEquals(EventTone.WARNING, eventTone("DEADLINE_ESCALATED"))
+        assertEquals(EventTone.WARNING, eventTone("ROUTE_OUTPUT_STOPPED"))
+        assertEquals(EventTone.WARNING, eventTone("STORAGE_ERROR"))
+        assertEquals(EventTone.TRIAL, eventTone("TRIAL_STARTED"))
+        assertEquals(EventTone.TRIAL, eventTone("TRIAL_DEADLINE_ESCALATED"))
     }
 }

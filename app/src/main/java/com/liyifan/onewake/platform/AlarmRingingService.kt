@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmRepository/SnoozePolicy/SnoozePlan、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakeSessionStore、EventLog、AlarmIntents 与 RingActivity
-// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）与贪睡计数、处理路由广播并在确认/贪睡/关闭后收尾
-// [POS]: platform 包的响铃执行中心。所有路径先 startForeground 再停止；无通知权限时直接拉起 RingActivity（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；R9 兜底阶段耳机重连/再断开通过引擎效果的 StopOutput/StartOutput 切换输出并记录 HEADPHONE_RESUMED/DEADLINE_ESCALATED；Start 时持久化会话并登记下一次重复（R13）；贪睡时立即停输出、取消兜底、记录 SNOOZED 并登记顺延后的 T_start/T_deadline；确认或关闭后清空贪睡计数。
+// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）与贪睡计数、在首次开始外放时记录首次外放时间戳、处理路由广播并在确认/贪睡/关闭后收尾
+// [POS]: platform 包的响铃执行中心。首次开始外放时把首次外放时间戳写入 WakeSessionStore 的响铃会话，供 RingActivity 计时。所有路径先 startForeground 再停止；无通知权限时直接拉起 RingActivity（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；R9 兜底阶段耳机重连/再断开通过引擎效果的 StopOutput/StartOutput 切换输出并记录 HEADPHONE_RESUMED/DEADLINE_ESCALATED；Start 时持久化会话并登记下一次重复（R13）；贪睡时立即停输出、取消兜底、记录 SNOOZED 并登记顺延后的 T_start/T_deadline；确认或关闭后清空贪睡计数。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -305,7 +305,18 @@ class AlarmRingingService : Service() {
             handleRouteChange(RouteState.SPEAKER)
             return
         }
+        if (channel == OutputChannel.SPEAKER) {
+            recordSpeakerStarted(alarm)
+        }
         outputController.start(channel, alarm)
+    }
+
+    private fun recordSpeakerStarted(alarm: Alarm) {
+        try {
+            container.sessionStore.recordSpeakerStarted(alarm.id, System.currentTimeMillis())
+        } catch (error: StorageException) {
+            container.eventLog.record("STORAGE_ERROR", alarm.id, error.message.orEmpty())
+        }
     }
 
     private fun syncNotificationAndBroadcast() {

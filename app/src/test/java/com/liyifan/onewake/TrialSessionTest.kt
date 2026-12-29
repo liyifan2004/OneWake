@@ -10,8 +10,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.core.model.OutputChannel
+import com.liyifan.onewake.core.model.RouteState
 import com.liyifan.onewake.platform.AlarmOutput
 import com.liyifan.onewake.ui.TrialPhase
+import com.liyifan.onewake.ui.trialPredictedChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -119,6 +121,12 @@ class TrialSessionTest {
         assertEquals(1, output.restoreVolumeCount)
         assertTrue(output.started.isEmpty())
         assertTrue(container.eventLog.readAll().any { it.type == "TRIAL_STOPPED" && it.alarmId == alarm.id })
+    }
+
+    @Test
+    fun predicted_channel_matches_trial_strict_silent_route_rule() {
+        assertEquals(OutputChannel.HEADPHONE, trialPredictedChannel(RouteState.HEADPHONE))
+        assertEquals(OutputChannel.VIBRATE, trialPredictedChannel(RouteState.SPEAKER))
     }
 
     @Test

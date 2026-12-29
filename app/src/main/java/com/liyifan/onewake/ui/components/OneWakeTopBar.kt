@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Foundation/Canvas、androidx.compose.material3.Icon、androidx.compose.ui.res.painterResource、ui/theme 的 OneWakeTheme 与 OneWakeTextButton
-// [OUTPUT]: 提供 OneWakeTopBar（返回箭头图标 + 标题 + 右侧最多一个动作，动作可为文字按钮或 48dp 图标按钮）
+// [OUTPUT]: 提供 OneWakeTopBar（返回箭头图标 + 标题 + 右侧最多一个动作，动作可为文字按钮、48dp 图标按钮或调用方提供的自定义动作内容）
 // [POS]: ui/components 的顶栏组件（10-设计改版规格 §3）。返回按钮与图标动作热区均为 48dp；右侧动作通过单个 OneWakeTopBarAction 限制最多一个。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
@@ -37,6 +37,7 @@ fun OneWakeTopBar(
     onBack: (() -> Unit)? = null,
     action: OneWakeTopBarAction? = null,
     backContentDescription: String = DEFAULT_BACK_DESCRIPTION,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = OneWakeTheme.colors
     Row(
@@ -56,7 +57,9 @@ fun OneWakeTopBar(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
-        if (action != null) {
+        if (trailingContent != null) {
+            trailingContent()
+        } else if (action != null) {
             if (action.iconRes != null) {
                 TopBarIconAction(action = action)
             } else {

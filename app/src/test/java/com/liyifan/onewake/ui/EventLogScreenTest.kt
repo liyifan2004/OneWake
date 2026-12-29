@@ -4,16 +4,22 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.core.storage.RecordedEvent
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,7 +69,7 @@ class EventLogScreenTest {
         composeRule.onNodeWithText("第一条详情", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("系统详情", substring = true).assertIsDisplayed()
 
-        composeRule.onNodeWithText("08:00 · 开会").performClick()
+        composeRule.onAllNodesWithText("08:00 · 开会").onFirst().performClick()
 
         composeRule.onNodeWithText("第二条详情", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("第一条详情", substring = true).assertDoesNotExist()
@@ -71,6 +77,58 @@ class EventLogScreenTest {
 
         composeRule.onNodeWithText("全部").performClick()
         composeRule.onNodeWithText("第一条详情", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun event_rows_are_compact_and_show_time_event_alarm_with_localized_terms() {
+        var density = 1f
+        val localizedEvents = listOf(
+            RecordedEvent(3_000L, "VOLUME_RAISED", "a1", "to=60"),
+            RecordedEvent(2_000L, "DEADLINE_ESCALATED", "a1"),
+            RecordedEvent(1_000L, "TRIAL_FINISHED", "a2"),
+        )
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                EventLogScreen(events = localizedEvents, onBack = {}, alarms = alarms)
+            }
+        }
+
+        composeRule.onNodeWithText("音量调到 60%").assertIsDisplayed()
+        composeRule.onNodeWithText("外放兜底").assertIsDisplayed()
+        composeRule.onNodeWithText("试跑结束").assertIsDisplayed()
+        composeRule.onAllNodesWithText("07:30 · 起床").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("08:00 · 开会").onFirst().assertIsDisplayed()
+
+        val rowOne = composeRule.onNodeWithText("自动调高音量").fetchSemanticsNode().boundsInRoot
+        val rowTwo = composeRule.onNodeWithText("外放兜底").fetchSemanticsNode().boundsInRoot
+        val rowPitch = rowTwo.top - rowOne.top
+        assertTrue("紧凑行距应 ≤ 64dp：${rowPitch / density}dp", rowPitch <= 64f * density)
+    }
+
+    @Test
+    fun clear_and_back_actions_meet_touch_floor_and_far_chip_scrolls() {
+        var density = 1f
+        val manyAlarms = alarms + listOf(
+            Alarm(id = "a3", hour = 6, minute = 45, days = emptySet(), enabled = true, label = "晨跑", mode = Mode.STRICT_SILENT),
+            Alarm(id = "a4", hour = 23, minute = 0, days = emptySet(), enabled = true, label = "早睡", mode = Mode.FALLBACK),
+        )
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                EventLogScreen(events = events, onBack = {}, alarms = manyAlarms, onClear = {})
+            }
+        }
+
+        val minTouch = 48f * density - 1f
+        val back = composeRule.onNodeWithContentDescription("返回").fetchSemanticsNode().boundsInRoot
+        val clear = composeRule.onNodeWithText("清空记录").fetchSemanticsNode().boundsInRoot
+        val allChip = composeRule.onNodeWithText("全部").fetchSemanticsNode().boundsInRoot
+        assertTrue("返回热区不足：$back", back.height >= minTouch && back.width >= minTouch)
+        assertTrue("清空记录热区不足：$clear", clear.height >= minTouch)
+        assertTrue("筛选芯片热区不足：$allChip", allChip.height >= minTouch)
+
+        composeRule.onNodeWithText("06:45 · 晨跑").performScrollTo().assertIsDisplayed()
     }
 
     @Test

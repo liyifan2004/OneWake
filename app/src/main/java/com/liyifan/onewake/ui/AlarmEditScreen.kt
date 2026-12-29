@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakeChip/OneWakeTextField/OneWakeSlider/OneWakeSwitch/OneWakeTextButton/OneWakeDangerButton/OneWakeDangerConfirm、ui/theme 的 OneWakeTheme/oneWakePressScale 与 java.time.DayOfWeek/UUID
-// [OUTPUT]: 提供 AlarmEditScreen：顶栏箭头返回 + 文字保存（热区 ≥48dp）；六组卡片（时间与重复含可点时间区与「点击修改」提示 / 唤醒方式含模式三选一解释、光唤醒、铃声值行动作同左缘 / 高级设置默认折叠且标题「高级设置（N 项）」展开为兜底与安全、提醒、贪睡三组 / 危险区删除闹钟二次确认）；草稿用 rememberSaveable 在配置变更后保留
+// [OUTPUT]: 提供 AlarmEditScreen：顶栏箭头返回 + 文字保存（热区 ≥48dp）；六组卡片（时间与重复含可点时间区与「点击修改」提示 / 唤醒方式含模式三选一解释、光唤醒、铃声值行动作同左缘且保底说明仅在自定义铃声时以文字弱色小字显示 / 高级设置默认折叠且标题「高级设置（N 项）」展开为兜底与安全、提醒、贪睡三组且贪睡上限标签为「贪睡次数上限」 / 危险区删除闹钟二次确认）；草稿用 rememberSaveable 在配置变更后保留
 // [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -468,11 +468,13 @@ private fun RingtoneControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> U
                 )
             }
         }
-        Text(
-            text = stringResource(R.string.edit_ringtone_hint),
-            color = OneWakeTheme.colors.textSecondary,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        if (draft.ringtoneUri != null) {
+            Text(
+                text = stringResource(R.string.edit_ringtone_hint),
+                color = OneWakeTheme.colors.textTertiary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 

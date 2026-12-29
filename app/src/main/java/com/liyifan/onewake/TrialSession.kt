@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/Alarm/Mode/RouteState、platform 包 AlarmOutput/AlarmOutputController、AppContainer、TrialPhase 与 Compose mutableStateOf
-// [OUTPUT]: 提供 TrialSession：10 秒倒计时后的试跑引擎会话，严格静音模式保证绝不触发兜底扬声器；结束或进入后台时停止输出并恢复试跑调高的音量
+// [OUTPUT]: 提供 TrialSession：10 秒倒计时后的试跑引擎会话，严格静音模式保证绝不触发兜底扬声器，暴露当前路由对应的预测通道「耳机响/只震动」并随路由变化刷新；结束或进入后台时停止输出并恢复试跑调高的音量
 // [POS]: app 模块的试跑状态持有者。TrialRoute 驱动其生命周期并按阶段渲染 TrialScreen；输出通过 AlarmOutput 接口注入以便测试。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -19,7 +19,9 @@ import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.model.RouteState
 import com.liyifan.onewake.platform.AlarmOutput
 import com.liyifan.onewake.platform.AlarmOutputController
+import com.liyifan.onewake.ui.TRIAL_COUNTDOWN_SECONDS
 import com.liyifan.onewake.ui.TrialPhase
+import com.liyifan.onewake.ui.trialPredictedChannel
 
 class TrialSession(
     private val container: AppContainer,
@@ -33,9 +35,15 @@ class TrialSession(
         private set
     var channel by mutableStateOf(OutputChannel.NONE)
         private set
+    var predictedChannel by mutableStateOf(OutputChannel.VIBRATE)
+        private set
 
     private val trialAlarm = alarm.copy(mode = Mode.STRICT_SILENT)
     private var engineState = SessionState()
+
+    init {
+        predictedChannel = trialPredictedChannel(container.routeDetector.currentRoute(alarm.bluetoothDevicesAreSpeakers))
+    }
 
     fun tickCountdown() {
         if (phase == TrialPhase.COUNTDOWN) {
@@ -56,6 +64,7 @@ class TrialSession(
     }
 
     fun onRouteChanged(route: RouteState) {
+        predictedChannel = trialPredictedChannel(route)
         if (phase == TrialPhase.SIMULATING) {
             dispatch(EngineEvent.RouteChanged(route))
         }
@@ -115,9 +124,5 @@ class TrialSession(
         }
         channel = output
         this.output.start(output, trialAlarm)
-    }
-
-    companion object {
-        private const val TRIAL_COUNTDOWN_SECONDS = 10
     }
 }

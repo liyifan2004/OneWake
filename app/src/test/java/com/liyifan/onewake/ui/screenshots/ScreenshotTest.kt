@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test（createComposeRule、onRoot、hasScrollAction、performScrollToIndex）、Robolectric（AndroidJUnit4、@Config、@GraphicsMode）、Roborazzi（captureRoboImage）、OneWakeTheme、AlarmListScreen、AlarmEditScreen、RingingScreen、LightWakeScreen、TrialScreen、EventLogScreen、UpdateBanner 与样例数据
-// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/空状态/响铃态正在响铃卡含贪睡与停用/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、响铃页（耳机含设备名/只震动/兜底外放含已外放秒数/贪睡与停用/暗亮两套长按半程进度环/光唤醒亮底/光唤醒亮底含贪睡与停用/光唤醒亮底兜底外放）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中）、事件记录页（筛选与清空）、更新横幅（发现/下载中/等待 Wi-Fi/错误/就绪）共 30 张深色页面截图，以及组件总览 1 张；权限页与设置页截图在 SettingsScreenshotTest
+// [OUTPUT]: 导出 ScreenshotTest：记录首页（耳机已连含设备名/未连/降级提示/存储错误重置/空状态/响铃态正在响铃卡含贪睡与停用/带响铃卡滚动到底）、编辑页（折叠/进阶含蓝牙音箱开关/光唤醒开启含提前量选项/铃声与断连重复）、响铃页（耳机含设备名/只震动/兜底外放含已外放秒数/贪睡与停用/暗亮两套长按半程进度环/光唤醒亮底/光唤醒亮底含贪睡与停用/光唤醒亮底兜底外放）、光唤醒页（早期/中期/满亮）、试跑（倒计时/试跑中/试跑完成）、事件记录页（紧凑列表/筛选与清空）、更新横幅（发现/下载中/等待 Wi-Fi/错误/就绪）共 31 张深色页面截图，以及组件总览 1 张；权限页与设置页截图在 SettingsScreenshotTest
 // [POS]: ui/screenshots 的 Roborazzi 截图测试。仅在 recordRoborazzi/verifyRoborazzi 任务下执行；图片输出到 app/src/test/screenshots。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
@@ -535,6 +535,7 @@ class ScreenshotTest {
                     channel = OutputChannel.NONE,
                     alarm = sampleAlarms.first(),
                     onExit = {},
+                    predictedChannel = OutputChannel.VIBRATE,
                 )
             }
         }
@@ -551,10 +552,28 @@ class ScreenshotTest {
                     channel = OutputChannel.VIBRATE,
                     alarm = sampleAlarms.first(),
                     onExit = {},
+                    predictedChannel = OutputChannel.VIBRATE,
                 )
             }
         }
         composeRule.onRoot().captureRoboImage("trial_simulating_dark.png")
+    }
+
+    @Test
+    fun trial_finished_dark() {
+        composeRule.setContent {
+            OneWakeTheme {
+                TrialScreen(
+                    phase = TrialPhase.FINISHED,
+                    secondsLeft = 0,
+                    channel = OutputChannel.NONE,
+                    alarm = sampleAlarms.first(),
+                    onExit = {},
+                    predictedChannel = OutputChannel.VIBRATE,
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("trial_finished_dark.png")
     }
 
     @Test
@@ -592,8 +611,8 @@ class ScreenshotTest {
             snapshot = UpdateSnapshot(
                 status = UpdateStatus.DOWNLOADING,
                 availableVersion = "0.3.0",
-                downloadedBytes = 42,
-                totalBytes = 100,
+                downloadedBytes = 4_404_100,
+                totalBytes = 10_485_760,
             ),
         )
     }

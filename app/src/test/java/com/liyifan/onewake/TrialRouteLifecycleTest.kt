@@ -6,7 +6,9 @@ package com.liyifan.onewake
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -49,5 +51,28 @@ class TrialRouteLifecycleTest {
 
         assertTrue(exited)
         assertTrue(application.appContainer().eventLog.readAll().any { it.type == "TRIAL_STOPPED" && it.alarmId == alarm.id })
+    }
+
+    @Test
+    fun trial_auto_finishes_after_countdown_and_ten_second_simulation() {
+        val alarm = Alarm(
+            id = "trial-auto-finish",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "试跑",
+            mode = Mode.FALLBACK,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                TrialRoute(alarm = alarm, onExit = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(21_000)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("试跑完成").assertIsDisplayed()
     }
 }

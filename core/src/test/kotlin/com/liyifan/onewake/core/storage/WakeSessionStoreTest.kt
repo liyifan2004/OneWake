@@ -97,6 +97,30 @@ class WakeSessionStoreTest {
     }
 
     @Test
+    fun r12_speaker_started_at_is_recorded_once_for_active_alarm_and_survives_reopen() {
+        val store = WakeSessionStore(file())
+        store.startRingingSession(alarmId = "a1", startAtMillis = 100L)
+
+        store.recordSpeakerStarted(alarmId = "a2", atMillis = 150L)
+        store.recordSpeakerStarted(alarmId = "a1", atMillis = 200L)
+        store.recordSpeakerStarted(alarmId = "a1", atMillis = 900L)
+
+        val reopened = WakeSessionStore(file()).activeRingingSession()
+        assertEquals(200L, reopened?.speakerStartedAtMillis)
+    }
+
+    @Test
+    fun r12_new_ringing_session_resets_speaker_started_at() {
+        val store = WakeSessionStore(file())
+        store.startRingingSession(alarmId = "a1", startAtMillis = 100L)
+        store.recordSpeakerStarted(alarmId = "a1", atMillis = 200L)
+
+        store.startRingingSession(alarmId = "a1", startAtMillis = 300L)
+
+        assertNull(WakeSessionStore(file()).activeRingingSession()?.speakerStartedAtMillis)
+    }
+
+    @Test
     fun save_leaves_no_temporary_file_behind() {
         val target = file()
         WakeSessionStore(target).startRingingSession(alarmId = "a1", startAtMillis = 1L)

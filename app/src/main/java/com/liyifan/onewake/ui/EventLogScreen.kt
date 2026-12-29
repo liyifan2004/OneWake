@@ -1,12 +1,11 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 RecordedEvent/Alarm 与 java.time
-// [OUTPUT]: 提供 EventLogScreen 事件记录页（最近 200 条按时间倒序、按闹钟筛选、带确认的「清空记录」）、alarmDisplayName、formatEventTime 与 eventTypeLabel（含试跑与贪睡事件本地化）
-// [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入，同时传入当前闹钟用于筛选与把 alarmId 显示为时间 + 备注；清空由外部回调执行。
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 RecordedEvent/Alarm、ui/components 的 OneWakeTopBar/OneWakeChipRow/OneWakeChip/OneWakeDangerButton/OneWakeDangerConfirm 与 ui/theme 的 OneWakeTheme 语义色、java.time
+// [OUTPUT]: 提供 EventLogScreen 事件记录页（顶栏返回箭头 + 危险样式「清空记录」二次确认、横向滚动渐隐筛选芯片、紧凑事件列表：每行时间 + 事件 + 闹钟并分色与术语本地化）、alarmDisplayName、formatEventTime、eventTypeLabel、eventDetailLabel 与 eventTone
+// [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入，同时传入当前闹钟用于筛选与把 alarmId 显示为时间 + 备注；清空由外部回调执行。正常事件用文字主色，降级与异常用警戒色，试跑用文字次色。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,16 +14,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,12 +28,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.storage.RecordedEvent
+import com.liyifan.onewake.ui.components.OneWakeChip
+import com.liyifan.onewake.ui.components.OneWakeChipRow
+import com.liyifan.onewake.ui.components.OneWakeDangerButton
+import com.liyifan.onewake.ui.components.OneWakeDangerConfirm
+import com.liyifan.onewake.ui.components.OneWakeTopBar
+import com.liyifan.onewake.ui.theme.OneWakeColors
+import com.liyifan.onewake.ui.theme.OneWakeTheme
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -53,8 +59,8 @@ fun EventLogScreen(
 ) {
     BackHandler(onBack = onBack)
     var selectedAlarmId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showClearDialog by rememberSaveable { mutableStateOf(false) }
     val visibleEvents = if (selectedAlarmId == null) events else events.filter { it.alarmId == selectedAlarmId }
+    val canClear = onClear != null && events.isNotEmpty() && errorMessage == null
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -63,8 +69,8 @@ fun EventLogScreen(
     ) {
         EventLogHeader(
             onBack = onBack,
-            canClear = onClear != null && events.isNotEmpty() && errorMessage == null,
-            onRequestClear = { showClearDialog = true },
+            canClear = canClear,
+            onClear = onClear,
         )
         when {
             errorMessage != null -> EventLogMessage(text = errorMessage, color = MaterialTheme.colorScheme.error)
@@ -84,41 +90,35 @@ fun EventLogScreen(
             else -> EventLogList(events = visibleEvents, alarms = alarms)
         }
     }
-    if (showClearDialog && onClear != null) {
-        ClearEventsDialog(
-            onDismiss = { showClearDialog = false },
-            onConfirm = {
-                showClearDialog = false
-                onClear()
-            },
-        )
-    }
 }
 
 @Composable
-private fun EventLogHeader(onBack: () -> Unit, canClear: Boolean, onRequestClear: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = onBack) {
-            Text(text = stringResource(R.string.events_back))
-        }
-        Text(
-            text = stringResource(R.string.events_title),
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        if (canClear) {
-            TextButton(onClick = onRequestClear) {
-                Text(text = stringResource(R.string.events_clear))
+private fun EventLogHeader(
+    onBack: () -> Unit,
+    canClear: Boolean,
+    onClear: (() -> Unit)?,
+) {
+    OneWakeTopBar(
+        title = stringResource(R.string.events_title),
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.events_back),
+        trailingContent = if (canClear && onClear != null) {
+            {
+                OneWakeDangerButton(
+                    text = stringResource(R.string.events_clear),
+                    confirm = OneWakeDangerConfirm(
+                        title = stringResource(R.string.events_clear_confirm_title),
+                        text = stringResource(R.string.events_clear_confirm_text),
+                        confirmLabel = stringResource(R.string.events_clear_confirm),
+                        dismissLabel = stringResource(R.string.events_cancel),
+                    ),
+                    onConfirmed = onClear,
+                )
             }
-        }
-    }
+        } else {
+            null
+        },
+    )
 }
 
 @Composable
@@ -127,49 +127,29 @@ private fun AlarmFilterRow(
     selectedAlarmId: String?,
     onSelect: (String?) -> Unit,
 ) {
-    Row(
+    OneWakeChipRow(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+        fadeColor = OneWakeTheme.colors.surfaceBackground,
     ) {
-        FilterChip(
+        OneWakeChip(
+            text = stringResource(R.string.events_filter_all),
             selected = selectedAlarmId == null,
             onClick = { onSelect(null) },
-            label = { Text(text = stringResource(R.string.events_filter_all)) },
         )
         alarms.forEach { alarm ->
-            FilterChip(
+            OneWakeChip(
+                text = alarmDisplayName(alarm.id, alarms),
                 selected = selectedAlarmId == alarm.id,
                 onClick = { onSelect(alarm.id) },
-                label = { Text(text = alarmDisplayName(alarm.id, alarms)) },
             )
         }
     }
 }
 
 @Composable
-private fun ClearEventsDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.events_clear_confirm_title)) },
-        text = { Text(text = stringResource(R.string.events_clear_confirm_text)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(text = stringResource(R.string.events_clear_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.events_cancel))
-            }
-        },
-    )
-}
-
-@Composable
-private fun EventLogMessage(text: String, color: androidx.compose.ui.graphics.Color) {
+private fun EventLogMessage(text: String, color: Color) {
     Text(
         text = text,
         color = color,
@@ -180,56 +160,115 @@ private fun EventLogMessage(text: String, color: androidx.compose.ui.graphics.Co
 
 @Composable
 private fun EventLogList(events: List<RecordedEvent>, alarms: List<Alarm>) {
+    val dividerColor = OneWakeTheme.colors.surfaceBorder
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
     ) {
-        itemsIndexed(events) { _, event ->
+        itemsIndexed(events) { index, event ->
             EventLogRow(event = event, alarms = alarms)
+            if (index < events.lastIndex) {
+                HorizontalDivider(color = dividerColor, thickness = 1.dp)
+            }
         }
     }
 }
 
 @Composable
 private fun EventLogRow(event: RecordedEvent, alarms: List<Alarm>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    val colors = OneWakeTheme.colors
+    val alarmText = event.alarmId
+        ?.takeIf { it.isNotBlank() }
+        ?.let { alarmId -> alarmDisplayName(alarmId, alarms) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = ROW_VERTICAL_PADDING),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = eventTypeLabel(event.type),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = formatEventTime(event.timestampMillis),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-            val meta = buildList {
-                event.alarmId?.takeIf { it.isNotBlank() }?.let { add("闹钟 ${alarmDisplayName(it, alarms)}") }
-                event.detail.takeIf { it.isNotBlank() }?.let { add(it) }
-            }.joinToString(" · ")
-            if (meta.isNotBlank()) {
-                Text(
-                    text = meta,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+        Text(
+            text = formatEventTime(event.timestampMillis),
+            color = colors.textSecondary,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            modifier = Modifier.width(TIME_COLUMN_WIDTH),
+        )
+        EventRowTextColumn(
+            event = event,
+            eventColor = eventToneColor(eventTone(event.type), colors),
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = COLUMN_GAP),
+        )
+        if (alarmText != null) {
+            Text(
+                text = alarmText,
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .padding(start = COLUMN_GAP)
+                    .widthIn(max = ALARM_COLUMN_MAX_WIDTH),
+            )
         }
+    }
+}
+
+@Composable
+private fun EventRowTextColumn(
+    event: RecordedEvent,
+    eventColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val detailText = event.detail
+        .takeIf { it.isNotBlank() }
+        ?.let(::eventDetailLabel)
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(ROW_LINE_SPACING),
+    ) {
+        Text(
+            text = eventTypeLabel(event.type),
+            color = eventColor,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (detailText != null) {
+            Text(
+                text = detailText,
+                color = OneWakeTheme.colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+internal enum class EventTone { NORMAL, WARNING, TRIAL }
+
+internal fun eventTone(type: String): EventTone = when {
+    type.startsWith("TRIAL_") -> EventTone.TRIAL
+    type in EVENT_WARNING_TYPES -> EventTone.WARNING
+    else -> EventTone.NORMAL
+}
+
+private fun eventToneColor(tone: EventTone, colors: OneWakeColors): Color = when (tone) {
+    EventTone.NORMAL -> colors.textPrimary
+    EventTone.WARNING -> colors.warning
+    EventTone.TRIAL -> colors.textSecondary
+}
+
+fun eventDetailLabel(detail: String): String {
+    if (detail.isBlank()) {
+        return detail
+    }
+    return VOLUME_DETAIL_PATTERN.replace(detail) { match ->
+        "音量调到 ${match.groupValues[1]}%"
     }
 }
 
@@ -245,9 +284,31 @@ fun eventTypeLabel(type: String): String = EVENT_TYPE_LABELS[type]
     ?: if (type.startsWith("TRIAL_")) TRIAL_FALLBACK_LABEL else type
 
 private val EVENT_TIME_FORMATTER = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")
+private val VOLUME_DETAIL_PATTERN = Regex("\\bto=(\\d+)\\b")
 
 private const val SHORT_ALARM_ID_LENGTH = 8
 private const val TRIAL_FALLBACK_LABEL = "试跑事件"
+private val TIME_COLUMN_WIDTH = 88.dp
+private val COLUMN_GAP = 8.dp
+private val ALARM_COLUMN_MAX_WIDTH = 112.dp
+private val ROW_VERTICAL_PADDING = 8.dp
+private val ROW_LINE_SPACING = 2.dp
+
+private val EVENT_WARNING_TYPES = setOf(
+    "ROUTE_OUTPUT_STOPPED",
+    "DEADLINE_ESCALATED",
+    "DEADLINE_IGNORED",
+    "DISCONNECT_ALERT",
+    "DISCONNECT_DETECTED",
+    "HEADPHONE_ROUTE_UNAVAILABLE",
+    "SPEAKER_ROUTE_UNAVAILABLE",
+    "SPEAKER_ROUTE_REJECTED",
+    "AUDIO_ERROR",
+    "HEADPHONE_ROUTE_REJECTED",
+    "HEADPHONE_ROUTE_MISMATCH",
+    "STORAGE_ERROR",
+    "STORAGE_RESET",
+)
 
 private val EVENT_TYPE_LABELS = mapOf(
     "ARMED" to "已布防",
@@ -256,7 +317,7 @@ private val EVENT_TYPE_LABELS = mapOf(
     "STARTED" to "开始响铃",
     "ROUTE_OUTPUT_STOPPED" to "耳机断开转震动",
     "HEADPHONE_RESUMED" to "切回耳机",
-    "DEADLINE_ESCALATED" to "兜底扬声器",
+    "DEADLINE_ESCALATED" to "外放兜底",
     "DEADLINE_IGNORED" to "忽略兜底",
     "DISCONNECT_ALERT" to "断连提醒",
     "DISCONNECT_DETECTED" to "检测到耳机断开",
@@ -283,7 +344,7 @@ private val EVENT_TYPE_LABELS = mapOf(
     "TRIAL_STARTED" to "试跑开始",
     "TRIAL_ROUTE_OUTPUT_STOPPED" to "试跑耳机断开转震动",
     "TRIAL_HEADPHONE_RESUMED" to "试跑切回耳机",
-    "TRIAL_DEADLINE_ESCALATED" to "试跑兜底扬声器",
+    "TRIAL_DEADLINE_ESCALATED" to "试跑外放兜底",
     "TRIAL_DEADLINE_IGNORED" to "试跑忽略兜底",
     "TRIAL_DISCONNECT_ALERT" to "试跑断连提醒",
     "TRIAL_CONFIRMED" to "试跑确认",

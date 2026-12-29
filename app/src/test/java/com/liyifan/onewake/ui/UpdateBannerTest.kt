@@ -1,0 +1,250 @@
+// [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、UpdateBanner、update 包 UpdateSnapshot/UpdateStatus/UpdateErrorKind/UpdateReadyMarker 与 formatUpdateBytes
+// [OUTPUT]: 提供更新横幅五态文案、动作回调、左对齐、48dp 热区、下载已下载/总量、失败单行原因与字节格式化测试
+// [POS]: ui 组件测试。验证 10-设计改版规格 §5.8 的更新横幅五态统一与下载/失败展示。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+package com.liyifan.onewake.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.liyifan.onewake.ui.theme.OneWakeTheme
+import com.liyifan.onewake.update.UpdateErrorKind
+import com.liyifan.onewake.update.UpdateReadyMarker
+import com.liyifan.onewake.update.UpdateSnapshot
+import com.liyifan.onewake.update.UpdateStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h800dp-xhdpi")
+class UpdateBannerTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun setBanner(
+        snapshot: UpdateSnapshot,
+        canInstall: Boolean = false,
+        onDownload: () -> Unit = {},
+        onCancelDownload: () -> Unit = {},
+        onRetry: () -> Unit = {},
+        onUseMobile: () -> Unit = {},
+        onInstall: () -> Unit = {},
+    ) {
+        composeRule.setContent {
+            OneWakeTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                ) {
+                    UpdateBanner(
+                        snapshot = snapshot,
+                        showNotificationGuide = false,
+                        canInstall = canInstall,
+                        onDownload = onDownload,
+                        onCancelDownload = onCancelDownload,
+                        onRetry = onRetry,
+                        onUseMobile = onUseMobile,
+                        onInstall = onInstall,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun available_state_uses_secondary_download_action_aligned_with_title() {
+        var downloads = 0
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                ) {
+                    UpdateBanner(
+                        snapshot = UpdateSnapshot(status = UpdateStatus.AVAILABLE, availableVersion = "0.3.0"),
+                        showNotificationGuide = false,
+                        canInstall = false,
+                        onDownload = { downloads++ },
+                    )
+                }
+            }
+        }
+
+        val title = composeRule.onNodeWithText("发现新版本 0.3.0").fetchSemanticsNode().boundsInRoot
+        val action = composeRule.onNodeWithText("下载").fetchSemanticsNode().boundsInRoot
+        assertEquals(title.left, action.left, 0.5f)
+        assertTrue("下载按钮热区不足：$action", action.height >= 48f * density - 1f)
+        composeRule.onNodeWithText("下载").performClick()
+        assertEquals(1, downloads)
+    }
+
+    @Test
+    fun downloading_state_shows_tracked_progress_bytes_and_cancel_text_button() {
+        var cancels = 0
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                ) {
+                    UpdateBanner(
+                        snapshot = UpdateSnapshot(
+                            status = UpdateStatus.DOWNLOADING,
+                            availableVersion = "0.3.0",
+                            downloadedBytes = 4_404_100,
+                            totalBytes = 10_485_760,
+                        ),
+                        showNotificationGuide = false,
+                        canInstall = false,
+                        onCancelDownload = { cancels++ },
+                    )
+                }
+            }
+        }
+
+        val title = composeRule.onNodeWithText("下载中 42%").fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithText("已下载 4.2 MB / 10 MB").assertIsDisplayed()
+        val action = composeRule.onNodeWithText("取消").fetchSemanticsNode().boundsInRoot
+        assertEquals(title.left, action.left, 0.5f)
+        assertTrue("取消文字按钮热区不足：$action", action.height >= 48f * density - 1f)
+        composeRule.onNodeWithText("取消").performClick()
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun waiting_wifi_state_separates_secondary_mobile_and_text_cancel() {
+        var mobile = 0
+        var cancels = 0
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                ) {
+                    UpdateBanner(
+                        snapshot = UpdateSnapshot(status = UpdateStatus.WAITING_WIFI, availableVersion = "0.3.0"),
+                        showNotificationGuide = false,
+                        canInstall = false,
+                        onUseMobile = { mobile++ },
+                        onCancelDownload = { cancels++ },
+                    )
+                }
+            }
+        }
+
+        val title = composeRule.onNodeWithText("等待 Wi-Fi").fetchSemanticsNode().boundsInRoot
+        val mobileBounds = composeRule.onNodeWithText("用流量下载").fetchSemanticsNode().boundsInRoot
+        val cancelBounds = composeRule.onNodeWithText("取消").fetchSemanticsNode().boundsInRoot
+        assertEquals(title.left, mobileBounds.left, 0.5f)
+        assertTrue("用流量下载按钮热区不足：$mobileBounds", mobileBounds.height >= 48f * density - 1f)
+        assertTrue("取消文字按钮热区不足：$cancelBounds", cancelBounds.height >= 48f * density - 1f)
+        assertTrue("次按钮与文字按钮需有间距：${cancelBounds.left - mobileBounds.right}", cancelBounds.left >= mobileBounds.right + 7f * density)
+        composeRule.onNodeWithText("用流量下载").performClick()
+        composeRule.onNodeWithText("取消").performClick()
+        assertEquals(1, mobile)
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun error_state_shows_single_reason_without_duplicate_failure_copy() {
+        var retries = 0
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                ) {
+                    UpdateBanner(
+                        snapshot = UpdateSnapshot(
+                            status = UpdateStatus.ERROR,
+                            availableVersion = "0.3.0",
+                            errorKind = UpdateErrorKind.DOWNLOAD_FAILED,
+                        ),
+                        showNotificationGuide = false,
+                        canInstall = false,
+                        onRetry = { retries++ },
+                    )
+                }
+            }
+        }
+
+        val title = composeRule.onNodeWithText("更新失败").fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithText("下载中断").assertIsDisplayed()
+        composeRule.onAllNodesWithText("下载失败").assertCountEquals(0)
+        composeRule.onAllNodesWithText("失败", substring = true).assertCountEquals(1)
+        val action = composeRule.onNodeWithText("重试").fetchSemanticsNode().boundsInRoot
+        assertEquals(title.left, action.left, 0.5f)
+        assertTrue("重试按钮热区不足：$action", action.height >= 48f * density - 1f)
+        composeRule.onNodeWithText("重试").performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun error_reason_covers_network_and_verification_kinds() {
+        setBanner(UpdateSnapshot(status = UpdateStatus.ERROR, errorKind = UpdateErrorKind.NETWORK_UNAVAILABLE))
+        composeRule.onNodeWithText("更新失败").assertIsDisplayed()
+        composeRule.onNodeWithText("网络不可用").assertIsDisplayed()
+        composeRule.onAllNodesWithText("失败", substring = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun ready_state_uses_unified_wording_and_secondary_install_action() {
+        var installs = 0
+        setBanner(
+            snapshot = UpdateSnapshot(
+                status = UpdateStatus.READY,
+                availableVersion = "0.3.0",
+                ready = UpdateReadyMarker("VERIFIED", "0.3.0", "v0.3.0", "app-release.apk", 100, 200),
+            ),
+            canInstall = true,
+            onInstall = { installs++ },
+        )
+
+        composeRule.onNodeWithText("更新就绪 0.3.0").assertIsDisplayed()
+        composeRule.onNodeWithText("立即更新").assertIsDisplayed()
+        composeRule.onNodeWithText("立即更新").performClick()
+        assertEquals(1, installs)
+    }
+
+    @Test
+    fun update_bytes_format_readable_units() {
+        assertEquals("42 B", formatUpdateBytes(42))
+        assertEquals("4.2 MB", formatUpdateBytes(4_404_100))
+        assertEquals("10 MB", formatUpdateBytes(10_485_760))
+        assertEquals("1 KB", formatUpdateBytes(1024))
+    }
+}

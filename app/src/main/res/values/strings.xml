@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 无外部依赖
-[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口）、首页状态卡（单行主信息与芯片行）、闹钟列表（三行摘要）、空状态、存储重置确认、编辑页（分组标题、点击修改提示、模式解释、高级设置标题、删除确认、光唤醒一行小字）、试跑页、事件记录页、权限引导（汇总、必需/可选分组、一行短说明）、设置页（权限/软件更新/诊断/关于分组）与软件更新横幅/弹层/状态卡/通知的全部字符串资源
+[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口）、首页状态卡（单行主信息与芯片行）、闹钟列表（三行摘要）、空状态、存储重置确认、编辑页（分组标题、点击修改提示、模式解释、高级设置标题、删除确认、光唤醒一行小字）、试跑页（倒计时与预测通道）、事件记录页（紧凑列表与术语本地化）、权限引导（汇总、必需/可选分组、一行短说明）、设置页（权限/软件更新/诊断/关于分组）与软件更新横幅（五态统一词与单行失败原因）/弹层/状态卡/通知的全部字符串资源
 [POS]: app 模块唯一的字符串资源。Compose UI、通知与服务统一从这里取文案。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -140,7 +140,7 @@
     <string name="edit_light_wake_lead_option">提前 %1$d 分钟</string>
     <string name="edit_light_wake_risk">更耗电 · 屏幕需朝上</string>
     <string name="edit_snooze_minutes">再睡时长（分钟）</string>
-    <string name="edit_snooze_max">贪睡次数上限（0 = 不显示按钮）</string>
+    <string name="edit_snooze_max">贪睡次数上限</string>
     <string name="edit_snooze_count_value">%1$d 次</string>
     <string name="edit_time_confirm">确定</string>
     <string name="edit_time_cancel">取消</string>
@@ -166,16 +166,14 @@
     <string name="permission_group_optional">可选</string>
 
     <string name="trial_title">试跑</string>
-    <string name="trial_countdown_text">10 秒后按当前规则试跑一次</string>
+    <string name="trial_alarm_summary">%1$s · %2$s</string>
     <string name="trial_countdown_seconds">%1$d</string>
     <string name="trial_no_speaker_note">试跑不会外放兜底</string>
-    <string name="trial_alarm_summary">按 %1$s 闹钟的当前规则试跑</string>
+    <string name="trial_prediction_headphone">将按：耳机响</string>
+    <string name="trial_prediction_vibrate">将按：只震动</string>
     <string name="trial_cancel">取消</string>
     <string name="trial_simulating_title">试跑中</string>
-    <string name="trial_channel_headphone">正在耳机中试跑</string>
-    <string name="trial_channel_vibrate">未连接耳机，只震动（试跑）</string>
-    <string name="trial_channel_none">试跑准备中</string>
-    <string name="trial_finish_button">结束试跑</string>
+    <string name="trial_channel_none">准备中</string>
     <string name="trial_finished_title">试跑完成</string>
     <string name="trial_back">返回</string>
 
@@ -206,16 +204,24 @@
     <string name="update_status_downloading">下载中 %1$d%%</string>
     <string name="update_status_downloading_unknown">下载中…</string>
     <string name="update_status_waiting_wifi">等待 Wi-Fi</string>
-    <string name="update_status_ready">已就绪 %1$s</string>
+    <string name="update_status_ready">更新就绪 %1$s</string>
     <string name="update_status_error">更新失败 · %1$s</string>
     <string name="update_action_check">检查更新</string>
     <string name="update_action_checking">检查中…</string>
     <string name="update_banner_available">发现新版本 %1$s</string>
     <string name="update_banner_downloading">下载中 %1$d%%</string>
     <string name="update_banner_downloading_unknown">下载中…</string>
+    <string name="update_banner_downloaded">已下载 %1$s / %2$s</string>
+    <string name="update_banner_downloaded_unknown">已下载 %1$s</string>
     <string name="update_banner_waiting_wifi">等待 Wi-Fi</string>
     <string name="update_banner_error">更新失败</string>
-    <string name="update_banner_ready">新版本 %1$s 已就绪</string>
+    <string name="update_banner_error_connection">无法连接网络</string>
+    <string name="update_banner_error_download">下载中断</string>
+    <string name="update_banner_error_server">服务器暂不可用</string>
+    <string name="update_banner_error_verify">安装包校验未通过</string>
+    <string name="update_banner_error_request">请求被拒绝</string>
+    <string name="update_banner_error_unknown">未知错误</string>
+    <string name="update_banner_ready">更新就绪 %1$s</string>
     <string name="update_action_download">下载</string>
     <string name="update_action_cancel">取消</string>
     <string name="update_action_retry">重试</string>

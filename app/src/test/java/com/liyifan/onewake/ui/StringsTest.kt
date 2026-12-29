@@ -78,6 +78,30 @@ class StringsTest {
         assertTrue(copyLength(context.getString(R.string.home_empty_title)) <= MAX_SHORT_COPY_LENGTH)
     }
 
+    @Test
+    fun m15c_trial_edit_and_banner_copy_stays_short() {
+        val texts = listOf(
+            R.string.edit_snooze_max,
+            R.string.trial_prediction_headphone,
+            R.string.trial_prediction_vibrate,
+            R.string.trial_no_speaker_note,
+            R.string.trial_simulating_title,
+            R.string.trial_finished_title,
+            R.string.events_clear,
+            R.string.update_banner_error_connection,
+            R.string.update_banner_error_download,
+            R.string.update_banner_error_server,
+            R.string.update_banner_error_verify,
+            R.string.update_banner_error_request,
+            R.string.update_banner_error_unknown,
+        ).map { context.getString(it) }
+
+        assertFalse(texts.any { it.contains("（") || it.contains("(") })
+        assertTrue(texts.all { copyLength(it) <= MAX_SHORT_COPY_LENGTH })
+        assertEquals("贪睡次数上限", context.getString(R.string.edit_snooze_max))
+        assertEquals("外放兜底", eventTypeLabel("DEADLINE_ESCALATED"))
+    }
+
     private fun copyLength(text: String): Int = text.count { it.isLetterOrDigit() }
 
     private companion object {

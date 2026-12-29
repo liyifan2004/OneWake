@@ -7,9 +7,9 @@ members:
   src/main/AndroidManifest.xml: 应用清单，声明 14 项权限（含 INTERNET、FOREGROUND_SERVICE_DATA_SYNC、REQUEST_INSTALL_PACKAGES、REQUEST_IGNORE_BATTERY_OPTIMIZATIONS）、icon/roundIcon 指向自适应图标、MainActivity、RingActivity、AlarmRingingService、dataSync 类型的 WorkManager SystemForegroundService、移除 WorkManager 默认初始化条目的 InitializationProvider 合并节点、只暴露 filesDir/updates 的 FileProvider 与四个 Receiver（系统重排含开机/时区/时间/应用更新四类广播）
   src/main/java/com/liyifan/onewake/AppContainer.kt: OneWakeApplication（实现 Configuration.Provider 支持 WorkManager 按需初始化）与 Context.appContainer() 依赖容器，持有闹钟仓库、事件记录、会话存储、调度器（读取贪睡顺延与响铃会话）、路由检测器、通知助手与自动更新状态存储/文件/校验器/下载器/管理器；Application 启动时登记 update_periodic_check 周期任务
   src/main/java/com/liyifan/onewake/MainActivity.kt: 入口 Activity，OneWakeViewModel 持有页面/闹钟/存储错误，Compose 页面切换（首页/编辑/权限/事件/设置/试跑，OneWakePageTransition 300ms 滑动转场按层级前进或反向；权限与事件记录携带来源，返回回到首页或设置页）、耳机设备名与蓝牙作音箱路由刷新、首页正在响铃卡（读活动会话与贪睡余量，发送 Confirm/Snooze/Disarm）、事件记录清空刷新、损坏重置、五项权限状态汇总与系统设置跳转、设置页权限/事件直达与 GitHub 来源用系统浏览器 ACTION_VIEW 打开、更新动作回调（检查/下载/取消/流量下载/重试/安装）、onResume 调 UpdateManager.onAppForeground、全局更新横幅（AnimatedVisibility 250ms 上滑淡入淡出）与就绪弹层叠加
-  src/main/java/com/liyifan/onewake/RingActivity.kt: 锁屏可见的响铃与光唤醒宿主：光唤醒页全屏沉浸、窗口亮度 0.02→1.0、背景渐变并显示剩余毫秒与长按 1 秒停止入口，T_start 后直接承接响铃页；响铃页进入 200ms 淡入（尊重减少动画）；兜底外放按通道计时已外放秒数；读取贪睡计数决定「再睡 N 分钟（剩 M 次）」，长按确认、贪睡与停用分别发送 Confirm/Snooze/Disarm 并结束
-  src/main/java/com/liyifan/onewake/TrialRoute.kt: 试跑页宿主，监听路由广播转交 TrialSession，ON_STOP 进入后台即停止并返回，按阶段渲染 TrialScreen
-  src/main/java/com/liyifan/onewake/TrialSession.kt: 试跑会话状态持有者，10 秒倒计时后用严格静音引擎模拟输出，结束/后台停止/清理时停止输出并恢复被调高的音量
+  src/main/java/com/liyifan/onewake/RingActivity.kt: 锁屏可见的响铃与光唤醒宿主：光唤醒页全屏沉浸、窗口亮度 0.02→1.0、背景渐变并显示剩余毫秒与长按 1 秒停止入口，T_start 后直接承接响铃页；响铃页进入 200ms 淡入（尊重减少动画）；兜底外放秒数读取 WakeSessionStore 中服务层记录的首次外放时间戳（不从页面打开起算，speakerElapsedSeconds 纯函数计算）；读取贪睡计数决定「再睡 N 分钟（剩 M 次）」，长按确认、贪睡与停用分别发送 Confirm/Snooze/Disarm 并结束
+  src/main/java/com/liyifan/onewake/TrialRoute.kt: 试跑页宿主，倒计时与试跑阶段监听路由广播刷新预测通道并转交 TrialSession，倒计时 10 秒后进入试跑、试跑 10 秒后自动结束，ON_STOP 进入后台即停止并返回，按阶段渲染 TrialScreen
+  src/main/java/com/liyifan/onewake/TrialSession.kt: 试跑会话状态持有者，10 秒倒计时后用严格静音引擎模拟输出并暴露当前路由对应的预测通道（耳机响/只震动），结束/后台停止/清理时停止输出并恢复被调高的音量
   src/main/java/com/liyifan/onewake/platform/AlarmIntents.kt: 闹钟、光唤醒与服务动作常量（含 ACTION_SERVICE_SNOOZE）、extra 键与 PendingIntent 工厂（含 lightWakePendingIntent）
   src/main/java/com/liyifan/onewake/platform/AlarmScheduler.kt: AlarmManager 调度器，登记 T_start/T_deadline/光唤醒入口（T_start − L），常规刷新跳过响铃中闹钟并保护其 deadline（R13）、保留贪睡顺延的 T_start（不重复登记光唤醒），按顺延时刻重算 deadline
   src/main/java/com/liyifan/onewake/platform/OutputRouteClassifier.kt: 以输出设备类型集合判定 HEADPHONE/SPEAKER、定位耳机设备与校验 routedDevice 类型的纯规则，支持蓝牙设备按音箱处理
@@ -22,7 +22,7 @@ members:
   src/main/java/com/liyifan/onewake/platform/AlarmMediaPlayer.kt: 播放器抽象与真实 MediaPlayer 实现，供 AlarmOutputController 绑定设备与读取 routedDevice
   src/main/java/com/liyifan/onewake/platform/AlarmVolumeManager.kt: R5 音量策略执行器，记录原值并支持 restore() 恢复试跑前音量
   src/main/java/com/liyifan/onewake/platform/AlarmOutputController.kt: 耳机/扬声器/震动输出执行器，经 AlarmMediaPlayer 绑定与校验路由（R10/R11），自定义铃声 URI 优先、读取失败回退内置渐强音、再回退系统默认闹铃，R5 音量策略与试跑音量恢复
-  src/main/java/com/liyifan/onewake/platform/AlarmRingingService.kt: 前台响铃服务，先 startForeground 再停止，驱动引擎并落地 EngineEffect（含 R9 兜底阶段切回耳机/再断开回外放与 ScheduleSnooze），持久化 R12 会话与贪睡计数、记录 SNOOZED 与切换输出事件、确认/关闭后清空计数，无通知权限直接拉起响铃页（R14）
+  src/main/java/com/liyifan/onewake/platform/AlarmRingingService.kt: 前台响铃服务，先 startForeground 再停止，驱动引擎并落地 EngineEffect（含 R9 兜底阶段切回耳机/再断开回外放与 ScheduleSnooze），持久化 R12 会话与贪睡计数、首次开始外放时记录会话的首次外放时间戳、记录 SNOOZED 与切换输出事件、确认/关闭后清空计数，无通知权限直接拉起响铃页（R14）
   src/main/java/com/liyifan/onewake/platform/AlarmTriggerReceiver.kt: T_start/T_deadline 广播入口，启动响铃服务
   src/main/java/com/liyifan/onewake/platform/BootCompletedReceiver.kt: 开机、时区变化、时间变化与应用更新后重排所有启用闹钟
   src/main/java/com/liyifan/onewake/platform/DisconnectAlertReceiver.kt: 耳机断开广播入口，仅处理 HEADSET_PLUG 与 A2DP 连接状态广播，按窗口排期防抖复查
@@ -51,19 +51,19 @@ members:
   src/main/java/com/liyifan/onewake/ui/BedtimeStatusUi.kt: 睡前状态卡数据类（耳机连接、耳机设备名、下一个闹钟、音量、降级标记）
   src/main/java/com/liyifan/onewake/ui/BedtimeStatusCard.kt: 睡前状态卡（单行主信息「07:30 起床」、芯片行：耳机 · 设备名 / 未连耳机 · 只震动 / 永不外放或兜底、音量 40→60% 或 ✓，按安全/警戒/文字层级分色、降级提示、次按钮「试跑」），无启用闹钟时只显示单行提示与禁用试跑
   src/main/java/com/liyifan/onewake/ui/AlarmListScreen.kt: 首页顶栏只留标题「独醒」与 48dp 设置图标按钮；响铃态只保留滚动列表首项「正在响铃」卡（含贪睡与危险操作）、隐藏睡前状态卡/试跑/新建按钮、滚动裁切顶部加渐隐；非响铃态显示单行主信息状态卡、三行闹钟列表（关闭态整卡 50% 不透明度）、空状态内「新建闹钟」主按钮（空列表隐藏 FAB）与卡片化存储错误（危险「重置数据」+ 二次确认）
-  src/main/java/com/liyifan/onewake/ui/AlarmEditScreen.kt: 新建/编辑页，顶栏箭头返回 + 48dp 文字保存；六组卡片：时间与重复（可点时间区含「点击修改」、备注填充输入、重复芯片）、唤醒方式（模式三选一与随选中变化的解释、光唤醒开关与提前量、铃声值行与动作同左缘、保底说明降为次级小字）、高级设置默认折叠独立卡片标题「高级设置（N 项）」展开为兜底与安全/提醒/贪睡三组（滑杆用 OneWakeSlider、开关用 OneWakeSwitch 均 ≥48dp）、危险区删除闹钟走 OneWakeDangerButton 二次确认；草稿 rememberSaveable 保留，系统返回键回到首页
+  src/main/java/com/liyifan/onewake/ui/AlarmEditScreen.kt: 新建/编辑页，顶栏箭头返回 + 48dp 文字保存；六组卡片：时间与重复（可点时间区含「点击修改」、备注填充输入、重复芯片）、唤醒方式（模式三选一与随选中变化的解释、光唤醒开关与提前量、铃声值行与动作同左缘、保底说明仅在自定义铃声时以文字弱色小字显示）、高级设置默认折叠独立卡片标题「高级设置（N 项）」展开为兜底与安全/提醒/贪睡三组（滑杆用 OneWakeSlider、开关用 OneWakeSwitch 均 ≥48dp、贪睡上限标签为「贪睡次数上限」）、危险区删除闹钟走 OneWakeDangerButton 二次确认；草稿 rememberSaveable 保留，系统返回键回到首页
   src/main/java/com/liyifan/onewake/ui/LightWakeScreen.kt: 光唤醒页纯展示组件：背景 #12100E→#FFF1DC 渐变、内容垂直居中、阶段标识「光唤醒」与剩余时间「还有 N 分钟响铃」/「即将响铃」、带图标的文字次色屏幕朝上提示、长按 1 秒低权重「停止光唤醒」；导出 lightBackgroundColor/lightContentColor/lightSecondaryColor/isBrightLightBackground
   src/main/java/com/liyifan/onewake/ui/PermissionGuideItem.kt: 权限引导条目数据类（标题、说明、是否已授予、按钮文案、是否必需）
   src/main/java/com/liyifan/onewake/ui/PermissionGuideScreen.kt: 权限引导页纯展示组件（顶栏返回、汇总「还差 N 项」或「全部已授予」、必需/可选分组各一张卡、已授予项安全色 ✓ 无按钮、未授予项警戒色「未授予」与次按钮「去设置」（警戒色文字，每屏最多一个主按钮）），系统返回键回到来源页
-  src/main/java/com/liyifan/onewake/ui/UpdateText.kt: 自动更新状态文案与错误分级文案映射唯一来源
-  src/main/java/com/liyifan/onewake/ui/UpdateBanner.kt: 全局更新横幅（卡片表面色与文字主色，失败状态用警戒色；发现/下载中含进度条/等待 Wi-Fi/错误/就绪五种状态与通知引导）
+  src/main/java/com/liyifan/onewake/ui/UpdateText.kt: 自动更新状态文案与错误分级文案映射唯一来源（状态词统一：发现新版本/下载中/等待 Wi-Fi/更新就绪/更新失败）；提供横幅单行失败原因 updateBannerErrorText 与 formatUpdateBytes 字节格式化纯函数
+  src/main/java/com/liyifan/onewake/ui/UpdateBanner.kt: 全局更新横幅（OneWakeCard 卡片表面色，失败警戒色、就绪安全色；发现/下载中含轨道底进度条与已下载/总量/等待 Wi-Fi/失败单行原因/就绪五态统一左对齐，动作全部次按钮样式且与标题同左缘、取消为文字按钮，支持通知引导）
   src/main/java/com/liyifan/onewake/ui/UpdateReadyDialog.kt: 就绪弹层（立即更新或去开启安装权限、稍后、忽略此版本二次确认）
   src/main/java/com/liyifan/onewake/ui/UpdateSettingsCard.kt: 设置页软件更新卡（当前版本、六种状态文案与按状态一致的动作：检查更新/下载/取消/用流量下载/重试/立即更新或去开启安装权限，检查中禁用检查）
   src/main/java/com/liyifan/onewake/ui/SettingsScreen.kt: 设置页纯展示组件（顶栏返回、权限/软件更新/诊断/关于分组；权限引导入口带缺失汇总、事件记录直达入口、版本与来源 GitHub 可点并回调打开系统浏览器，热区 ≥48dp）
-  src/main/java/com/liyifan/onewake/ui/EventLogScreen.kt: 事件记录页（最近 200 条倒序、按闹钟筛选芯片、带确认对话框的「清空记录」），alarmId 显示为时间 + 备注（回退短 id），试跑、贪睡（SNOOZED）与恢复事件本地化
+  src/main/java/com/liyifan/onewake/ui/EventLogScreen.kt: 事件记录页：顶栏箭头返回 + 危险样式「清空记录」二次确认、横向滚动渐隐筛选芯片、紧凑事件列表（每行时间 + 事件 + 闹钟，正常文字主色/降级与异常警戒色/试跑文字次色），alarmId 显示为时间 + 备注（回退短 id），详情 to=N 本地化为「音量调到 N%」，兜底扬声器术语改为「外放兜底」
   src/main/java/com/liyifan/onewake/ui/RingingNowCard.kt: 首页「正在响铃」卡（警戒色标题、时间与备注、复用 WakeConfirmButton 长按 1 秒「我醒了」、次按钮「再睡 N 分钟（剩 M 次）」、危险「停用这个闹钟」二次确认，动作区间距 16dp）
-  src/main/java/com/liyifan/onewake/ui/TrialPhase.kt: 试跑阶段枚举
-  src/main/java/com/liyifan/onewake/ui/TrialScreen.kt: 试跑页纯展示组件（倒计时、试跑中、试跑完成；通道状态按语义色分级，说明文案用文字次色）
+  src/main/java/com/liyifan/onewake/ui/TrialPhase.kt: 试跑阶段枚举、10 秒倒计时常量与预测通道纯函数（耳机路由→耳机响，其余→只震动）
+  src/main/java/com/liyifan/onewake/ui/TrialScreen.kt: 试跑页纯展示组件（阶段标题、闹钟摘要、环形倒计时、预测「将按：耳机响/只震动」、试跑中无手动结束按钮、试跑完成返回；取消/返回为次按钮，「试跑不会外放兜底」为文字次色小字说明）
   src/main/java/com/liyifan/onewake/ui/RingingScreen.kt: 响铃页纯展示组件：安全状态三级同位置同字号（耳机安全色+耳机图标+设备名、震动文字次色+震动图标、兜底警戒色+喇叭图标+已外放秒数与呼吸），实心琥珀圆「我醒了」+深色字（暗/亮边界对比度达标、1 秒线性进度环、减少动画即时），动作区三档（主/再睡含剩余次数/停用二次确认且文案含以后不再响）、备注与重复规则、亮暗同信息结构；ringingPalette 提供暗/亮配色供对比度测试
   src/main/java/com/liyifan/onewake/ui/theme/OneWakeTheme.kt: 主题入口与语义色 token（品牌强调 #F2B36B 只用于主按钮填充/选中态/唯一主信息、安全 #8FBF9F、警戒 #E8826B、文字三层、表面四层、选中容器），映射到 Material3 darkColorScheme
   src/main/java/com/liyifan/onewake/ui/theme/OneWakeMotion.kt: 动效基础（时长/曲线常量、rememberReducedMotion 读系统动画缩放、按压 100ms scale 0.98、兜底呼吸 1.2s 周期 α 0.70→1、页面 300ms Emphasized 滑动转场、横幅 250ms 上滑淡入淡出）
@@ -72,9 +72,9 @@ members:
   src/main/java/com/liyifan/onewake/ui/components/HoldPressState.kt: 长按 1 秒门槛基础组件：HoldPressState、rememberHoldPressState、HoldPressTimerEffect（逐帧线性进度）与 Modifier.holdPressGesture，RingingScreen「我醒了」与 LightWakeScreen「停止光唤醒」共用
   src/main/java/com/liyifan/onewake/ui/components/OneWakeChips.kt: 芯片（选中实心 #3A2F20 + 琥珀字、未选中描边 + 文字次色，150ms 过渡）、无描边状态芯片与横向溢出滚动加右侧渐隐的 OneWakeChipRow
   src/main/java/com/liyifan/onewake/ui/components/OneWakeInputs.kt: 表单控件（OneWakeSlider 去刻度点、4dp 轨道、24dp 圆形 thumb、当前值右侧标签；OneWakeSwitch 视觉 52x32、触控热区 52x48、150ms 过渡；OneWakeTextField 无描边填充式输入可传容器色）
-  src/main/java/com/liyifan/onewake/ui/components/OneWakeTopBar.kt: 顶栏（箭头返回图标 + 标题 + 最多一个文字或 48dp 图标动作，返回热区 48dp）
+  src/main/java/com/liyifan/onewake/ui/components/OneWakeTopBar.kt: 顶栏（箭头返回图标 + 标题 + 最多一个文字或 48dp 图标动作，可传 trailingContent 自定义动作如危险按钮，返回热区 48dp）
   src/main/java/com/liyifan/onewake/ui/components/OneWakeTopBarAction.kt: 顶栏动作数据类（标签、点击回调与可选图标资源）
-  src/main/res/values/strings.xml: 全局字符串资源（含响铃三级状态与已外放秒数、停用二次确认、贪睡剩余次数、光唤醒阶段/剩余时间/停止入口、首页状态卡、空状态、存储重置确认、列表摘要、编辑页分组/点击修改/模式解释/高级设置标题/删除确认、权限汇总与必需/可选分组及新短说明、设置页分组与更新横幅/弹层）
+  src/main/res/values/strings.xml: 全局字符串资源（含响铃三级状态与已外放秒数、停用二次确认、贪睡剩余次数、光唤醒阶段/剩余时间/停止入口、首页状态卡、空状态、存储重置确认、列表摘要、编辑页分组/点击修改/模式解释/高级设置标题/贪睡上限标签/删除确认、权限汇总与必需/可选分组及新短说明、设置页分组、试跑预测与折叠文案、事件术语与紧凑页、更新横幅五态统一词与单行失败原因/弹层）
   src/main/res/values/colors.xml: 自适应图标背景纯色 ic_launcher_background（#14110F）
   src/main/res/xml/update_file_paths.xml: FileProvider 唯一路径配置，只暴露 filesDir/updates/
   src/main/res/drawable/ic_launcher_foreground.xml: 自适应图标前景 vector（108dp 画布，概念 J「独醒之眼」眼形描边 #EDE3D6 + 琥珀瞳孔 #F2B36B + 内瞳 #14110F，收进 66dp 安全圆内）
@@ -112,19 +112,22 @@ members:
   src/test/java/com/liyifan/onewake/platform/AlarmVolumeManagerTest.kt: R5 音量调高与试跑恢复原值测试
   src/test/java/com/liyifan/onewake/platform/NoisyPolicyTest.kt: R15 becoming noisy 停声判定测试
   src/test/java/com/liyifan/onewake/platform/DisconnectAlertReceiverTest.kt: 断连广播 action 白名单与排期复查测试
-  src/test/java/com/liyifan/onewake/TrialSessionTest.kt: 试跑会话模拟输出、结束与后台停止恢复音量测试
-  src/test/java/com/liyifan/onewake/TrialRouteLifecycleTest.kt: 试跑页 ON_STOP 即停止测试
+  src/test/java/com/liyifan/onewake/ui/TrialScreenTest.kt: 试跑页环形倒计时、预测「将按：耳机响/只震动」、文案合并（试跑最多 2 次）、取消/返回次按钮 48dp、说明非按钮、试跑中无结束按钮与完成态测试
+  src/test/java/com/liyifan/onewake/ui/UpdateBannerTest.kt: 更新横幅五态文案与回调、动作与标题同左缘、48dp 热区、下载轨道与已下载/总量、失败单行原因去重、就绪统一词与字节格式化测试
+  src/test/java/com/liyifan/onewake/TrialSessionTest.kt: 试跑会话模拟输出、预测通道规则、结束与后台停止恢复音量测试
+  src/test/java/com/liyifan/onewake/TrialRouteLifecycleTest.kt: 试跑页 ON_STOP 即停止与倒计时后 10 秒自动结束测试
+  src/test/java/com/liyifan/onewake/RingActivitySpeakerElapsedTest.kt: 响铃页已外放秒数读取服务层首次外放时间戳（Activity 打开即显示 12 秒，不从页面打开起算）测试
   src/test/java/com/liyifan/onewake/PermissionGuideFlowTest.kt: 经设置进入权限引导与事件记录测试：五项标题（含后台运行（电池优化））与一行短说明、全屏通知/后台运行申请跳转、设置页直达权限与事件且返回回到设置页、设置页 GitHub 来源用 ACTION_VIEW 打开仓库地址测试
   src/test/java/com/liyifan/onewake/ConfigChangeTest.kt: 配置变更后当前页面（经设置进入权限页）与编辑草稿（空状态新建入口）保留测试
-  src/test/java/com/liyifan/onewake/ui/AlarmEditScreenTest.kt: 时间区可点提示与 48dp、模式解释随选中变化、六组卡片与高级设置默认折叠及 N 项、危险区删除二次确认、铃声与各控制同左缘及间距、可点目标 ≥48dp、蓝牙音频设备当作音箱开关、光唤醒默认值与提示及保存测试
+  src/test/java/com/liyifan/onewake/ui/AlarmEditScreenTest.kt: 时间区可点提示与 48dp、模式解释随选中变化、六组卡片与高级设置默认折叠及 N 项、危险区删除二次确认、铃声与各控制同左缘及间距、铃声回退说明仅自定义铃声时显示、贪睡上限标签无括号说明、可点目标 ≥48dp、蓝牙音频设备当作音箱开关、光唤醒默认值与提示及保存测试
   src/test/java/com/liyifan/onewake/ui/AlarmListScreenTest.kt: 存储错误危险「重置数据」二次确认、顶栏仅标题与 48dp 设置图标、空状态内新建按钮且无 FAB、首页「正在响铃」卡长按 1 秒确认、响铃态隐藏状态卡/试跑/新建按钮与贪睡/停用二次确认、响铃列表滚动、非响铃滚动到底 FAB 不遮挡最后一张卡与三行摘要测试
-  src/test/java/com/liyifan/onewake/ui/EventLogScreenTest.kt: 事件记录按闹钟筛选与「清空记录」确认对话框测试
+  src/test/java/com/liyifan/onewake/ui/EventLogScreenTest.kt: 事件记录紧凑行距与本地化术语（音量调到 60%/外放兜底）、按闹钟筛选（含横向滚动芯片）、顶栏返回与危险「清空记录」确认对话框及 48dp 热区测试
   src/test/java/com/liyifan/onewake/platform/AlarmSchedulerTest.kt: R13 调度测试（刷新跳过响铃闹钟、Start 登记下次重复、deadline 槽位轮换）与光唤醒 T_start − L 登记/取消测试
-  src/test/java/com/liyifan/onewake/platform/AlarmRingingServiceTest.kt: 响铃服务测试（R12 会话持久化与恢复、先 startForeground、R14 直接拉起响铃页、贪睡顺延/上限/严格静音/SNOOZED 事件/确认清空计数、R9 兜底耳机重连切回耳机与再断开回外放事件记录）
+  src/test/java/com/liyifan/onewake/platform/AlarmRingingServiceTest.kt: 响铃服务测试（R12 会话持久化与恢复、先 startForeground、R14 直接拉起响铃页、贪睡顺延/上限/严格静音/SNOOZED 事件/确认清空计数、R9 兜底耳机重连切回耳机与再断开回外放事件记录、首次开始外放时记录首次外放时间戳）
   src/test/java/com/liyifan/onewake/platform/DisconnectRecheckReceiverTest.kt: R4 断连复查去重、单条事件日志与间隔重复（到点重提醒、T_start 停止、耳机重连取消）测试
   src/test/java/com/liyifan/onewake/platform/BootCompletedReceiverTest.kt: 四类系统广播重排与非白名单动作忽略测试
-  src/test/java/com/liyifan/onewake/ui/AlarmFormattingTest.kt: 兜底时刻、显式时区下一闹钟、闹钟显示名与事件标签（含试跑本地化）测试
-  src/test/java/com/liyifan/onewake/ui/StringsTest.kt: 严格静音短文案、权限新短说明（未授予时锁屏不弹窗/允许后台运行，闹钟不被中断）、编辑页模式解释/分组/删除确认短文案、12 字上限（不计标点）与降级提示压缩测试
+  src/test/java/com/liyifan/onewake/ui/AlarmFormattingTest.kt: 兜底时刻、显式时区下一闹钟、闹钟显示名、事件标签（含外放兜底与试跑本地化）、详情 to=N 本地化与事件分色（正常/警戒/试跑）测试
+  src/test/java/com/liyifan/onewake/ui/StringsTest.kt: 严格静音短文案、权限新短说明（未授予时锁屏不弹窗/允许后台运行，闹钟不被中断）、编辑页模式解释/分组/删除确认短文案、试跑与更新横幅新文案 12 字上限（不计标点）、贪睡上限去括号与降级提示压缩测试
   src/test/java/com/liyifan/onewake/ui/BedtimeStatusCardTest.kt: 无启用闹钟时单条提示、单行主信息（07:30 起床、无睡前状态标题与重复行）、非全宽次按钮试跑回调与芯片行（耳机 · 设备名、未连耳机 · 只震动、兜底、永不外放、无兜底统一永不外放、音量 40→60%）测试
   src/test/java/com/liyifan/onewake/ui/RingingScreenTest.kt: 无障碍语义确认需完整长按 1 秒、安全状态三级文案与设备名/已外放秒数、备注与重复规则、贪睡剩余次数单击/隐藏、停用二次确认文案含以后不再响、亮暗同信息结构、动作区间距 ≥16dp 与热区 ≥48dp 测试
   src/test/java/com/liyifan/onewake/ui/LightWakeScreenTest.kt: 光唤醒页背景起点 #12100E、阶段标识与剩余时间（还有 N 分钟响铃/即将响铃）、屏幕朝上提示、长按 1 秒停止光唤醒语义门槛与 48dp 热区测试
@@ -133,8 +136,8 @@ members:
   src/test/java/com/liyifan/onewake/ui/theme/OneWakeThemeTest.kt: 设计系统契约测试（语义色值、主按钮与状态色对比度、响铃暗/亮主按钮边界与状态色对比度、兜底呼吸最小透明度对比度、光唤醒两端文字对比度、语义色值与动效时长/按压缩放）
   src/test/java/com/liyifan/onewake/ui/PermissionGuideScreenTest.kt: 权限页汇总「还差 N 项」与可选计入、必需/可选分组、已授予 ✓ 无按钮、未授予「去设置」次按钮高度 48dp 与标题/说明同左缘及 6dp 间距、回调与 48dp 热区、全部授予完成态测试
   src/test/java/com/liyifan/onewake/ui/SettingsScreenTest.kt: 设置页分组与权限/事件直达回调及 48dp 热区、GitHub 来源可点并与版本行同左缘、权限全授予汇总、六种更新状态动作一致（发现版本显示「下载」而非「检查更新」）测试
-  src/test/java/com/liyifan/onewake/ui/screenshots/ScreenshotTest.kt: Roborazzi 截图测试，记录 30 张深色页面截图（首页各态含空状态/响铃态/滚动、编辑三态含折叠高级设置/展开六组/光唤醒开启、响铃暗亮与长按进度、光唤醒三阶段、试跑、事件记录、更新横幅五态）与 component_overview_dark 组件总览共 31 张
+  src/test/java/com/liyifan/onewake/ui/screenshots/ScreenshotTest.kt: Roborazzi 截图测试，记录 31 张深色页面截图（首页各态含空状态/响铃态/滚动、编辑三态含折叠高级设置/展开六组/光唤醒开启、响铃暗亮与长按进度、光唤醒三阶段、试跑倒计时/试跑中/试跑完成、事件记录紧凑列表、更新横幅五态）与 component_overview_dark 组件总览共 32 张
   src/test/java/com/liyifan/onewake/ui/screenshots/SettingsScreenshotTest.kt: Roborazzi 权限与设置截图测试，记录 permission_guide_dark、permission_guide_all_granted_dark、settings_dark 与 update_settings_card_dark 4 张深色截图
-  src/test/screenshots/: Roborazzi 截图基线（alarm_list_headphone_dark、alarm_list_no_headphone_dark、alarm_list_degraded_dark、alarm_list_storage_error_dark、alarm_list_empty_dark、alarm_list_ringing_dark、alarm_list_ringing_scrolled_bottom_dark、alarm_edit_new_dark、alarm_edit_advanced_dark、alarm_edit_light_wake_dark、permission_guide_dark、permission_guide_all_granted_dark、ringing_headphone_dark、ringing_vibrate_dark、ringing_speaker_dark、ringing_snooze_dark、ringing_hold_progress_dark、ringing_light_wake_bright_dark、ringing_light_wake_speaker_dark、ringing_light_wake_snooze_dark、ringing_light_wake_hold_progress_dark、light_wake_early_dark、light_wake_mid_dark、light_wake_full_dark、trial_countdown_dark、trial_simulating_dark、event_log_dark、update_banner_available_dark、update_banner_downloading_dark、update_banner_waiting_wifi_dark、update_banner_error_dark、update_banner_ready_dark、update_settings_card_dark、settings_dark、component_overview_dark 共 35 张）
+  src/test/screenshots/: Roborazzi 截图基线（alarm_list_headphone_dark、alarm_list_no_headphone_dark、alarm_list_degraded_dark、alarm_list_storage_error_dark、alarm_list_empty_dark、alarm_list_ringing_dark、alarm_list_ringing_scrolled_bottom_dark、alarm_edit_new_dark、alarm_edit_advanced_dark、alarm_edit_light_wake_dark、permission_guide_dark、permission_guide_all_granted_dark、ringing_headphone_dark、ringing_vibrate_dark、ringing_speaker_dark、ringing_snooze_dark、ringing_hold_progress_dark、ringing_light_wake_bright_dark、ringing_light_wake_speaker_dark、ringing_light_wake_snooze_dark、ringing_light_wake_hold_progress_dark、light_wake_early_dark、light_wake_mid_dark、light_wake_full_dark、trial_countdown_dark、trial_simulating_dark、trial_finished_dark、event_log_dark、update_banner_available_dark、update_banner_downloading_dark、update_banner_waiting_wifi_dark、update_banner_error_dark、update_banner_ready_dark、update_settings_card_dark、settings_dark、component_overview_dark 共 36 张）
 
 protocol: 变更时更新此头部，然后检查 CLAUDE.md

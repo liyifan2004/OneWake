@@ -135,6 +135,22 @@ class AlarmRingingServiceTest {
     }
 
     @Test
+    fun service_records_first_speaker_started_timestamp_when_fallback_output_starts() {
+        val alarm = repeatingAlarm("svc-speaker-ts")
+        container.alarmRepository.saveAll(listOf(alarm))
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_START, alarm.id), 0, 1)
+        assertNull(container.sessionStore.activeRingingSession()?.speakerStartedAtMillis)
+
+        val before = System.currentTimeMillis()
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_DEADLINE, alarm.id), 0, 1)
+        val after = System.currentTimeMillis()
+
+        val startedAt = container.sessionStore.activeRingingSession()?.speakerStartedAtMillis
+        assertNotNull(startedAt)
+        assertTrue("首次外放时间戳应在服务起算：$startedAt", startedAt == null || startedAt in before..after)
+    }
+
+    @Test
     fun r12_deadline_without_active_session_escalates_fallback_alarm() {
         val alarm = repeatingAlarm("svc-deadline")
         container.alarmRepository.saveAll(listOf(alarm))

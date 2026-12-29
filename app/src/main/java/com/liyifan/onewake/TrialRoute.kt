@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/Alarm/Mode/RouteState、AlarmOutputController、appContainer()、TrialScreen、系统路由广播与 Lifecycle
-// [OUTPUT]: 提供 TrialRoute 可组合函数：驱动 TrialSession 的 10 秒倒计时、试跑与结束清理；ON_STOP 进入后台即停止试跑并返回
-// [POS]: app 模块的试跑界面宿主。监听路由广播转交 TrialSession，返回或进入后台时清理输出并恢复音量，按阶段渲染 TrialScreen。
+// [OUTPUT]: 提供 TrialRoute 可组合函数：驱动 TrialSession 的 10 秒倒计时、试跑预测通道刷新、10 秒自动结束与清理；ON_STOP 进入后台即停止试跑并返回
+// [POS]: app 模块的试跑界面宿主。倒计时与试跑阶段监听路由广播以刷新预测通道并转交 TrialSession，10 秒试跑后自动结束，返回或进入后台时清理输出并恢复音量，按阶段渲染 TrialScreen。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -40,7 +40,7 @@ fun TrialRoute(alarm: Alarm, onExit: () -> Unit) {
     StopTrialOnBackground(session = session, onStopped = currentOnExit)
 
     DisposableEffect(session, session.phase) {
-        if (session.phase != TrialPhase.SIMULATING) {
+        if (session.phase == TrialPhase.FINISHED) {
             return@DisposableEffect onDispose { }
         }
         val receiver = object : BroadcastReceiver() {
@@ -95,6 +95,7 @@ fun TrialRoute(alarm: Alarm, onExit: () -> Unit) {
             session.cleanup()
             currentOnExit()
         },
+        predictedChannel = session.predictedChannel,
     )
 }
 
