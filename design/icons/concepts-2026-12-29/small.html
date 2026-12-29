@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><title>OneWake 图标 · 小尺寸栅格</title>
+<style>
+  body { margin:0; padding:26px 30px; background:#F6F1E8; font-family:"PingFang SC",sans-serif; color:#2A221C; zoom:2.2; }
+  h1 { font-size:15px; margin:0 0 4px; }
+  p { font-size:9px; color:#7A6A5C; margin:0 0 14px; }
+  table { border-collapse:collapse; }
+  th { text-align:left; font-size:11px; font-weight:600; padding:6px 14px 6px 0; white-space:nowrap; }
+  td { padding:0 8px 0 0; }
+  .cell { background:#F6F1E8; padding:0 0 0 0; }
+  .cell.dark { background:#050505; padding:0; }
+  .tile { background:#14110F; border-radius:22.37%; overflow:hidden; display:block; }
+  .tile.mono { background:#E8DED0; }
+  .tile.mono svg { filter:brightness(0) invert(1); }
+  .tile svg { width:100%; height:100%; display:block; }
+  .tag { display:inline-block; width:14px; height:14px; line-height:14px; text-align:center; background:#2A221C; color:#EDE3D6; border-radius:4px; font-size:8px; margin-right:5px; vertical-align:1px; }
+  .cell.dark .tile { margin:0; }
+</style></head><body>
+<h1>小尺寸栅格 · 48 / 24（浅底、深底、单色剪影）</h1>
+<p>左两列＝浅色桌面；中两列＝深色壁纸（#050505）；右列＝单色剪影（亮度 0 反相，粗测，实心内填会并成一片）</p>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+  <!-- A 现状：耳机 + 闹钟 -->
+  <symbol id="f-A" viewBox="0 0 512 512">
+    <path d="M109 240 A147 147 0 0 1 403 240" fill="none" stroke="#F2B36B" stroke-width="23" stroke-linecap="round"/>
+    <rect x="78" y="236" width="62" height="120" rx="28" fill="#F2B36B"/>
+    <rect x="372" y="236" width="62" height="120" rx="28" fill="#F2B36B"/>
+    <circle cx="256" cy="292" r="104" fill="#1E1A17" stroke="#F2B36B" stroke-width="20.7"/>
+    <line x1="256" y1="292" x2="256" y2="226" stroke="#EDE3D6" stroke-width="18.4" stroke-linecap="round"/>
+    <line x1="256" y1="292" x2="300" y2="312" stroke="#EDE3D6" stroke-width="18.4" stroke-linecap="round"/>
+    <line x1="196" y1="382" x2="176" y2="420" stroke="#F2B36B" stroke-width="20.7" stroke-linecap="round"/>
+    <line x1="316" y1="382" x2="336" y2="420" stroke="#F2B36B" stroke-width="20.7" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- B 声波锁在两罩之间 -->
+  <symbol id="f-B" viewBox="0 0 512 512">
+    <path d="M109 240 A147 147 0 0 1 403 240" fill="none" stroke="#F2B36B" stroke-width="26" stroke-linecap="round"/>
+    <rect x="76" y="232" width="64" height="124" rx="30" fill="#F2B36B"/>
+    <rect x="372" y="232" width="64" height="124" rx="30" fill="#F2B36B"/>
+    <circle cx="256" cy="152" r="14" fill="#EDE3D6"/>
+    <g fill="#F2B36B">
+      <rect x="172" y="264" width="24" height="56" rx="12"/>
+      <rect x="208" y="236" width="24" height="112" rx="12"/>
+      <rect x="244" y="218" width="24" height="148" rx="12"/>
+      <rect x="280" y="244" width="24" height="96" rx="12"/>
+      <rect x="316" y="266" width="24" height="52" rx="12"/>
+    </g>
+  </symbol>
+
+  <!-- C 罩住的铃 -->
+  <symbol id="f-C" viewBox="0 0 512 512">
+    <path d="M92 396 H112 V320 A144 144 0 0 1 400 320 V396 H420" fill="none" stroke="#F2B36B" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M180 324 C180 272 200 240 256 226 C312 240 332 272 332 324 L362 356 H150 Z" fill="#EDE3D6"/>
+    <circle cx="256" cy="382" r="16" fill="#EDE3D6"/>
+  </symbol>
+
+  <!-- D 装盒的声波 -->
+  <symbol id="f-D" viewBox="0 0 512 512">
+    <rect x="132" y="132" width="248" height="248" rx="80" fill="#1E1A17" stroke="#F2B36B" stroke-width="24"/>
+    <g fill="#F2B36B">
+      <rect x="174" y="208" width="34" height="96" rx="17"/>
+      <rect x="239" y="181" width="34" height="150" rx="17"/>
+      <rect x="304" y="196" width="34" height="120" rx="17"/>
+    </g>
+  </symbol>
+
+  <!-- E 日出：只发光，不发声 -->
+  <symbol id="f-E" viewBox="0 0 512 512">
+    <path d="M166 322 A90 90 0 0 1 346 322 Z" fill="#F2B36B"/>
+    <rect x="132" y="322" width="248" height="26" rx="13" fill="#F2B36B"/>
+    <g stroke="#F2B36B" stroke-width="20" stroke-linecap="round">
+      <line x1="256" y1="196" x2="256" y2="168"/>
+      <line x1="176" y1="236" x2="156" y2="210"/>
+      <line x1="336" y1="236" x2="356" y2="210"/>
+    </g>
+  </symbol>
+
+  <!-- F 耳朵上的钟 -->
+  <symbol id="f-F" viewBox="0 0 512 512">
+    <path d="M322 152 C300 88 210 82 172 138 C136 192 154 258 194 296 C224 326 234 350 226 388"
+          fill="none" stroke="#EDE3D6" stroke-width="30" stroke-linecap="round"/>
+    <path d="M268 176 C250 148 208 156 204 194 C200 232 236 246 236 282"
+          fill="none" stroke="#EDE3D6" stroke-width="26" stroke-linecap="round"/>
+    <circle cx="306" cy="356" r="56" fill="#1E1A17" stroke="#F2B36B" stroke-width="22"/>
+    <line x1="306" y1="356" x2="306" y2="322" stroke="#EDE3D6" stroke-width="18" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- G 钟声不出圈 -->
+  <symbol id="f-G" viewBox="0 0 512 512">
+    <circle cx="256" cy="272" r="140" fill="#1E1A17" stroke="#F2B36B" stroke-width="28"/>
+    <path d="M186 196 A104 104 0 0 1 326 196" fill="none" stroke="#F2B36B" stroke-width="18" stroke-linecap="round"/>
+    <line x1="256" y1="272" x2="256" y2="204" stroke="#EDE3D6" stroke-width="22" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- H 夜里唯一亮的那点 -->
+  <mask id="crescent" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+    <rect width="512" height="512" fill="#fff"/>
+    <circle cx="318" cy="214" r="122" fill="#000"/>
+  </mask>
+  <symbol id="f-H" viewBox="0 0 512 512">
+    <circle cx="238" cy="256" r="148" fill="#EDE3D6" mask="url(#crescent)"/>
+    <circle cx="322" cy="244" r="30" fill="#F2B36B"/>
+  </symbol>
+
+  <!-- I O 里一点：声音不出圈 -->
+  <symbol id="f-I" viewBox="0 0 512 512">
+    <circle cx="256" cy="256" r="146" fill="none" stroke="#F2B36B" stroke-width="42"/>
+    <circle cx="256" cy="256" r="46" fill="#EDE3D6"/>
+  </symbol>
+
+  <!-- J 独醒之眼 -->
+  <symbol id="f-J" viewBox="0 0 512 512">
+    <path d="M96 256 Q256 92 416 256 Q256 420 96 256 Z" fill="none" stroke="#EDE3D6" stroke-width="26"/>
+    <circle cx="256" cy="256" r="54" fill="#F2B36B"/>
+    <circle cx="256" cy="256" r="20" fill="#14110F"/>
+  </symbol>
+
+  <!-- K 确认才算叫醒：对勾即钟针 -->
+  <symbol id="f-K" viewBox="0 0 512 512">
+    <circle cx="256" cy="256" r="142" fill="#1E1A17" stroke="#F2B36B" stroke-width="28"/>
+    <path d="M174 256 L230 310 L340 190" fill="none" stroke="#EDE3D6" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</defs></svg>
+<table><tr><th><span class="tag">A</span>现状·耳机闹钟</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-A"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-A"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-A"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-A"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-A"/></svg></div></div></td></tr><tr><th><span class="tag">B</span>声波锁在两罩之间</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-B"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-B"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-B"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-B"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-B"/></svg></div></div></td></tr><tr><th><span class="tag">C</span>罩住的铃</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-C"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-C"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-C"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-C"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-C"/></svg></div></div></td></tr><tr><th><span class="tag">D</span>装盒的声波</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-D"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-D"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-D"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-D"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-D"/></svg></div></div></td></tr><tr><th><span class="tag">E</span>日出·只发光</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-E"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-E"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-E"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-E"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-E"/></svg></div></div></td></tr><tr><th><span class="tag">F</span>耳朵上的钟</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-F"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-F"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-F"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-F"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-F"/></svg></div></div></td></tr><tr><th><span class="tag">G</span>钟声不出圈</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-G"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-G"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-G"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-G"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-G"/></svg></div></div></td></tr><tr><th><span class="tag">H</span>夜里唯一亮的那点</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-H"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-H"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-H"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-H"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-H"/></svg></div></div></td></tr><tr><th><span class="tag">I</span>O 里一点</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-I"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-I"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-I"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-I"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-I"/></svg></div></div></td></tr><tr><th><span class="tag">J</span>独醒之眼</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-J"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-J"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-J"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-J"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-J"/></svg></div></div></td></tr><tr><th><span class="tag">K</span>对勾即钟针</th><td><div class="cell "><div class="tile " style="width:48px;height:48px"><svg><use href="#f-K"/></svg></div></div></td><td><div class="cell "><div class="tile " style="width:24px;height:24px"><svg><use href="#f-K"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:48px;height:48px"><svg><use href="#f-K"/></svg></div></div></td><td><div class="cell dark"><div class="tile " style="width:24px;height:24px"><svg><use href="#f-K"/></svg></div></div></td><td><div class="cell mono"><div class="tile mono" style="width:48px;height:48px"><svg><use href="#f-K"/></svg></div></div></td></tr></table>
+</body></html>
