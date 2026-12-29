@@ -1,12 +1,9 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode/VolumePolicy、AlarmFormatting、AlarmSummaryText 与 ui/components 的 OneWakeCard/OneWakeSecondaryButton/OneWakeTextButton/OneWakeStatusChip
-// [OUTPUT]: 提供 BedtimeStatusCard 睡前状态卡（单行主信息：下一个闹钟时间 + 备注；芯片行：耳机/未连耳机 · 只震动、永不外放/兜底、音量增量或 ✓；降级提示；次按钮「试跑」），无启用闹钟时只显示一条提示并隐藏芯片行与禁用试跑
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode/VolumePolicy、AlarmFormatting、AlarmSummaryText 与 ui/components 的 OneWakeCard/OneWakeChipRow/OneWakeSecondaryButton/OneWakeTextButton/OneWakeStatusChip
+// [OUTPUT]: 提供 BedtimeStatusCard 睡前状态卡（单行主信息：下一个闹钟时间 + 备注；单行可横向滚动芯片行：耳机/未连耳机 · 只震动、永不外放/兜底、音量增量或 ✓，溢出时右侧渐隐；降级提示；次按钮「试跑」），无启用闹钟时只显示一条提示并隐藏芯片行与禁用试跑
 // [POS]: ui 包的首页顶部状态卡。实时路由与音量由 MainActivity 计算后传入；本文件只负责展示与回调；主信息为琥珀唯一主信息，状态芯片按安全/警戒/文字层级分色。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +20,7 @@ import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.rules.VolumePolicy
 import com.liyifan.onewake.ui.components.OneWakeCard
+import com.liyifan.onewake.ui.components.OneWakeChipRow
 import com.liyifan.onewake.ui.components.OneWakeSecondaryButton
 import com.liyifan.onewake.ui.components.OneWakeStatusChip
 import com.liyifan.onewake.ui.components.OneWakeTextButton
@@ -85,7 +83,6 @@ private fun NextAlarmLine(alarm: Alarm?) {
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusChipRow(
     connected: Boolean,
@@ -105,9 +102,9 @@ private fun StatusChipRow(
     val volumeChip = volumeChipText(percent = alarmVolumePercent, autoVolume = alarm.autoVolume)
     val volumeOk = alarmVolumePercent >= VolumePolicy.SAFE_ALARM_VOLUME_PERCENT
     val volumeColor = if (volumeOk) colors.safe else colors.textSecondary
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    OneWakeChipRow(
+        modifier = Modifier.fillMaxWidth(),
+        fadeColor = colors.surfaceCard,
     ) {
         OneWakeStatusChip(
             text = connectionChip,

@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、AlarmListScreen、AlarmListActions、BedtimeStatusUi 与 core 包 Alarm/Mode
-// [OUTPUT]: 提供损坏恢复测试（危险「重置数据」二次确认后回调）、首页顶栏仅标题与 48dp 设置图标、空状态内「新建闹钟」按钮且无 FAB、首页「正在响铃」卡测试（显示闹钟、语义点击需完整长按 1 秒才确认）、响铃态只保留响铃卡并隐藏状态卡/试跑/新建按钮、响铃卡贪睡与危险二次确认、非响铃滚动到底 FAB 不遮挡最后一张闹钟卡开关与列表卡三行摘要测试
+// [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、AlarmListScreen、AlarmListActions、BedtimeStatusUi、RingingNowCard.ringingStatusColor 与 core 包 Alarm/Mode/OutputChannel
+// [OUTPUT]: 提供损坏恢复测试（错误卡接管页面、唯一动作危险「重置数据」二次确认后回调）、首页顶栏仅标题与 48dp 设置图标、空态隐藏状态卡与「暂无启用的闹钟」且无 FAB、首页「正在响铃」卡测试（显示闹钟、语义点击需完整长按 1 秒才确认、状态词颜色随通道分级）、响铃态只保留响铃卡并隐藏状态卡/试跑/新建按钮、响铃卡贪睡与危险二次确认、非响铃滚动到底 FAB 不遮挡最后一张闹钟卡开关与列表卡三行摘要测试
 // [POS]: ui 组件测试。验证存储重置二次确认、首页顶栏与空状态新入口、首页响铃确认门槛与原子操作、响铃态信息降噪、列表底部留白与减字后的第三行摘要。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
+import com.liyifan.onewake.core.model.OutputChannel
+import com.liyifan.onewake.ui.theme.OneWakeDefaultColors
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -60,6 +63,10 @@ class AlarmListScreenTest {
             }
         }
 
+        composeRule.onNodeWithText("读取闹钟数据失败，已隔离损坏文件").assertIsDisplayed()
+        composeRule.onAllNodesWithText("暂无启用的闹钟").assertCountEquals(0)
+        composeRule.onAllNodesWithText("还没有闹钟").assertCountEquals(0)
+        composeRule.onAllNodesWithText("新建闹钟").assertCountEquals(0)
         composeRule.onNodeWithText("重置数据").performClick()
 
         assertEquals(0, resetCount)
@@ -67,6 +74,47 @@ class AlarmListScreenTest {
         composeRule.onNodeWithText("闹钟数据将被清空").assertIsDisplayed()
         composeRule.onNodeWithText("重置").performClick()
         assertEquals(1, resetCount)
+    }
+
+    @Test
+    fun no_enabled_alarm_hides_status_card_but_keeps_alarm_list() {
+        val disabledAlarm = Alarm(
+            id = "a-off",
+            hour = 6,
+            minute = 45,
+            days = emptySet(),
+            enabled = false,
+            label = "晨跑",
+            mode = Mode.STRICT_SILENT,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = listOf(disabledAlarm),
+                    status = BedtimeStatusUi(
+                        headphoneConnected = false,
+                        nextAlarm = null,
+                        alarmVolumePercent = 40,
+                        exactAlarmDegraded = false,
+                    ),
+                    actions = noOpActions(),
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("暂无启用的闹钟").assertCountEquals(0)
+        composeRule.onAllNodesWithText("试跑").assertCountEquals(0)
+        composeRule.onNodeWithText("06:45").assertIsDisplayed()
+        composeRule.onNodeWithText("晨跑").assertIsDisplayed()
+    }
+
+    @Test
+    fun ringing_status_color_grades_by_output_channel() {
+        val colors = OneWakeDefaultColors
+
+        assertEquals(colors.safe, ringingStatusColor(OutputChannel.HEADPHONE))
+        assertEquals(colors.textPrimary, ringingStatusColor(OutputChannel.VIBRATE))
+        assertEquals(colors.warning, ringingStatusColor(OutputChannel.SPEAKER))
     }
 
     @Test
@@ -146,7 +194,7 @@ class AlarmListScreenTest {
             }
         }
 
-        composeRule.onNode(hasScrollAction()).performScrollToIndex(2)
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
 
         composeRule.onNodeWithText("晨跑").assertIsDisplayed()
         val switches = composeRule.onAllNodesWithContentDescription("启用闹钟")
@@ -361,6 +409,8 @@ class AlarmListScreenTest {
         }
 
         composeRule.onNodeWithText("还没有闹钟").assertIsDisplayed()
+        composeRule.onAllNodesWithText("暂无启用的闹钟").assertCountEquals(0)
+        composeRule.onAllNodesWithText("试跑").assertCountEquals(0)
         composeRule.onAllNodesWithText("点右下角 + 新建闹钟").assertCountEquals(0)
         composeRule.onAllNodesWithContentDescription("新建闹钟").assertCountEquals(0)
         composeRule.onNodeWithText("新建闹钟").performClick()

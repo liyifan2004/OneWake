@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm、AlarmSummaryText、BedtimeStatusCard、ui/components 的 OneWakeCard/OneWakePrimaryButton/OneWakeDangerButton/OneWakeDangerConfirm/OneWakeSwitch/OneWakeTopBar/OneWakeTopBarAction 与 ui/theme 语义色
-// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶栏只留标题「独醒」与设置图标按钮；响铃态只保留滚动列表首项「正在响铃」卡（含贪睡与危险操作）、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态显示单行主信息状态卡、三行闹钟列表（关闭态整卡 50% 不透明度、底部留白 104dp 清开右下新建按钮）、空状态内「新建闹钟」主按钮与卡片化存储错误（危险「重置数据」+ 二次确认）
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/OutputChannel、AlarmSummaryText、BedtimeStatusCard、ui/components 的 OneWakeCard/OneWakePrimaryButton/OneWakeDangerButton/OneWakeDangerConfirm/OneWakeSwitch/OneWakeTopBar/OneWakeTopBarAction 与 ui/theme 语义色
+// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶栏只留标题「独醒」与设置图标按钮；响铃态只保留滚动列表首项「正在响铃」卡（状态词颜色随通道分级，含贪睡与危险操作）、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态无启用闹钟时隐藏状态卡，空列表只留「新建闹钟」主按钮（无 FAB），存储错误由错误卡接管页面（隐藏状态卡、空状态、列表与新建入口，唯一动作是危险「重置数据」+ 二次确认），否则显示单行主信息状态卡、三行闹钟列表（关闭态整卡 50% 不透明度、底部留白 104dp 清开右下新建按钮）
 // [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；事件记录与权限入口位于设置页，仅权限降级提示保留直达回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.ui.components.OneWakeCard
 import com.liyifan.onewake.ui.components.OneWakeDangerButton
 import com.liyifan.onewake.ui.components.OneWakeDangerConfirm
@@ -56,6 +57,7 @@ fun AlarmListScreen(
     modifier: Modifier = Modifier,
     storageError: String? = null,
     ringingAlarm: Alarm? = null,
+    ringingChannel: OutputChannel = OutputChannel.NONE,
     onConfirmRinging: () -> Unit = {},
     ringingSnoozeRemaining: Int = 0,
     onSnoozeRinging: () -> Unit = {},
@@ -64,6 +66,7 @@ fun AlarmListScreen(
     val ringingHome = ringingAlarm?.let { alarm ->
         RingingHomeUi(
             alarm = alarm,
+            channel = ringingChannel,
             snoozeRemaining = ringingSnoozeRemaining,
             onConfirm = onConfirmRinging,
             onSnooze = onSnoozeRinging,
@@ -74,7 +77,7 @@ fun AlarmListScreen(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            if (ringingHome == null && alarms.isNotEmpty()) {
+            if (ringingHome == null && alarms.isNotEmpty() && storageError == null) {
                 val addLabel = stringResource(R.string.home_add_alarm)
                 FloatingActionButton(
                     onClick = actions.onAdd,
@@ -111,36 +114,41 @@ private fun HomeContent(
 ) {
     Column(modifier = modifier) {
         HomeHeader(onOpenSettings = actions.onOpenSettings)
-        if (ringingHome != null) {
-            if (storageError != null) {
-                StorageErrorCard(storageError = storageError, onReset = actions.onResetStorage)
-            }
-            RingingHomeList(
-                alarms = alarms,
-                actions = actions,
-                ringingHome = ringingHome,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            BedtimeStatusCard(
-                status = status,
-                onOpenPermissions = actions.onOpenPermissions,
-                onStartTrial = actions.onStartTrial,
-            )
-            if (storageError != null) {
-                StorageErrorCard(storageError = storageError, onReset = actions.onResetStorage)
-            }
-            if (alarms.isEmpty()) {
-                EmptyAlarms(
-                    onAdd = actions.onAdd,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                AlarmList(
+        when {
+            ringingHome != null -> {
+                if (storageError != null) {
+                    StorageErrorCard(storageError = storageError, onReset = actions.onResetStorage)
+                }
+                RingingHomeList(
                     alarms = alarms,
                     actions = actions,
+                    ringingHome = ringingHome,
                     modifier = Modifier.weight(1f),
                 )
+            }
+            storageError != null -> {
+                StorageErrorCard(storageError = storageError, onReset = actions.onResetStorage)
+            }
+            else -> {
+                if (status.nextAlarm != null) {
+                    BedtimeStatusCard(
+                        status = status,
+                        onOpenPermissions = actions.onOpenPermissions,
+                        onStartTrial = actions.onStartTrial,
+                    )
+                }
+                if (alarms.isEmpty()) {
+                    EmptyAlarms(
+                        onAdd = actions.onAdd,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    AlarmList(
+                        alarms = alarms,
+                        actions = actions,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -148,6 +156,7 @@ private fun HomeContent(
 
 private data class RingingHomeUi(
     val alarm: Alarm,
+    val channel: OutputChannel,
     val snoozeRemaining: Int,
     val onConfirm: () -> Unit,
     val onSnooze: () -> Unit,
@@ -184,6 +193,7 @@ private fun RingingHomeList(
                 RingingNowCard(
                     alarm = ringingHome.alarm,
                     onConfirm = ringingHome.onConfirm,
+                    channel = ringingHome.channel,
                     snoozeMinutes = ringingHome.alarm.snoozeMinutes,
                     snoozeRemaining = ringingHome.snoozeRemaining,
                     canSnooze = ringingHome.snoozeRemaining > 0,

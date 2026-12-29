@@ -87,6 +87,19 @@ class OneWakeThemeTest {
     }
 
     @Test
+    fun dimmed_disabled_card_switch_off_state_stays_visible() {
+        val colors = OneWakeDefaultColors
+        val pageBackground = colors.surfaceBackground
+        val dimmedCard = blend(colors.surfaceCard, pageBackground, DISABLED_CARD_ALPHA)
+        val offThumb = blend(colors.textPrimary, pageBackground, DISABLED_CARD_ALPHA)
+        val offBorder = blend(colors.textSecondary, pageBackground, DISABLED_CARD_ALPHA)
+        val offTrack = blend(colors.textTertiary, pageBackground, DISABLED_CARD_ALPHA)
+        assertTrue("关闭态滑块对比度不足：${contrast(offThumb, dimmedCard)}", contrast(offThumb, dimmedCard) >= STATUS_CONTRAST_MIN)
+        assertTrue("关闭态描边对比度不足：${contrast(offBorder, dimmedCard)}", contrast(offBorder, dimmedCard) >= 2.0)
+        assertTrue("关闭态轨道对比度不足：${contrast(offTrack, dimmedCard)}", contrast(offTrack, dimmedCard) >= 1.5)
+    }
+
+    @Test
     fun motion_tokens_match_spec() {
         assertEquals(300, OneWakeMotion.PAGE_TRANSITION_MILLIS)
         assertEquals(100, OneWakeMotion.PRESS_MILLIS)
@@ -129,6 +142,7 @@ class OneWakeThemeTest {
     private companion object {
         const val PRIMARY_CONTRAST_MIN = 4.5
         const val STATUS_CONTRAST_MIN = 3.0
+        const val DISABLED_CARD_ALPHA = 0.5f
         const val FLOAT_DELTA = 0.0001f
         const val LUMINANCE_OFFSET = 0.05
         const val RED_WEIGHT = 0.2126

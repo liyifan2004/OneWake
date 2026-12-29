@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 androidx.compose.runtime.Composable、androidx.compose.ui.res.stringResource、R.string、update 包 UpdateSnapshot/UpdateStatus/UpdateErrorKind 与 java.util.Locale
-// [OUTPUT]: 提供 updateStatusText、updateBannerTitle、updateErrorText、updateBannerErrorText 文案函数与 formatUpdateBytes 字节格式化纯函数，覆盖 IDLE/AVAILABLE/DOWNLOADING/WAITING_WIFI/READY/ERROR 与全部错误分级
-// [POS]: ui 包的自动更新文案映射唯一来源。UpdateBanner、UpdateSettingsCard 与 UpdateReadyDialog 共用状态文案；横幅错误原因用单行短句，不重复「失败」词。
+// [OUTPUT]: 提供 updateStatusText、updateBannerTitle、updateErrorReason、updateErrorText、updateBannerErrorText 文案函数与 formatUpdateBytes 字节格式化纯函数，覆盖 IDLE/AVAILABLE/DOWNLOADING/WAITING_WIFI/READY/ERROR 与全部错误分级
+// [POS]: ui 包的自动更新文案映射唯一来源。UpdateBanner、UpdateSettingsCard 与 UpdateReadyDialog 共用状态文案；失败原因收敛为「网络 / 校验 / 存储」三类，不重复「失败」词。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -19,7 +19,7 @@ fun updateStatusText(snapshot: UpdateSnapshot): String = when (snapshot.status) 
     UpdateStatus.DOWNLOADING -> downloadProgressText(snapshot, R.string.update_status_downloading, R.string.update_status_downloading_unknown)
     UpdateStatus.WAITING_WIFI -> stringResource(R.string.update_status_waiting_wifi)
     UpdateStatus.READY -> stringResource(R.string.update_status_ready, snapshot.ready?.versionName ?: snapshot.availableVersion.orEmpty())
-    UpdateStatus.ERROR -> stringResource(R.string.update_status_error, updateErrorText(snapshot.errorKind))
+    UpdateStatus.ERROR -> stringResource(R.string.update_status_error, updateErrorReason(snapshot.errorKind))
 }
 
 @Composable
@@ -33,52 +33,36 @@ fun updateBannerTitle(snapshot: UpdateSnapshot): String = when (snapshot.status)
 }
 
 @Composable
-fun updateErrorText(kind: UpdateErrorKind?): String = stringResource(
+fun updateErrorReason(kind: UpdateErrorKind?): String = stringResource(
     when (kind) {
-        UpdateErrorKind.NETWORK_UNAVAILABLE -> R.string.update_error_network_unavailable
-        UpdateErrorKind.TIMEOUT -> R.string.update_error_timeout
-        UpdateErrorKind.CONNECTION_FAILED -> R.string.update_error_connection_failed
-        UpdateErrorKind.DOWNLOAD_FAILED -> R.string.update_error_download_failed
-        UpdateErrorKind.HTTP_RETRYABLE -> R.string.update_error_http_retryable
-        UpdateErrorKind.APK_EMPTY -> R.string.update_error_apk_empty
-        UpdateErrorKind.HTTP_FORBIDDEN -> R.string.update_error_http_forbidden
-        UpdateErrorKind.HTTP_NOT_FOUND -> R.string.update_error_http_not_found
-        UpdateErrorKind.HTTP_PERMANENT -> R.string.update_error_http_permanent
-        UpdateErrorKind.REDIRECT_INVALID -> R.string.update_error_redirect_invalid
-        UpdateErrorKind.INCOMPATIBLE_UNPARSEABLE,
-        UpdateErrorKind.INCOMPATIBLE_PACKAGE,
-        UpdateErrorKind.INCOMPATIBLE_VERSION_CODE,
-        UpdateErrorKind.INCOMPATIBLE_VERSION_NAME,
-        UpdateErrorKind.INCOMPATIBLE_SIGNATURE,
-        -> R.string.update_error_incompatible
-        UpdateErrorKind.INSTALL_FAILED -> R.string.update_error_install_failed
-        null -> R.string.update_error_http_permanent
-    },
-)
-
-@Composable
-fun updateBannerErrorText(kind: UpdateErrorKind?): String = stringResource(
-    when (kind) {
-        UpdateErrorKind.NETWORK_UNAVAILABLE -> R.string.update_error_network_unavailable
-        UpdateErrorKind.TIMEOUT -> R.string.update_error_timeout
-        UpdateErrorKind.CONNECTION_FAILED -> R.string.update_banner_error_connection
-        UpdateErrorKind.DOWNLOAD_FAILED -> R.string.update_banner_error_download
-        UpdateErrorKind.HTTP_RETRYABLE -> R.string.update_banner_error_server
+        UpdateErrorKind.NETWORK_UNAVAILABLE,
+        UpdateErrorKind.TIMEOUT,
+        UpdateErrorKind.CONNECTION_FAILED,
+        UpdateErrorKind.HTTP_RETRYABLE,
+        UpdateErrorKind.HTTP_FORBIDDEN,
+        UpdateErrorKind.HTTP_NOT_FOUND,
+        UpdateErrorKind.HTTP_PERMANENT,
+        UpdateErrorKind.REDIRECT_INVALID,
+        null,
+        -> R.string.update_error_reason_network
         UpdateErrorKind.APK_EMPTY,
         UpdateErrorKind.INCOMPATIBLE_UNPARSEABLE,
         UpdateErrorKind.INCOMPATIBLE_PACKAGE,
         UpdateErrorKind.INCOMPATIBLE_VERSION_CODE,
         UpdateErrorKind.INCOMPATIBLE_VERSION_NAME,
         UpdateErrorKind.INCOMPATIBLE_SIGNATURE,
-        -> R.string.update_banner_error_verify
-        UpdateErrorKind.HTTP_FORBIDDEN -> R.string.update_error_http_forbidden
-        UpdateErrorKind.HTTP_NOT_FOUND -> R.string.update_error_http_not_found
-        UpdateErrorKind.HTTP_PERMANENT -> R.string.update_banner_error_request
-        UpdateErrorKind.REDIRECT_INVALID -> R.string.update_error_redirect_invalid
-        UpdateErrorKind.INSTALL_FAILED -> R.string.update_error_install_failed
-        null -> R.string.update_banner_error_unknown
+        -> R.string.update_error_reason_verify
+        UpdateErrorKind.DOWNLOAD_FAILED,
+        UpdateErrorKind.INSTALL_FAILED,
+        -> R.string.update_error_reason_storage
     },
 )
+
+@Composable
+fun updateErrorText(kind: UpdateErrorKind?): String = updateErrorReason(kind)
+
+@Composable
+fun updateBannerErrorText(kind: UpdateErrorKind?): String = updateErrorReason(kind)
 
 fun formatUpdateBytes(bytes: Long): String {
     val safeBytes = bytes.coerceAtLeast(0L)

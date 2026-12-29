@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、update 包 UpdateSnapshot、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle 与 ui/theme 的 oneWakePressScale、ui 包 UpdateSettingsCard
-// [OUTPUT]: 提供 SettingsScreen 设置页纯展示组件：顶栏返回与标题「设置」；分组为权限（权限引导入口 + 缺失汇总）、软件更新（状态一致动作卡）、诊断（事件记录入口）、关于（版本与来源 GitHub 可点，回调打开系统浏览器，热区 ≥48dp）；系统返回键回到首页
+// [OUTPUT]: 提供 SettingsScreen 设置页纯展示组件：顶栏返回与标题「设置」；分组为权限（权限引导入口 + 缺失汇总）、软件更新（状态一致动作卡，版本号只在此卡显示）、诊断（事件记录入口）、关于（来源 GitHub 可点，回调打开系统浏览器，热区 ≥48dp）；系统返回键回到首页
 // [POS]: ui 包的设置页。MainActivity 提供更新快照、当前版本、检查中标志、缺失权限数与全部更新/权限/事件回调；本文件无网络与存储依赖。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -95,7 +95,7 @@ fun SettingsScreen(
                 )
             }
             DiagnosticsSection(onOpenEvents = onOpenEvents)
-            AboutSection(currentVersion = currentVersion, onOpenSource = onOpenSource)
+            AboutSection(onOpenSource = onOpenSource)
         }
     }
 }
@@ -129,13 +129,9 @@ private fun DiagnosticsSection(onOpenEvents: () -> Unit) {
 }
 
 @Composable
-private fun AboutSection(currentVersion: String, onOpenSource: () -> Unit) {
+private fun AboutSection(onOpenSource: () -> Unit) {
     SettingsGroup(title = stringResource(R.string.settings_group_about)) {
         OneWakeCard {
-            AboutRow(
-                label = stringResource(R.string.settings_about_version),
-                value = currentVersion,
-            )
             AboutSourceRow(
                 label = stringResource(R.string.settings_about_source),
                 value = stringResource(R.string.settings_about_source_value),
@@ -229,26 +225,6 @@ private fun AboutSourceRow(label: String, value: String, onClick: () -> Unit) {
                 style = MaterialTheme.typography.titleLarge,
             )
         }
-    }
-}
-
-@Composable
-private fun AboutRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            color = OneWakeTheme.colors.textSecondary,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            text = value,
-            color = OneWakeTheme.colors.textPrimary,
-            style = MaterialTheme.typography.bodyMedium,
-        )
     }
 }
 

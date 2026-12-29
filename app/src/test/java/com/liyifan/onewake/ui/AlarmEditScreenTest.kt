@@ -351,6 +351,9 @@ class AlarmEditScreenTest {
         val safetyGroupLeft = composeRule.onNodeWithText("兜底与安全").fetchSemanticsNode().boundsInRoot.left
         assertEquals(timeGroupLeft, wakeGroupLeft)
         assertEquals(timeGroupLeft, safetyGroupLeft)
+        val timeTextLeft = composeRule.onNodeWithText("07:30").fetchSemanticsNode().boundsInRoot.left
+        assertEquals("组标题左缘应与卡片 16dp 左缘对齐", 16f * density, timeGroupLeft, 1.5f)
+        assertEquals("组标题左缘应与卡片内容左缘相差 16dp 内边距", timeTextLeft - 16f * density, timeGroupLeft, 1.5f)
         composeRule.onAllNodesWithText("读取失败时自动回退内置渐强音。").assertCountEquals(0)
     }
 

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、UpdateBanner、update 包 UpdateSnapshot/UpdateStatus/UpdateErrorKind/UpdateReadyMarker 与 formatUpdateBytes
-// [OUTPUT]: 提供更新横幅五态文案、动作回调、左对齐、48dp 热区、下载已下载/总量、失败单行原因与字节格式化测试
+// [OUTPUT]: 提供更新横幅五态文案、动作回调、左对齐、48dp 热区、下载已下载/总量、失败单行原因收敛为网络/校验/存储与字节格式化测试
 // [POS]: ui 组件测试。验证 10-设计改版规格 §5.8 的更新横幅五态统一与下载/失败展示。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -203,7 +203,8 @@ class UpdateBannerTest {
         }
 
         val title = composeRule.onNodeWithText("更新失败").fetchSemanticsNode().boundsInRoot
-        composeRule.onNodeWithText("下载中断").assertIsDisplayed()
+        composeRule.onNodeWithText("存储").assertIsDisplayed()
+        composeRule.onAllNodesWithText("下载中断").assertCountEquals(0)
         composeRule.onAllNodesWithText("下载失败").assertCountEquals(0)
         composeRule.onAllNodesWithText("失败", substring = true).assertCountEquals(1)
         val action = composeRule.onNodeWithText("重试").fetchSemanticsNode().boundsInRoot
@@ -217,7 +218,15 @@ class UpdateBannerTest {
     fun error_reason_covers_network_and_verification_kinds() {
         setBanner(UpdateSnapshot(status = UpdateStatus.ERROR, errorKind = UpdateErrorKind.NETWORK_UNAVAILABLE))
         composeRule.onNodeWithText("更新失败").assertIsDisplayed()
-        composeRule.onNodeWithText("网络不可用").assertIsDisplayed()
+        composeRule.onNodeWithText("网络").assertIsDisplayed()
+        composeRule.onAllNodesWithText("失败", substring = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun verification_failure_reason_uses_verify_wording() {
+        setBanner(UpdateSnapshot(status = UpdateStatus.ERROR, errorKind = UpdateErrorKind.INCOMPATIBLE_SIGNATURE))
+        composeRule.onNodeWithText("更新失败").assertIsDisplayed()
+        composeRule.onNodeWithText("校验").assertIsDisplayed()
         composeRule.onAllNodesWithText("失败", substring = true).assertCountEquals(1)
     }
 

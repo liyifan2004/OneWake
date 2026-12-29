@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Foundation/Material3/animation、ui/theme 的 OneWakeTheme/OneWakeMotion/rememberReducedMotion、pointerInput 手势与语义 API
-// [OUTPUT]: 提供 OneWakeSlider（去刻度点、4dp 轨道、24dp 圆形 thumb、当前值显示在右侧标签）、OneWakeSwitch（视觉 52x32、触控热区 52x48、150ms 过渡）与 OneWakeTextField（无描边填充式输入框，可传入容器色以适配卡片内）
+// [OUTPUT]: 提供 OneWakeSlider（去刻度点、4dp 轨道、24dp 圆形 thumb、当前值显示在右侧标签）、OneWakeSwitch（视觉 52x32、触控热区 52x48、150ms 过渡，关闭态用文字次色描边 + 文字弱色轨道 + 文字主色滑块，在 50% 降暗卡片上仍可辨）与 OneWakeTextField（无描边填充式输入框，可传入容器色以适配卡片内）
 // [POS]: ui/components 的表单控件（10-设计改版规格 §3）。滑杆最小位置保持品牌色 thumb 避免看似禁用；开关与输入框遵守 48dp 热区与语义角色。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
@@ -237,8 +237,8 @@ fun OneWakeSwitch(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(SWITCH_WIDTH, SWITCH_HEIGHT)) {
-            val trackColor = lerp(colors.surfaceControl, colors.brand, progress)
-            val borderColor = lerp(colors.surfaceBorder, Color.Transparent, progress)
+            val trackColor = lerp(colors.textTertiary, colors.brand, progress)
+            val borderColor = lerp(colors.textSecondary, Color.Transparent, progress)
             drawRoundRect(
                 color = trackColor,
                 cornerRadius = CornerRadius(size.height / 2f),
@@ -257,7 +257,7 @@ fun OneWakeSwitch(
             val startCenterX = margin + minRadius
             val endCenterX = size.width - margin - maxRadius
             val centerX = lerpFloat(startCenterX, endCenterX, progress)
-            val thumbColor = lerp(colors.textSecondary, colors.onBrand, progress)
+            val thumbColor = lerp(colors.textPrimary, colors.onBrand, progress)
             drawCircle(
                 color = thumbColor,
                 radius = thumbRadius,

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、TrialScreen、TrialPhase、core 包 Alarm/Mode/OutputChannel
-// [OUTPUT]: 提供试跑页倒计时环形进度、预测文案（耳机响/只震动）、合并重复文案、取消次按钮 48dp、说明非按钮、试跑中无手动结束按钮与完成态返回测试
+// [OUTPUT]: 提供试跑页倒计时环形进度、预测文案（耳机响/只震动）、合并重复文案、取消次按钮 48dp、说明非按钮、试跑中仅提供「取消」次按钮（无手动结束按钮）与完成态「返回」文字按钮测试
 // [POS]: ui 组件测试。验证 10-设计改版规格 §5.9 的试跑文案收敛、预测、自动结束与按钮层级。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -95,15 +95,18 @@ class TrialScreenTest {
     }
 
     @Test
-    fun simulating_state_has_no_manual_finish_button() {
+    fun simulating_state_offers_cancel_instead_of_manual_finish() {
+        var exits = 0
+        var density = 1f
         composeRule.setContent {
+            density = LocalDensity.current.density
             OneWakeTheme {
                 TrialScreen(
                     phase = TrialPhase.SIMULATING,
                     secondsLeft = 0,
                     channel = OutputChannel.VIBRATE,
                     alarm = alarm,
-                    onExit = {},
+                    onExit = { exits++ },
                     predictedChannel = OutputChannel.VIBRATE,
                 )
             }
@@ -113,10 +116,14 @@ class TrialScreenTest {
         composeRule.onNodeWithText("只震动，不出声").assertIsDisplayed()
         composeRule.onAllNodesWithText("结束试跑").assertCountEquals(0)
         composeRule.onAllNodesWithText("试跑", substring = true).assertCountEquals(2)
+        val cancel = composeRule.onNodeWithText("取消").fetchSemanticsNode().boundsInRoot
+        assertTrue("试跑中取消次按钮热区不足：$cancel", cancel.height >= 48f * density - 1f)
+        composeRule.onNodeWithText("取消").performClick()
+        assertEquals(1, exits)
     }
 
     @Test
-    fun finished_state_returns_via_secondary_button() {
+    fun finished_state_returns_via_text_button() {
         var exits = 0
         var density = 1f
         composeRule.setContent {
@@ -135,7 +142,7 @@ class TrialScreenTest {
 
         composeRule.onNodeWithText("试跑完成").assertIsDisplayed()
         val back = composeRule.onNodeWithText("返回").fetchSemanticsNode().boundsInRoot
-        assertTrue("返回按钮热区不足：$back", back.height >= 48f * density - 1f)
+        assertTrue("返回文字按钮热区不足：$back", back.height >= 48f * density - 1f)
         composeRule.onNodeWithText("返回").performClick()
         assertEquals(1, exits)
     }

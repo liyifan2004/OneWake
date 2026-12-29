@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、EventLogScreen、core 包 Alarm/RecordedEvent
-// [OUTPUT]: 提供按闹钟筛选（全部/指定闹钟）与「清空记录」确认对话框回调测试
+// [OUTPUT]: 提供按闹钟筛选（全部/指定闹钟）、紧凑行距与术语本地化、分隔线左缘与行内文字对齐（16dp）、顶栏无描边「清空记录」热区与确认对话框回调测试
 // [POS]: ui 组件测试。验证事件记录页筛选只显示目标闹钟事件，清空必须经确认。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -7,6 +7,7 @@ package com.liyifan.onewake.ui
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -104,6 +105,14 @@ class EventLogScreenTest {
         val rowTwo = composeRule.onNodeWithText("外放兜底").fetchSemanticsNode().boundsInRoot
         val rowPitch = rowTwo.top - rowOne.top
         assertTrue("紧凑行距应 ≤ 64dp：${rowPitch / density}dp", rowPitch <= 64f * density)
+
+        val rowTime = composeRule.onNodeWithText(formatEventTime(3_000L)).fetchSemanticsNode().boundsInRoot
+        val divider = composeRule.onAllNodesWithTag(EVENT_DIVIDER_TAG)[0].fetchSemanticsNode().boundsInRoot
+        assertEquals("分隔线左缘应与行内时间文字同左缘", rowTime.left, divider.left, 1f)
+        assertTrue(
+            "行内文字与分隔线左缘应为 16dp：文字 ${rowTime.left / density}dp，分隔线 ${divider.left / density}dp",
+            kotlin.math.abs(rowTime.left - 16f * density) <= 1.5f * density,
+        )
     }
 
     @Test

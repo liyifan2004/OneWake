@@ -88,17 +88,17 @@ class StringsTest {
             R.string.trial_simulating_title,
             R.string.trial_finished_title,
             R.string.events_clear,
-            R.string.update_banner_error_connection,
-            R.string.update_banner_error_download,
-            R.string.update_banner_error_server,
-            R.string.update_banner_error_verify,
-            R.string.update_banner_error_request,
-            R.string.update_banner_error_unknown,
+            R.string.update_error_reason_network,
+            R.string.update_error_reason_verify,
+            R.string.update_error_reason_storage,
         ).map { context.getString(it) }
 
         assertFalse(texts.any { it.contains("（") || it.contains("(") })
         assertTrue(texts.all { copyLength(it) <= MAX_SHORT_COPY_LENGTH })
         assertEquals("贪睡次数上限", context.getString(R.string.edit_snooze_max))
+        assertEquals("网络", context.getString(R.string.update_error_reason_network))
+        assertEquals("校验", context.getString(R.string.update_error_reason_verify))
+        assertEquals("存储", context.getString(R.string.update_error_reason_storage))
         assertEquals("外放兜底", eventTypeLabel("DEADLINE_ESCALATED"))
     }
 

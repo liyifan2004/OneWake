@@ -45,6 +45,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.model.RouteState
 import com.liyifan.onewake.core.storage.RecordedEvent
 import com.liyifan.onewake.core.storage.StorageException
@@ -76,6 +77,7 @@ import com.liyifan.onewake.update.UpdateSnapshot
 
 class MainActivity : ComponentActivity() {
     private var refreshTick by mutableIntStateOf(0)
+    private var ringingChannel by mutableStateOf<OutputChannel?>(null)
     private var routeReceiverRegistered = false
     private val store: OneWakeViewModel by lazy {
         val factory = object : ViewModelProvider.Factory {
@@ -87,6 +89,9 @@ class MainActivity : ComponentActivity() {
 
     private val routeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AlarmIntents.ACTION_RING_STATE_CHANGED) {
+                ringingChannel = parseRingChannel(intent.getStringExtra(AlarmIntents.EXTRA_CHANNEL)) ?: ringingChannel
+            }
             refreshTick++
         }
     }
@@ -112,6 +117,7 @@ class MainActivity : ComponentActivity() {
                     container = appContainer(),
                     store = store,
                     refreshTick = refreshTick,
+                    ringingChannel = ringingChannel,
                     callbacks = AppCallbacks(
                         permission = permissionCallbacks,
                         ringing = ringingCallbacks,
@@ -391,6 +397,7 @@ private class OneWakeViewModel(
 private data class HomeUi(
     val nextAlarm: Alarm?,
     val ringingAlarm: Alarm?,
+    val ringingChannel: OutputChannel,
     val ringingSnoozeRemaining: Int,
     val headphoneConnected: Boolean,
     val headphoneDeviceName: String?,
@@ -406,7 +413,12 @@ private data class UpdateOverlayState(
 )
 
 @Composable
-private fun rememberHomeUi(container: AppContainer, store: OneWakeViewModel, refreshTick: Int): HomeUi {
+private fun rememberHomeUi(
+    container: AppContainer,
+    store: OneWakeViewModel,
+    refreshTick: Int,
+    broadcastRingingChannel: OutputChannel?,
+): HomeUi {
     val context = LocalContext.current
     val nextAlarm = remember(store.alarms, refreshTick) { nextEnabledAlarm(store.alarms) }
     val ringingAlarm = remember(store.alarms, refreshTick) {
@@ -430,11 +442,22 @@ private fun rememberHomeUi(container: AppContainer, store: OneWakeViewModel, ref
     val headphoneDeviceName = remember(refreshTick, bluetoothAsSpeaker) {
         container.routeDetector.currentHeadphoneDeviceName(bluetoothAsSpeaker)
     }
+    val ringingChannel = remember(refreshTick, ringingAlarm, broadcastRingingChannel) {
+        val reported = broadcastRingingChannel?.takeIf { it != OutputChannel.NONE }
+        when {
+            ringingAlarm == null -> OutputChannel.NONE
+            reported != null -> reported
+            container.routeDetector.currentRoute(ringingAlarm.bluetoothDevicesAreSpeakers) == RouteState.HEADPHONE ->
+                OutputChannel.HEADPHONE
+            else -> OutputChannel.VIBRATE
+        }
+    }
     val volumePercent = remember(refreshTick) { currentAlarmVolumePercent(context) }
     val exactAlarmDegraded = remember(refreshTick) { container.scheduler.isExactAlarmDegraded() }
     return HomeUi(
         nextAlarm = nextAlarm,
         ringingAlarm = ringingAlarm,
+        ringingChannel = ringingChannel,
         ringingSnoozeRemaining = ringingSnoozeRemaining,
         headphoneConnected = headphoneConnected,
         headphoneDeviceName = headphoneDeviceName,
@@ -474,10 +497,11 @@ private fun OneWakeRoot(
     container: AppContainer,
     store: OneWakeViewModel,
     refreshTick: Int,
+    ringingChannel: OutputChannel?,
     callbacks: AppCallbacks,
 ) {
     val context = LocalContext.current
-    val home = rememberHomeUi(container, store, refreshTick)
+    val home = rememberHomeUi(container, store, refreshTick, ringingChannel)
     val updateUi = rememberUpdateOverlayState(container, refreshTick, isRinging = home.ringingAlarm != null)
     LaunchedEffect(refreshTick) { store.loadAndReschedule() }
     val screenUi = ScreenHostUi(
@@ -538,6 +562,7 @@ private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
             ),
             storageError = store.storageError,
             ringingAlarm = home.ringingAlarm,
+            ringingChannel = home.ringingChannel,
             onConfirmRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onConfirm) },
             ringingSnoozeRemaining = home.ringingSnoozeRemaining,
             onSnoozeRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onSnooze) },
@@ -677,6 +702,8 @@ private fun loadEvents(container: AppContainer): EventLogLoad = try {
 } catch (_: StorageException) {
     EventLogLoad(events = emptyList(), failed = true)
 }
+
+private fun parseRingChannel(name: String?): OutputChannel? = OutputChannel.entries.firstOrNull { it.name == name }
 
 private fun currentAlarmVolumePercent(context: Context): Int {
     val audioManager = context.getSystemService(AudioManager::class.java)

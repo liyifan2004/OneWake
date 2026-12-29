@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 RecordedEvent/Alarm、ui/components 的 OneWakeTopBar/OneWakeChipRow/OneWakeChip/OneWakeDangerButton/OneWakeDangerConfirm 与 ui/theme 的 OneWakeTheme 语义色、java.time
-// [OUTPUT]: 提供 EventLogScreen 事件记录页（顶栏返回箭头 + 危险样式「清空记录」二次确认、横向滚动渐隐筛选芯片、紧凑事件列表：每行时间 + 事件 + 闹钟并分色与术语本地化）、alarmDisplayName、formatEventTime、eventTypeLabel、eventDetailLabel 与 eventTone
+// [OUTPUT]: 提供 EventLogScreen 事件记录页（顶栏返回箭头 + 低重量无描边警戒色文字按钮「清空记录」二次确认、横向滚动渐隐筛选芯片、紧凑事件列表：每行时间 + 事件 + 闹钟并分色与术语本地化，分隔线与行内文字共用 16dp 左内边距）、alarmDisplayName、formatEventTime、eventTypeLabel、eventDetailLabel 与 eventTone
 // [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入，同时传入当前闹钟用于筛选与把 alarmId 显示为时间 + 备注；清空由外部回调执行。正常事件用文字主色，降级与异常用警戒色，试跑用文字次色。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -113,6 +114,8 @@ private fun EventLogHeader(
                         dismissLabel = stringResource(R.string.events_cancel),
                     ),
                     onConfirmed = onClear,
+                    bordered = false,
+                    horizontalPadding = TOP_BAR_ACTION_HORIZONTAL_PADDING,
                 )
             }
         } else {
@@ -163,12 +166,18 @@ private fun EventLogList(events: List<RecordedEvent>, alarms: List<Alarm>) {
     val dividerColor = OneWakeTheme.colors.surfaceBorder
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
     ) {
         itemsIndexed(events) { index, event ->
             EventLogRow(event = event, alarms = alarms)
             if (index < events.lastIndex) {
-                HorizontalDivider(color = dividerColor, thickness = 1.dp)
+                HorizontalDivider(
+                    color = dividerColor,
+                    thickness = 1.dp,
+                    modifier = Modifier
+                        .padding(horizontal = LIST_HORIZONTAL_PADDING)
+                        .testTag(EVENT_DIVIDER_TAG),
+                )
             }
         }
     }
@@ -183,6 +192,7 @@ private fun EventLogRow(event: RecordedEvent, alarms: List<Alarm>) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = LIST_HORIZONTAL_PADDING)
             .padding(vertical = ROW_VERTICAL_PADDING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -288,6 +298,9 @@ private val VOLUME_DETAIL_PATTERN = Regex("\\bto=(\\d+)\\b")
 
 private const val SHORT_ALARM_ID_LENGTH = 8
 private const val TRIAL_FALLBACK_LABEL = "试跑事件"
+internal const val EVENT_DIVIDER_TAG = "event_log_divider"
+private val LIST_HORIZONTAL_PADDING = 16.dp
+private val TOP_BAR_ACTION_HORIZONTAL_PADDING = 12.dp
 private val TIME_COLUMN_WIDTH = 88.dp
 private val COLUMN_GAP = 8.dp
 private val ALARM_COLUMN_MAX_WIDTH = 112.dp

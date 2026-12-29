@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Foundation/Material3、ui/theme 的 OneWakeTheme 与 oneWakePressScale、Compose runtime 状态
-// [OUTPUT]: 提供按钮四档组件：OneWakePrimaryButton（实心琥珀 56dp）、OneWakeSecondaryButton（描边 48dp，可传入亮底配色）、OneWakeTextButton（无容器热区 ≥48dp，可传入横向内边距实现卡片内同左缘）、OneWakeDangerButton（警戒色描边 48dp，可传入亮底触发色，始终经 OneWakeDangerConfirm 二次确认对话框）
+// [OUTPUT]: 提供按钮四档组件：OneWakePrimaryButton（实心琥珀 56dp）、OneWakeSecondaryButton（描边 48dp，可传入亮底配色）、OneWakeTextButton（无容器热区 ≥48dp，可传入横向内边距实现卡片内同左缘）、OneWakeDangerButton（警戒色描边 48dp，可传亮底触发色、无描边低重量形态与横向内边距，始终经 OneWakeDangerConfirm 二次确认对话框）
 // [POS]: ui/components 的按钮层级实现（10-设计改版规格 §2）。所有按钮统一缩进与最小 48dp 热区，按压反馈 100ms scale 0.98；危险动作必须确认后才调用回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
@@ -122,6 +122,8 @@ fun OneWakeDangerButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     buttonColor: Color = OneWakeTheme.colors.warning,
+    bordered: Boolean = true,
+    horizontalPadding: Dp = BUTTON_HORIZONTAL_PADDING,
 ) {
     var showConfirm by remember { mutableStateOf(false) }
     val colors = OneWakeTheme.colors
@@ -133,9 +135,13 @@ fun OneWakeDangerButton(
         style = ActionButtonStyle(
             containerColor = Color.Transparent,
             contentColor = if (enabled) buttonColor else colors.textTertiary,
-            borderColor = if (enabled) buttonColor else colors.surfaceBorder,
+            borderColor = when {
+                !bordered -> null
+                enabled -> buttonColor
+                else -> colors.surfaceBorder
+            },
             height = SECONDARY_BUTTON_HEIGHT,
-            horizontalPadding = BUTTON_HORIZONTAL_PADDING,
+            horizontalPadding = horizontalPadding,
         ),
     )
     if (showConfirm) {

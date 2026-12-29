@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、BedtimeStatusCard、BedtimeStatusUi、core 包 Alarm/Mode 与 R.string
-// [OUTPUT]: 提供状态卡测试：无启用闹钟单条提示、单行主信息（07:30 起床、无睡前状态标题与重复行）、非全宽次按钮试跑回调、耳机设备名芯片、兜底/永不外放芯片、音量调高芯片与未连耳机芯片
+// [OUTPUT]: 提供状态卡测试：无启用闹钟单条提示、单行主信息（07:30 起床、无睡前状态标题与重复行）、单行不换行芯片行、非全宽次按钮试跑回调、耳机设备名芯片、兜底/永不外放芯片、音量调高芯片与未连耳机芯片
 // [POS]: ui 组件测试。用 Robolectric 加载真实字符串资源断言状态卡压缩后的单行主信息、芯片行与次按钮形态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -87,6 +87,11 @@ class BedtimeStatusCardTest {
         composeRule.onAllNodesWithText("耳机 · AirPods").assertCountEquals(1)
         composeRule.onAllNodesWithText("兜底 7:40").assertCountEquals(1)
         composeRule.onAllNodesWithText("音量 40→60%").assertCountEquals(1)
+        val connectionTop = composeRule.onNodeWithText("耳机 · AirPods").fetchSemanticsNode().boundsInRoot.top
+        val ruleTop = composeRule.onNodeWithText("兜底 7:40").fetchSemanticsNode().boundsInRoot.top
+        val volumeTop = composeRule.onNodeWithText("音量 40→60%").fetchSemanticsNode().boundsInRoot.top
+        assertEquals("芯片应保持单行不换行", connectionTop, ruleTop, 1f)
+        assertEquals("芯片应保持单行不换行", connectionTop, volumeTop, 1f)
         composeRule.onAllNodesWithText("仍未确认", substring = true).assertCountEquals(0)
     }
 
