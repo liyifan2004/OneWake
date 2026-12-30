@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 OneWakeDefaultColors、OneWakeMotion、ui/components 的 switchTrackColor/switchThumbColor、ui 包的 ringingPalette/lightBackgroundColor/lightContentColor/lightSecondaryColor 与 androidx.compose.ui.graphics.Color
-// [OUTPUT]: 提供设计系统底座契约测试：语义色值与 10-设计改版规格 §1 一致、开关 ON 琥珀/OFF #3A3530+#A39B90/禁用置灰与芯片选中态对比度达标、主按钮文字与状态色对比度达标、响铃页暗/亮两套主按钮边界与状态色对比度达标、光唤醒两端文字对比度达标、动效时长与按压缩放与 §4 一致
+// [OUTPUT]: 提供设计系统底座契约测试：语义色值与 10-设计改版规格 §1 一致、开关 ON 琥珀/OFF #3A3530+#A39B90/禁用置灰与芯片选中态对比度达标、主按钮文字与状态色对比度达标、响铃页暗/亮两套主按钮边界与状态色对比度达标、光唤醒两端文字对比度达标、M18/M19 对比度实测（保存/弹窗取消确定/严格静音说明/占位/试跑/事件警戒/禁用）与动效时长与按压缩放与 §4 一致
 // [POS]: ui/theme 的 token 回归测试。把规格中的颜色、对比度与动效数值固定为可执行断言，防止后续改版漂移。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.theme
@@ -135,9 +135,32 @@ class OneWakeThemeTest {
         assertTrue("50% 降暗卡片开关球对比度不足：$dimmedRatio", dimmedRatio >= 2.0)
     }
 
-    private fun reportContrast(label: String, foreground: Color, background: Color, minimum: Double) {
+    @Test
+    fun m19_contrast_measurements_meet_spec() {
+        val colors = OneWakeDefaultColors
+        reportContrast("save_onbrand_on_brand", colors.onBrand, colors.brand, PRIMARY_CONTRAST_MIN, "M19CONTRAST")
+        reportContrast("dialog_cancel_secondary_on_surfaceControl", colors.textSecondary, colors.surfaceControl, PRIMARY_CONTRAST_MIN, "M19CONTRAST")
+        reportContrast("dialog_cancel_secondary_on_surfaceCard", colors.textSecondary, colors.surfaceCard, PRIMARY_CONTRAST_MIN, "M19CONTRAST")
+        reportContrast("dialog_confirm_brand_on_surfaceControl", colors.brand, colors.surfaceControl, PRIMARY_CONTRAST_MIN, "M19CONTRAST")
+        reportContrast("dialog_confirm_brand_on_surfaceCard", colors.brand, colors.surfaceCard, PRIMARY_CONTRAST_MIN, "M19CONTRAST")
+        reportContrast("strict_note_secondary_on_card", colors.textSecondary, colors.surfaceCard, PRIMARY_CONTRAST_MIN, "M19CONTRAST")
+        reportContrast("remark_placeholder_tertiary_on_surfaceControl", colors.textTertiary, colors.surfaceControl, 2.0, "M19CONTRAST")
+        reportContrast("trial_countdown_brand_on_background", colors.brand, colors.surfaceBackground, PRIMARY_CONTRAST_MIN, "M19CONTRAST")
+        reportContrast("trial_copy_secondary_on_background", colors.textSecondary, colors.surfaceBackground, PRIMARY_CONTRAST_MIN, "M19CONTRAST")
+        reportContrast("trial_safe_icon_on_background", colors.safe, colors.surfaceBackground, STATUS_CONTRAST_MIN, "M19CONTRAST")
+        reportContrast("event_warning_on_background", colors.warning, colors.surfaceBackground, STATUS_CONTRAST_MIN, "M19CONTRAST")
+        reportContrast("disabled_text_tertiary_on_card", colors.textTertiary, colors.surfaceCard, 2.0, "M19CONTRAST")
+    }
+
+    private fun reportContrast(
+        label: String,
+        foreground: Color,
+        background: Color,
+        minimum: Double,
+        prefix: String = "M18CONTRAST",
+    ) {
         val ratio = contrast(foreground, background)
-        println("M18CONTRAST|$label|${"%.2f".format(ratio)}|min=$minimum")
+        println("$prefix|$label|${"%.2f".format(ratio)}|min=$minimum")
         assertTrue("$label 对比度不足：$ratio < $minimum", ratio >= minimum)
     }
 

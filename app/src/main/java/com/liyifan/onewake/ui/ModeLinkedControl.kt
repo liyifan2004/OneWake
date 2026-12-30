@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 core 包 Mode
 // [OUTPUT]: 提供 ModeLinkedControl（DEADLINE_MINUTES / AUTO_VOLUME / AUTO_RESUME）、isControlEnabled(control, mode) 与 showsStrictSilentNote(mode) 判定函数
-// [POS]: ui 包的模式联动判定。严格静音时兜底分钟与自动音量置灰、重连耳机自动切回保持可用；编辑页接线由后续任务完成，本文件只提供纯函数供组件与测试使用。
+// [POS]: ui 包的模式联动判定。严格静音时兜底分钟与自动音量置灰、重连耳机自动切回保持可用；AlarmEditScreen 用它接线高级设置的安全区控件与严格静音说明。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 

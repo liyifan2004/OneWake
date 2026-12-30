@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 R.string 资源与 Robolectric 资源加载
-// [OUTPUT]: 提供严格静音短文案、权限必需汇总与光唤醒/音量芯片短文案、编辑页新短文案（模式解释/分组/删除确认/重连耳机）、12 字上限（不计标点）与残留长文案压缩测试
+// [OUTPUT]: 提供严格静音短文案、权限必需汇总与光唤醒/音量芯片短文案、编辑页新短文案（模式解释/分组/删除确认/重连耳机）、M19 备注占位与试跑单位/说明及事件术语短文案、12 字上限（不计标点）与残留长文案压缩测试
 // [POS]: ui 文案资源测试。验证严格静音写「永不外放」且不写「永不出声」，权限汇总写「必需权限已全部授予」与缺失项，音量芯片不带对勾，新增文案保持短句。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -100,6 +100,29 @@ class StringsTest {
         assertEquals("校验", context.getString(R.string.update_error_reason_verify))
         assertEquals("存储", context.getString(R.string.update_error_reason_storage))
         assertEquals("外放兜底", eventTypeLabel("DEADLINE_ESCALATED"))
+    }
+
+    @Test
+    fun m19_remark_trial_and_event_copy_stays_within_twelve_characters() {
+        assertEquals("该起床了", context.getString(R.string.edit_label_placeholder))
+        assertEquals(context.getString(R.string.ring_label_default), context.getString(R.string.edit_label_placeholder))
+        assertEquals("10 秒", context.getString(R.string.trial_countdown_seconds, 10))
+        assertEquals("10 秒后自动开始", context.getString(R.string.trial_countdown_auto_start))
+        assertEquals("结束后自动停止", context.getString(R.string.trial_countdown_auto_stop))
+        val texts = listOf(
+            context.getString(R.string.edit_label_placeholder),
+            context.getString(R.string.trial_countdown_seconds, 10),
+            context.getString(R.string.trial_countdown_auto_start),
+            context.getString(R.string.trial_countdown_auto_stop),
+            context.getString(R.string.edit_strict_silent_note),
+            eventTypeLabel("SPEAKER_ROUTE_REJECTED"),
+            eventTypeLabel("ARMED"),
+            eventTypeLabel("TRIAL_ARMED"),
+        )
+        assertTrue(texts.all { copyLength(it) <= MAX_SHORT_COPY_LENGTH })
+        assertEquals("外放失败", eventTypeLabel("SPEAKER_ROUTE_REJECTED"))
+        assertEquals("闹钟已设定", eventTypeLabel("ARMED"))
+        assertEquals("试跑开始", eventTypeLabel("TRIAL_ARMED"))
     }
 
     @Test

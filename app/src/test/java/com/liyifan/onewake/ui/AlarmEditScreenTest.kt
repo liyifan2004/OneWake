@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、AlarmEditScreen 与 core 包 Alarm
-// [OUTPUT]: 提供时间区可点与提示、六组卡片与折叠高级设置、模式解释、铃声左缘对齐、危险区删除二次确认、48dp 热区、进阶设置、光唤醒（含一行小字提示）、贪睡、断连提醒间隔重复与自定义铃声测试
+// [OUTPUT]: 提供时间区可点与提示、六组卡片与折叠高级设置（展开内容并入卡片、与卡片正文同左缘）、模式解释、铃声左缘对齐、危险区删除二次确认、48dp 热区、进阶设置、光唤醒（含一行小字提示）、贪睡、断连提醒间隔重复与自定义铃声测试
 // [POS]: ui 组件测试。验证草稿字段默认值、开关交互与保存映射。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -350,7 +350,7 @@ class AlarmEditScreenTest {
         val wakeGroupLeft = composeRule.onNodeWithText("唤醒方式").fetchSemanticsNode().boundsInRoot.left
         val safetyGroupLeft = composeRule.onNodeWithText("兜底与安全").fetchSemanticsNode().boundsInRoot.left
         assertEquals(timeGroupLeft, wakeGroupLeft)
-        assertEquals(timeGroupLeft, safetyGroupLeft)
+        assertEquals("高级设置展开内容并入卡片内，与卡片正文同左缘", valueLeft, safetyGroupLeft)
         val timeTextLeft = composeRule.onNodeWithText("07:30").fetchSemanticsNode().boundsInRoot.left
         assertEquals("组标题左缘应与卡片 16dp 左缘对齐", 16f * density, timeGroupLeft, 1.5f)
         assertEquals("组标题左缘应与卡片内容左缘相差 16dp 内边距", timeTextLeft - 16f * density, timeGroupLeft, 1.5f)

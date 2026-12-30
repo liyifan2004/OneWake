@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 ModeLinkedControl 判定函数、Mode、Compose UI Test 与 OneWakeTheme
 // [OUTPUT]: 提供模式联动测试：严格静音时兜底分钟与自动音量置灰、重连耳机自动切回保持可用，兜底唤醒与自定义全部可用；严格静音提示文案出现
-// [POS]: ui 的模式联动契约测试。只验证判定函数与组件禁用能力，不触碰编辑页接线。
+// [POS]: ui 的模式联动契约测试。只验证判定函数与组件禁用能力；编辑页接线由 M19BehaviorTest 与 M19MeasurementsTest 覆盖。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 

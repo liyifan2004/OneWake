@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 无外部依赖
-[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口）、首页状态卡（时间与备注、实时状态芯片含光唤醒）、闹钟列表（三行摘要：重复 · 模式）、空状态、存储重置确认、编辑页（分组标题、点击修改提示、模式解释、严格静音置灰说明、高级设置标题、删除确认、光唤醒一行小字）、试跑页（倒计时与预测通道）、事件记录页（紧凑列表与术语本地化）、权限引导（必需项汇总与缺失项、必需/可选分组、一行短说明）、设置页（权限/软件更新/诊断/关于分组）与软件更新横幅（五态统一词与单行失败原因）/弹层/状态卡/通知的全部字符串资源
+[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口）、首页状态卡（时间与备注、实时状态芯片含光唤醒）、闹钟列表（三行摘要：重复 · 模式）、空状态、存储重置确认、编辑页（分组标题、点击修改提示、模式解释、严格静音置灰说明、高级设置标题、删除确认、备注占位与首页默认备注一致、光唤醒一行小字）、试跑页（倒计时带秒单位与自动开始/停止两行说明、预测通道）、事件记录页（紧凑列表与术语本地化）、权限引导（必需项汇总与缺失项、必需/可选分组、一行短说明）、设置页（权限/软件更新/诊断/关于分组）与软件更新横幅（五态统一词与单行失败原因）/弹层/状态卡/通知的全部字符串资源
 [POS]: app 模块唯一的字符串资源。Compose UI、通知与服务统一从这里取文案。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -95,7 +95,7 @@
     <string name="edit_save">保存</string>
     <string name="edit_delete">删除闹钟</string>
     <string name="edit_label_field">备注</string>
-    <string name="edit_label_placeholder">起床</string>
+    <string name="edit_label_placeholder">该起床了</string>
     <string name="edit_repeat">重复</string>
     <string name="edit_mode">模式</string>
     <string name="edit_time_tap_hint">点击修改</string>
@@ -116,8 +116,6 @@
     <string name="edit_deadline_title">兜底分钟</string>
     <string name="edit_deadline_value">%1$d 分钟</string>
     <string name="edit_debounce_value">%1$d 秒</string>
-    <string name="edit_deadline_fixed_fallback">兜底唤醒：默认 10 分钟</string>
-    <string name="edit_deadline_fixed_strict">严格静音：永不扬声器</string>
     <string name="edit_auto_resume">重连耳机时自动切回</string>
     <string name="edit_strict_silent_note">严格静音下不生效</string>
     <string name="edit_bluetooth_as_speaker">把蓝牙音频设备当作音箱</string>
@@ -165,7 +163,9 @@
 
     <string name="trial_title">试跑</string>
     <string name="trial_alarm_summary">%1$s · %2$s</string>
-    <string name="trial_countdown_seconds">%1$d</string>
+    <string name="trial_countdown_seconds">%1$d 秒</string>
+    <string name="trial_countdown_auto_start">10 秒后自动开始</string>
+    <string name="trial_countdown_auto_stop">结束后自动停止</string>
     <string name="trial_no_speaker_note">试跑不会外放兜底</string>
     <string name="trial_prediction_headphone">将按：耳机响</string>
     <string name="trial_prediction_vibrate">将按：只震动</string>

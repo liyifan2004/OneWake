@@ -1,10 +1,11 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、EventLogScreen、core 包 Alarm/RecordedEvent
-// [OUTPUT]: 提供按闹钟筛选（全部/指定闹钟）、紧凑行距与术语本地化、分隔线左缘与行内文字对齐（16dp）、顶栏危险描边「清空记录」热区与确认对话框回调测试
+// [OUTPUT]: 提供按闹钟筛选（全部/指定闹钟）、紧凑行距与术语本地化、事件术语去 jargon（外放失败/闹钟已设定/试跑开始）与同秒重复事件合并、分隔线左缘与行内文字对齐（16dp）、顶栏危险描边「清空记录」热区与确认对话框回调测试
 // [POS]: ui 组件测试。验证事件记录页筛选只显示目标闹钟事件，清空必须经确认。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -138,6 +139,30 @@ class EventLogScreenTest {
         assertTrue("筛选芯片热区不足：$allChip", allChip.height >= minTouch)
 
         composeRule.onNodeWithText("06:45 · 晨跑").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun event_terms_drop_jargon_and_same_second_duplicates_merge() {
+        val duplicated = listOf(
+            RecordedEvent(5_500L, "SPEAKER_ROUTE_REJECTED", "a1"),
+            RecordedEvent(5_100L, "SPEAKER_ROUTE_REJECTED", "a1"),
+            RecordedEvent(4_500L, "ARMED", "a1"),
+            RecordedEvent(3_200L, "TRIAL_ARMED", "a2"),
+            RecordedEvent(3_100L, "TRIAL_STARTED", "a2"),
+            RecordedEvent(2_000L, "TRIAL_ARMED", "a2"),
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                EventLogScreen(events = duplicated, onBack = {}, alarms = alarms)
+            }
+        }
+
+        composeRule.onAllNodesWithText("外放失败").assertCountEquals(1)
+        composeRule.onNodeWithText("闹钟已设定").assertIsDisplayed()
+        composeRule.onAllNodesWithText("试跑开始").assertCountEquals(2)
+        composeRule.onAllNodesWithText("扬声器路由被拒绝").assertCountEquals(0)
+        composeRule.onAllNodesWithText("已布防").assertCountEquals(0)
+        composeRule.onAllNodesWithText("试跑布防").assertCountEquals(0)
     }
 
     @Test

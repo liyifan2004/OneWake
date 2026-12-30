@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Foundation/Material3、ui/theme 的 OneWakeTheme 与 oneWakePressScale、Compose runtime 状态
-// [OUTPUT]: 提供按钮三档组件：OneWakePrimaryButton（实心琥珀，默认视觉高 56dp、可缩至 40dp，热区仍 ≥48dp）、OneWakeSecondaryButton（描边 48dp，可传入亮底配色）、OneWakeDangerButton（警戒色描边 48dp，可传亮底触发色，始终经 OneWakeDangerConfirm 二次确认对话框；确认按钮为危险描边、取消为次按钮描边）
+// [OUTPUT]: 提供按钮三档组件：OneWakePrimaryButton（实心琥珀，默认视觉高 56dp、可缩至 40dp，热区仍 ≥48dp；胶囊带 BUTTON_CAPSULE_TAG 供实测）、OneWakeSecondaryButton（描边 48dp，可传入亮底配色）、OneWakeDangerButton（警戒色描边 48dp，可传亮底触发色，始终经 OneWakeDangerConfirm 二次确认对话框；确认按钮为危险描边、取消为次按钮描边）
 // [POS]: ui/components 的唯一可点动作实现（10-设计改版规格 §15.1 C）。不提供裸文字动作；所有按钮统一 48dp 最小热区，按压反馈 100ms scale 0.98；危险动作必须确认后才调用回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -188,6 +189,7 @@ private fun OneWakeActionButton(
     ) {
         var capsuleModifier = Modifier
             .height(style.height)
+            .testTag(BUTTON_CAPSULE_TAG)
             .clip(CircleShape)
             .background(style.containerColor)
         if (style.borderColor != null) {
@@ -212,5 +214,7 @@ private fun OneWakeActionButton(
 private val PRIMARY_BUTTON_HEIGHT = 56.dp
 private val SECONDARY_BUTTON_HEIGHT = 48.dp
 private val MIN_TOUCH_TARGET = 48.dp
+
+internal const val BUTTON_CAPSULE_TAG = "onewake_button_capsule"
 private val BUTTON_HORIZONTAL_PADDING = 24.dp
 private val BUTTON_BORDER_WIDTH = 1.dp

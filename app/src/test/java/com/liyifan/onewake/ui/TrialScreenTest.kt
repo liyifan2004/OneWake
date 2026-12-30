@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、TrialScreen、TrialPhase、core 包 Alarm/Mode/OutputChannel
-// [OUTPUT]: 提供试跑页倒计时环形进度、预测文案（耳机响/只震动）、合并重复文案、取消次按钮 48dp、说明非按钮、试跑中仅提供「取消」次按钮（无手动结束按钮）与完成态「返回」次按钮测试
+// [OUTPUT]: 提供试跑页倒计时环形进度（数字带「秒」单位与自动开始/停止两行说明）、预测文案（耳机响/只震动）、试跑中安全状态图标、合并重复文案、取消次按钮 48dp、说明非按钮、试跑中仅提供「取消」次按钮（无手动结束按钮）与完成态「返回」次按钮测试
 // [POS]: ui 组件测试。验证 10-设计改版规格 §5.9 的试跑文案收敛、预测、自动结束与按钮层级。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -59,7 +59,9 @@ class TrialScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("7").assertIsDisplayed()
+        composeRule.onNodeWithText("7 秒").assertIsDisplayed()
+        composeRule.onNodeWithText("10 秒后自动开始").assertIsDisplayed()
+        composeRule.onNodeWithText("结束后自动停止").assertIsDisplayed()
         composeRule.onNodeWithText("将按：只震动").assertIsDisplayed()
         composeRule.onNodeWithText("07:30 · 起床").assertIsDisplayed()
         composeRule.onAllNodesWithText("10 秒后按当前规则试跑一次").assertCountEquals(0)

@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 RecordedEvent/Alarm、ui/components 的 OneWakeTopBar/OneWakeChipRow/OneWakeChip/OneWakeDangerButton/OneWakeDangerConfirm 与 ui/theme 的 OneWakeTheme 语义色、java.time
-// [OUTPUT]: 提供 EventLogScreen 事件记录页（顶栏返回图标 + 危险描边按钮「清空记录」二次确认、横向滚动渐隐筛选芯片（视觉高 40dp、热区 48dp、间距 12dp）、紧凑事件列表：每行时间 + 事件 + 闹钟并分色与术语本地化，分隔线与行内文字共用 16dp 左内边距）、alarmDisplayName、formatEventTime、eventTypeLabel、eventDetailLabel 与 eventTone
-// [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入，同时传入当前闹钟用于筛选与把 alarmId 显示为时间 + 备注；清空由外部回调执行。正常事件用文字主色，降级与异常用警戒色，试跑用文字次色。
+// [OUTPUT]: 提供 EventLogScreen 事件记录页（顶栏返回图标 + 危险描边按钮「清空记录」二次确认、横向滚动渐隐筛选芯片（视觉高 40dp、热区 48dp、间距 12dp）、紧凑事件列表：每行时间 + 事件 + 闹钟并分色与术语本地化，同一秒内显示文案完全相同的事件合并为一条，分隔线与行内文字共用 16dp 左内边距）、alarmDisplayName、formatEventTime、eventTypeLabel、eventDetailLabel、eventTone 与 mergeSameSecondEvents
+// [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入，同时传入当前闹钟用于筛选与把 alarmId 显示为时间 + 备注；清空由外部回调执行。正常事件用文字主色，降级与异常用警戒色，试跑用文字次色；事件术语收敛为「外放失败」「闹钟已设定」「试跑开始」。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -60,7 +60,8 @@ fun EventLogScreen(
 ) {
     BackHandler(onBack = onBack)
     var selectedAlarmId by rememberSaveable { mutableStateOf<String?>(null) }
-    val visibleEvents = if (selectedAlarmId == null) events else events.filter { it.alarmId == selectedAlarmId }
+    val mergedEvents = mergeSameSecondEvents(events)
+    val visibleEvents = if (selectedAlarmId == null) mergedEvents else mergedEvents.filter { it.alarmId == selectedAlarmId }
     val canClear = onClear != null && events.isNotEmpty() && errorMessage == null
     Column(
         modifier = modifier
@@ -291,8 +292,30 @@ fun alarmDisplayName(alarmId: String, alarms: List<Alarm>): String {
 fun eventTypeLabel(type: String): String = EVENT_TYPE_LABELS[type]
     ?: if (type.startsWith("TRIAL_")) TRIAL_FALLBACK_LABEL else type
 
+internal fun mergeSameSecondEvents(events: List<RecordedEvent>): List<RecordedEvent> {
+    val seen = HashSet<EventDisplayKey>()
+    return events.filter { event ->
+        seen.add(
+            EventDisplayKey(
+                second = event.timestampMillis / MILLIS_PER_SECOND,
+                typeLabel = eventTypeLabel(event.type),
+                alarmId = event.alarmId,
+                detail = eventDetailLabel(event.detail),
+            ),
+        )
+    }
+}
+
+private data class EventDisplayKey(
+    val second: Long,
+    val typeLabel: String,
+    val alarmId: String?,
+    val detail: String,
+)
+
 private val EVENT_TIME_FORMATTER = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")
 private val VOLUME_DETAIL_PATTERN = Regex("\\bto=(\\d+)\\b")
+private const val MILLIS_PER_SECOND = 1000L
 
 private const val SHORT_ALARM_ID_LENGTH = 8
 private const val TRIAL_FALLBACK_LABEL = "试跑事件"
@@ -321,7 +344,7 @@ private val EVENT_WARNING_TYPES = setOf(
 )
 
 private val EVENT_TYPE_LABELS = mapOf(
-    "ARMED" to "已布防",
+    "ARMED" to "闹钟已设定",
     "DISARMED" to "已关闭",
     "ROUTE_CHANGED" to "路由变化",
     "STARTED" to "开始响铃",
@@ -340,7 +363,7 @@ private val EVENT_TYPE_LABELS = mapOf(
     "VOLUME_RAISED" to "自动调高音量",
     "HEADPHONE_ROUTE_UNAVAILABLE" to "耳机路由不可用",
     "SPEAKER_ROUTE_UNAVAILABLE" to "扬声器路由不可用",
-    "SPEAKER_ROUTE_REJECTED" to "扬声器路由被拒绝",
+    "SPEAKER_ROUTE_REJECTED" to "外放失败",
     "AUDIO_ERROR" to "音频错误",
     "HEADPHONE_ROUTE_REJECTED" to "耳机路由被拒绝",
     "HEADPHONE_ROUTE_MISMATCH" to "耳机路由不匹配",
@@ -348,7 +371,7 @@ private val EVENT_TYPE_LABELS = mapOf(
     "STORAGE_ERROR" to "存储错误",
     "STORAGE_RESET" to "重置闹钟数据",
     "BOOT_RESCHEDULED" to "重新登记闹钟",
-    "TRIAL_ARMED" to "试跑布防",
+    "TRIAL_ARMED" to "试跑开始",
     "TRIAL_DISARMED" to "试跑关闭",
     "TRIAL_ROUTE_CHANGED" to "试跑路由变化",
     "TRIAL_STARTED" to "试跑开始",

@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakeChip/OneWakeTextField/OneWakeSlider/OneWakeSwitch/OneWakeSecondaryButton/OneWakeDangerButton/OneWakeDangerConfirm、ui/theme 的 OneWakeTheme/oneWakePressScale 与 java.time.DayOfWeek/UUID
-// [OUTPUT]: 提供 AlarmEditScreen：顶栏箭头返回 + 主按钮保存（热区 ≥48dp）；六组卡片（时间与重复含可点时间区与「点击修改」提示 / 唤醒方式含模式三选一解释、光唤醒、铃声值行与次按钮「选择铃声」「恢复内置渐强音」同左缘且保底说明仅在自定义铃声时以文字弱色小字显示 / 高级设置默认折叠且标题「高级设置（N 项）」展开为兜底与安全、提醒、贪睡三组且贪睡上限标签为「贪睡次数上限」 / 危险区删除闹钟二次确认）；芯片间距 12dp；草稿用 rememberSaveable 在配置变更后保留
-// [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle；模式联动判定由 ModeLinkedControl.kt 提供，接线留给后续任务。
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting、ModeLinkedControl 判定、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakeChip/OneWakeTextField/OneWakeSlider/OneWakeSwitch/OneWakeSecondaryButton/OneWakeDangerButton/OneWakeDangerConfirm、ui/theme 的 OneWakeTheme/oneWakePressScale 与 java.time.DayOfWeek/UUID
+// [OUTPUT]: 提供 AlarmEditScreen：顶栏固定（页面底色 + 底部分隔 + 返回 48dp + 保存主按钮 40dp/48dp 热区）与下方裁切滚动内容（底部 24dp）；六组卡片（时间与重复含可点时间区与「点击修改」提示、备注主色与首页默认文案一致 / 唤醒方式含模式三选一解释、光唤醒、铃声 / 高级设置默认折叠且标题「高级设置（N 项）」展开内容并入同一张卡、16dp 箭头，内部兜底与安全、提醒、贪睡三组且兜底分钟按模式呈现：严格静音禁用滑杆 + 说明、兜底唤醒可点行显示当前 10 分钟点击进入自定义、自定义滑杆；严格静音联动禁用自动音量并保留重连耳机自动切回 / 危险区删除闹钟二次确认）；时间对话框 12 小时制加 AM/PM（上午/下午）与取消文字次色/确定琥珀；芯片间距 12dp；草稿用 rememberSaveable 在配置变更后保留；导出 EDIT_HEADER_TAG/EDIT_SCROLL_TAG/ADVANCED_CHEVRON_TAG 供实测
+// [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle；模式联动判定来自 ModeLinkedControl.kt 并已接线到兜底分钟、自动音量与重连耳机自动切回。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,11 +28,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,7 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -97,29 +104,37 @@ fun AlarmEditScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = PAGE_BOTTOM_PADDING),
+            .safeDrawingPadding(),
     ) {
         AlarmEditHeader(
             isNew = initialAlarm == null,
             onBack = onBack,
             onSave = { onSave(draft.toAlarm()) },
         )
-        AlarmEditForm(
-            draft = draft,
-            advancedExpanded = advancedExpanded,
-            onDraftChange = { draft = it },
-            onToggleAdvanced = { advancedExpanded = !advancedExpanded },
-            onTimeClick = { showTimePicker = true },
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+                .testTag(EDIT_SCROLL_TAG)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = PAGE_BOTTOM_PADDING),
         ) {
-            if (initialAlarm != null) {
-                EditGroup(title = stringResource(R.string.edit_group_danger)) {
-                    DeleteAlarmButton(
-                        alarm = initialAlarm,
-                        onDelete = onDelete,
-                        modifier = Modifier.align(Alignment.Start),
-                    )
+            AlarmEditForm(
+                draft = draft,
+                advancedExpanded = advancedExpanded,
+                onDraftChange = { draft = it },
+                onToggleAdvanced = { advancedExpanded = !advancedExpanded },
+                onTimeClick = { showTimePicker = true },
+            ) {
+                if (initialAlarm != null) {
+                    EditGroup(title = stringResource(R.string.edit_group_danger)) {
+                        DeleteAlarmButton(
+                            alarm = initialAlarm,
+                            onDelete = onDelete,
+                            modifier = Modifier.align(Alignment.Start),
+                        )
+                    }
                 }
             }
         }
@@ -148,19 +163,23 @@ private fun AlarmEditForm(
     footer: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     Column(
-        modifier = Modifier.padding(horizontal = PAGE_HORIZONTAL_PADDING, vertical = PAGE_VERTICAL_PADDING),
+        modifier = Modifier.padding(
+            start = PAGE_HORIZONTAL_PADDING,
+            end = PAGE_HORIZONTAL_PADDING,
+            top = PAGE_VERTICAL_PADDING,
+            bottom = 0.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(GROUP_SPACING),
     ) {
         TimeRepeatGroup(draft = draft, onDraftChange = onDraftChange, onTimeClick = onTimeClick)
         WakeGroup(draft = draft, onDraftChange = onDraftChange)
-        AdvancedToggleCard(
+        AdvancedCard(
+            draft = draft,
             expanded = advancedExpanded,
             itemCount = advancedItemCount(draft),
             onToggle = onToggleAdvanced,
+            onDraftChange = onDraftChange,
         )
-        if (advancedExpanded) {
-            AdvancedGroups(draft = draft, onDraftChange = onDraftChange)
-        }
         if (footer != null) {
             footer()
         }
@@ -210,34 +229,94 @@ private fun WakeGroup(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
 }
 
 @Composable
-private fun AdvancedGroups(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
-    EditGroup(title = stringResource(R.string.edit_group_safety)) {
-        DeadlineControl(
-            mode = draft.mode,
-            deadlineMinutes = draft.deadlineMinutes,
-            onDeadlineChange = { onDraftChange(draft.copy(deadlineMinutes = it)) },
-        )
-        SwitchRow(
-            title = stringResource(R.string.edit_auto_resume),
-            checked = draft.autoResumeHeadphone,
-            onCheckedChange = { onDraftChange(draft.copy(autoResumeHeadphone = it)) },
-        )
-        SwitchRow(
-            title = stringResource(R.string.edit_bluetooth_as_speaker),
-            checked = draft.bluetoothDevicesAreSpeakers,
-            onCheckedChange = { onDraftChange(draft.copy(bluetoothDevicesAreSpeakers = it)) },
-        )
-        SwitchRow(
-            title = stringResource(R.string.edit_auto_volume),
-            checked = draft.autoVolume,
-            onCheckedChange = { onDraftChange(draft.copy(autoVolume = it)) },
-        )
+private fun AdvancedCard(
+    draft: AlarmDraft,
+    expanded: Boolean,
+    itemCount: Int,
+    onToggle: () -> Unit,
+    onDraftChange: (AlarmDraft) -> Unit,
+) {
+    OneWakeCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = MIN_TOUCH_TARGET)
+                .clickable(
+                    role = Role.Button,
+                    onClick = onToggle,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.edit_advanced_title, itemCount),
+                color = OneWakeTheme.colors.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            ChevronGlyph(
+                direction = if (expanded) ChevronDirection.UP else ChevronDirection.DOWN,
+                modifier = Modifier.testTag(ADVANCED_CHEVRON_TAG),
+            )
+        }
+        if (expanded) {
+            AdvancedCardExpandedContent(draft = draft, onDraftChange = onDraftChange)
+        }
     }
-    EditGroup(title = stringResource(R.string.edit_group_reminder)) {
+}
+
+@Composable
+private fun AdvancedCardExpandedContent(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+    HorizontalDivider(color = OneWakeTheme.colors.surfaceBorder, thickness = 1.dp)
+    CardSection(title = stringResource(R.string.edit_group_safety)) {
+        SafetyControls(draft = draft, onDraftChange = onDraftChange)
+    }
+    CardSection(title = stringResource(R.string.edit_group_reminder)) {
         DisconnectAlertControls(draft = draft, onDraftChange = onDraftChange)
     }
-    EditGroup(title = stringResource(R.string.edit_group_snooze)) {
+    CardSection(title = stringResource(R.string.edit_group_snooze)) {
         SnoozeControls(draft = draft, onDraftChange = onDraftChange)
+    }
+}
+
+@Composable
+private fun SafetyControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+    DeadlineControl(draft = draft, onDraftChange = onDraftChange)
+    SwitchRow(
+        title = stringResource(R.string.edit_auto_resume),
+        checked = draft.autoResumeHeadphone,
+        enabled = isControlEnabled(ModeLinkedControl.AUTO_RESUME, draft.mode),
+        onCheckedChange = { onDraftChange(draft.copy(autoResumeHeadphone = it)) },
+    )
+    SwitchRow(
+        title = stringResource(R.string.edit_bluetooth_as_speaker),
+        checked = draft.bluetoothDevicesAreSpeakers,
+        onCheckedChange = { onDraftChange(draft.copy(bluetoothDevicesAreSpeakers = it)) },
+    )
+    SwitchRow(
+        title = stringResource(R.string.edit_auto_volume),
+        checked = draft.autoVolume,
+        enabled = isControlEnabled(ModeLinkedControl.AUTO_VOLUME, draft.mode),
+        onCheckedChange = { onDraftChange(draft.copy(autoVolume = it)) },
+    )
+    if (showsStrictSilentNote(draft.mode)) {
+        Text(
+            text = stringResource(R.string.edit_strict_silent_note),
+            color = OneWakeTheme.colors.textSecondary,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun CardSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(CONTROL_SPACING)) {
+        OneWakeSectionTitle(text = title)
+        content()
     }
 }
 
@@ -273,15 +352,26 @@ private fun DeleteAlarmButton(
 
 @Composable
 private fun AlarmEditHeader(isNew: Boolean, onBack: () -> Unit, onSave: () -> Unit) {
-    OneWakeTopBar(
-        title = stringResource(if (isNew) R.string.edit_title_new else R.string.edit_title_edit),
-        onBack = onBack,
-        backContentDescription = stringResource(R.string.edit_back),
-        action = OneWakeTopBarAction(
-            label = stringResource(R.string.edit_save),
-            onClick = onSave,
-        ),
-    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .testTag(EDIT_HEADER_TAG),
+    ) {
+        OneWakeTopBar(
+            title = stringResource(if (isNew) R.string.edit_title_new else R.string.edit_title_edit),
+            onBack = onBack,
+            backContentDescription = stringResource(R.string.edit_back),
+            action = OneWakeTopBarAction(
+                label = stringResource(R.string.edit_save),
+                onClick = onSave,
+            ),
+        )
+        HorizontalDivider(
+            color = OneWakeTheme.colors.surfaceBorder,
+            thickness = TOP_BAR_DIVIDER_THICKNESS,
+        )
+    }
 }
 
 @Composable
@@ -530,29 +620,6 @@ private fun ringtoneTitleOrNull(context: Context, uriString: String): String? = 
 }
 
 @Composable
-private fun AdvancedToggleCard(expanded: Boolean, itemCount: Int, onToggle: () -> Unit) {
-    OneWakeCard(onClick = onToggle) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.edit_advanced_title, itemCount),
-                color = OneWakeTheme.colors.textPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = if (expanded) CHEVRON_UP else CHEVRON_DOWN,
-                color = OneWakeTheme.colors.textSecondary,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-    }
-}
-
-@Composable
 private fun DisconnectAlertControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(CONTROL_SPACING)) {
         SwitchRow(
@@ -615,25 +682,73 @@ private fun SnoozeControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Uni
 }
 
 @Composable
-private fun DeadlineControl(mode: Mode, deadlineMinutes: Int, onDeadlineChange: (Int) -> Unit) {
-    when (mode) {
-        Mode.STRICT_SILENT -> Text(
-            text = stringResource(R.string.edit_deadline_fixed_strict),
-            color = OneWakeTheme.colors.textSecondary,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Mode.FALLBACK -> Text(
-            text = stringResource(R.string.edit_deadline_fixed_fallback),
-            color = OneWakeTheme.colors.textSecondary,
-            style = MaterialTheme.typography.bodyMedium,
+private fun DeadlineControl(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> Unit) {
+    when (draft.mode) {
+        Mode.STRICT_SILENT -> Column(verticalArrangement = Arrangement.spacedBy(CONTROL_SPACING)) {
+            SliderControl(
+                title = stringResource(R.string.edit_deadline_title),
+                valueText = stringResource(R.string.edit_deadline_value, draft.deadlineMinutes),
+                value = draft.deadlineMinutes,
+                spec = DEADLINE_SLIDER_SPEC,
+                enabled = isControlEnabled(ModeLinkedControl.DEADLINE_MINUTES, draft.mode),
+                onValueChange = { onDraftChange(draft.copy(deadlineMinutes = it)) },
+            )
+            Text(
+                text = stringResource(R.string.edit_strict_silent_note),
+                color = OneWakeTheme.colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Mode.FALLBACK -> FallbackDeadlineRow(
+            valueText = stringResource(R.string.edit_deadline_value, Alarm.DEFAULT_DEADLINE_MINUTES),
+            onClick = {
+                onDraftChange(
+                    draft.copy(
+                        mode = Mode.CUSTOM,
+                        deadlineMinutes = Alarm.DEFAULT_DEADLINE_MINUTES,
+                    ),
+                )
+            },
         )
         Mode.CUSTOM -> SliderControl(
             title = stringResource(R.string.edit_deadline_title),
-            valueText = stringResource(R.string.edit_deadline_value, deadlineMinutes),
-            value = deadlineMinutes,
+            valueText = stringResource(R.string.edit_deadline_value, draft.deadlineMinutes),
+            value = draft.deadlineMinutes,
             spec = DEADLINE_SLIDER_SPEC,
-            onValueChange = onDeadlineChange,
+            enabled = isControlEnabled(ModeLinkedControl.DEADLINE_MINUTES, draft.mode),
+            onValueChange = { onDraftChange(draft.copy(deadlineMinutes = it)) },
         )
+    }
+}
+
+@Composable
+private fun FallbackDeadlineRow(valueText: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MIN_TOUCH_TARGET)
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(R.string.edit_deadline_title),
+            color = OneWakeTheme.colors.textPrimary,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HINT_CHEVRON_SPACING),
+        ) {
+            Text(
+                text = valueText,
+                color = OneWakeTheme.colors.textPrimary,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            ChevronGlyph(direction = ChevronDirection.RIGHT)
+        }
     }
 }
 
@@ -644,6 +759,7 @@ private fun SliderControl(
     value: Int,
     spec: SliderSpec,
     onValueChange: (Int) -> Unit,
+    enabled: Boolean = true,
 ) {
     OneWakeSlider(
         title = title,
@@ -651,12 +767,19 @@ private fun SliderControl(
         value = value.toFloat(),
         valueRange = spec.range,
         step = spec.step,
+        enabled = enabled,
+        contentDescription = title,
         onValueChange = { onValueChange(it.roundToInt()) },
     )
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -666,15 +789,79 @@ private fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean
     ) {
         Text(
             text = title,
-            color = OneWakeTheme.colors.textPrimary,
+            color = if (enabled) OneWakeTheme.colors.textPrimary else OneWakeTheme.colors.textTertiary,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
         )
         OneWakeSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             modifier = Modifier.semantics { contentDescription = title },
         )
+    }
+}
+
+@Composable
+private fun ChevronGlyph(
+    direction: ChevronDirection,
+    modifier: Modifier = Modifier,
+) {
+    val color = OneWakeTheme.colors.textSecondary
+    Canvas(modifier = modifier.size(CHEVRON_SIZE)) {
+        val strokeWidth = CHEVRON_STROKE.toPx()
+        val width = size.width
+        val height = size.height
+        when (direction) {
+            ChevronDirection.DOWN -> {
+                drawLine(
+                    color = color,
+                    start = Offset(width * CHEVRON_SIDE_FRACTION, height * CHEVRON_NEAR_FRACTION),
+                    end = Offset(width / 2f, height * CHEVRON_FAR_FRACTION),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(width / 2f, height * CHEVRON_FAR_FRACTION),
+                    end = Offset(width * (1f - CHEVRON_SIDE_FRACTION), height * CHEVRON_NEAR_FRACTION),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Round,
+                )
+            }
+            ChevronDirection.UP -> {
+                drawLine(
+                    color = color,
+                    start = Offset(width * CHEVRON_SIDE_FRACTION, height * CHEVRON_FAR_FRACTION),
+                    end = Offset(width / 2f, height * CHEVRON_NEAR_FRACTION),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(width / 2f, height * CHEVRON_NEAR_FRACTION),
+                    end = Offset(width * (1f - CHEVRON_SIDE_FRACTION), height * CHEVRON_FAR_FRACTION),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Round,
+                )
+            }
+            ChevronDirection.RIGHT -> {
+                drawLine(
+                    color = color,
+                    start = Offset(width * CHEVRON_NEAR_FRACTION, height * CHEVRON_SIDE_FRACTION),
+                    end = Offset(width * CHEVRON_FAR_FRACTION, height / 2f),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(width * CHEVRON_FAR_FRACTION, height / 2f),
+                    end = Offset(width * CHEVRON_NEAR_FRACTION, height * (1f - CHEVRON_SIDE_FRACTION)),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
     }
 }
 
@@ -689,23 +876,37 @@ private fun AlarmTimePickerDialog(
     val timePickerState = rememberTimePickerState(
         initialHour = initialHour,
         initialMinute = initialMinute,
-        is24Hour = true,
+        is24Hour = false,
     )
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = { onConfirm(timePickerState.hour, timePickerState.minute) }) {
-                Text(stringResource(R.string.edit_time_confirm))
+            TextButton(
+                onClick = { onConfirm(timePickerState.hour, timePickerState.minute) },
+                modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
+            ) {
+                Text(
+                    text = stringResource(R.string.edit_time_confirm),
+                    color = OneWakeTheme.colors.brand,
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.edit_time_cancel))
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET),
+            ) {
+                Text(
+                    text = stringResource(R.string.edit_time_cancel),
+                    color = OneWakeTheme.colors.textSecondary,
+                )
             }
         },
         text = { TimePicker(state = timePickerState) },
     )
 }
+
+private enum class ChevronDirection { UP, DOWN, RIGHT }
 
 private enum class RepeatChoice { ONCE, EVERYDAY, WEEKDAYS, CUSTOM }
 
@@ -937,8 +1138,6 @@ private const val ALL_DAYS_COUNT = 7
 private const val DEFAULT_HOUR = 7
 private const val DEFAULT_MINUTE = 30
 private const val CHEVRON = "›"
-private const val CHEVRON_DOWN = "▾"
-private const val CHEVRON_UP = "▴"
 private const val SAFETY_ITEMS = 4
 private const val REMINDER_SWITCH_ONLY_ITEMS = 1
 private const val REMINDER_DEFAULT_ITEMS = 4
@@ -946,7 +1145,16 @@ private const val REMINDER_WITH_REPEAT_ITEMS = 5
 private const val SNOOZE_ITEMS = 2
 private val PAGE_HORIZONTAL_PADDING = 16.dp
 private val PAGE_VERTICAL_PADDING = 8.dp
-private val PAGE_BOTTOM_PADDING = 32.dp
+private val PAGE_BOTTOM_PADDING = 24.dp
+private val TOP_BAR_DIVIDER_THICKNESS = 1.dp
+private val CHEVRON_SIZE = 16.dp
+private val CHEVRON_STROKE = 2.dp
+private const val CHEVRON_SIDE_FRACTION = 0.22f
+private const val CHEVRON_NEAR_FRACTION = 0.30f
+private const val CHEVRON_FAR_FRACTION = 0.70f
+internal const val EDIT_HEADER_TAG = "edit_header"
+internal const val EDIT_SCROLL_TAG = "edit_scroll"
+internal const val ADVANCED_CHEVRON_TAG = "edit_advanced_chevron"
 private val GROUP_SPACING = 20.dp
 private val SECTION_TITLE_SPACING = 8.dp
 private val CONTROL_SPACING = 8.dp
