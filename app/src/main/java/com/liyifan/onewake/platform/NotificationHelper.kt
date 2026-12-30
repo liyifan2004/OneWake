@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 android.app.Notification/NotificationChannel/NotificationManager、androidx.core.app.NotificationCompat/ContextCompat、R.string、Alarm、OutputChannel、AlarmIntents 与 WakePresentationMode
-// [OUTPUT]: 提供 NotificationHelper：创建静音通知渠道（响铃、静默响铃状态、断连、软件更新）、按呈现模式构建/更新响铃通知（前台 ongoing 静默无动作，后台全屏通知含「我醒了」动作）、占位前台通知、自动更新前台/进度通知（独立通知 ID）、POST_NOTIFICATIONS 检查与显示断连提醒通知；全部通知小图标使用 ic_stat_onewake
-// [POS]: platform 包的通知封装。所有渠道关闭系统提示音与震动，避免通知本身从扬声器出声；实际输出只由 AlarmOutputController 控制；前台使用低重要度静默渠道避免 heads-up 遮挡页内响铃卡，后台与锁屏保留 full-screen intent 与确认动作；软件更新通知 ID 独立于响铃与断连通知。
+// [INPUT]: 依赖 android.app.Notification/NotificationChannel/NotificationManager、androidx.core.app.NotificationCompat/ContextCompat、R.string、Alarm、OutputChannel、AlarmIntents 与 WakePresentationPolicy/WakePresentationMode
+// [OUTPUT]: 提供 NotificationHelper：创建静音通知渠道（响铃、静默响铃状态、断连、软件更新）、按呈现模式构建/更新响铃通知（前台 ongoing 静默无动作，后台点亮保留 heads-up 兜底全屏通知，熄屏与锁屏全屏通知含「我醒了」动作）、占位前台通知（后台携带 full-screen intent）、自动更新前台/进度通知（独立通知 ID）、POST_NOTIFICATIONS 检查与显示断连提醒通知；全部通知小图标使用 ic_stat_onewake
+// [POS]: platform 包的通知封装。所有渠道关闭系统提示音与震动，避免通知本身从扬声器出声；实际输出只由 AlarmOutputController 控制；前台点亮使用低重要度静默渠道避免 heads-up 遮挡页内响铃卡，后台点亮与锁屏保留 full-screen intent 与确认动作；软件更新通知 ID 独立于响铃与断连通知。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -70,8 +70,12 @@ class NotificationHelper(private val context: Context) {
 
     fun buildPlaceholderRingingNotification(
         presentationMode: WakePresentationMode = WakePresentationMode.BACKGROUND_FULL_SCREEN,
+        alarmId: String? = null,
     ): Notification {
-        val foreground = presentationMode == WakePresentationMode.FOREGROUND_DIRECT
+        val foreground = WakePresentationPolicy.usesSilentNotification(presentationMode)
+        val ringIntent = alarmId?.takeIf { it.isNotBlank() }?.let {
+            AlarmIntents.ringActivityPendingIntent(context, it, OutputChannel.NONE.name)
+        }
         val builder = NotificationCompat.Builder(context, if (foreground) CHANNEL_RINGING_SILENT else CHANNEL_RINGING)
             .setSmallIcon(R.drawable.ic_stat_onewake)
             .setContentTitle(context.getString(R.string.ring_notification_title))
@@ -80,12 +84,18 @@ class NotificationHelper(private val context: Context) {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+        if (ringIntent != null) {
+            builder.setContentIntent(ringIntent)
+        }
         if (foreground) {
             builder.setPriority(NotificationCompat.PRIORITY_LOW)
                 .setSilent(true)
                 .setOnlyAlertOnce(true)
         } else {
             builder.setPriority(NotificationCompat.PRIORITY_MAX)
+            if (ringIntent != null) {
+                builder.setFullScreenIntent(ringIntent, true)
+            }
         }
         return builder.build()
     }
@@ -97,7 +107,7 @@ class NotificationHelper(private val context: Context) {
     ): Notification {
         val ringIntent = AlarmIntents.ringActivityPendingIntent(context, alarm.id, channel.name)
         val text = context.getString(channelTextRes(channel))
-        val foreground = presentationMode == WakePresentationMode.FOREGROUND_DIRECT
+        val foreground = WakePresentationPolicy.usesSilentNotification(presentationMode)
         val builder = NotificationCompat.Builder(context, if (foreground) CHANNEL_RINGING_SILENT else CHANNEL_RINGING)
             .setSmallIcon(R.drawable.ic_stat_onewake)
             .setContentTitle(context.getString(R.string.ring_notification_title))

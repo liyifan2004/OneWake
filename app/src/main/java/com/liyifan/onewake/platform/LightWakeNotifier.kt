@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 android.app.Notification/NotificationChannel/NotificationManager、androidx.core.app.NotificationCompat、R.string、Alarm、AlarmIntents、NotificationHelper 与 WakePresentationMode
-// [OUTPUT]: 提供 LightWakeNotifier.showLightWakeNotification(alarm, lightStartMillis, lightTotalMillis, presentationMode)：前台写 ongoing 静默无动作通知，后台/锁屏写带 full-screen intent 的完整通知
-// [POS]: platform 包的光唤醒通知器。与响铃通知共用 RINGING_NOTIFICATION_ID（到达 T_start 由响铃服务接管），由 AlarmTriggerReceiver 在光唤醒触发时调用。
+// [INPUT]: 依赖 android.app.Notification/NotificationChannel/NotificationManager、androidx.core.app.NotificationCompat、R.string、Alarm、AlarmIntents、NotificationHelper 与 WakePresentationPolicy/WakePresentationMode
+// [OUTPUT]: 提供 LightWakeNotifier.showLightWakeNotification(alarm, lightStartMillis, lightTotalMillis, presentationMode)：前台写 ongoing 静默无动作通知，后台点亮与熄屏/锁屏写带 full-screen intent 的完整通知
+// [POS]: platform 包的光唤醒通知器。与响铃通知共用 RINGING_NOTIFICATION_ID（到达 T_start 由响铃服务接管），由 AlarmTriggerReceiver 在光唤醒触发时调用；后台点亮时与广播入口直拉并存为 heads-up 兜底。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -38,7 +38,7 @@ class LightWakeNotifier(private val context: Context) {
             lightStartMillis,
             lightTotalMillis,
         )
-        val foreground = presentationMode == WakePresentationMode.FOREGROUND_DIRECT
+        val foreground = WakePresentationPolicy.usesSilentNotification(presentationMode)
         val channelId = if (foreground) {
             NotificationHelper.CHANNEL_RINGING_SILENT
         } else {

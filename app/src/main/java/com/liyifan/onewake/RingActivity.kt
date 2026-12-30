@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose 运行时/animation/core/graphicsLayer、OneWakeTheme/OneWakeMotion/rememberReducedMotion、RingingScreen、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp/SnoozePolicy、AlarmIntents、LightWakeEvents、appContainer()、AlarmRepository 与 StorageException
-// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，响铃页进入 200ms 淡入（尊重减少动画），支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变、剩余时间与长按 1 秒停止光唤醒）在 T_start 后不关闭直接承接响铃页，记录光唤醒结束事件（含终止原因）与无效启动跳过事件，兜底外放秒数从会话存储读取服务层记录的首次外放时间戳（不从页面打开起算），以及「再睡 N 分钟（剩 M 次）」贪睡按钮（读取会话存储计数，达上限隐藏）
-// [POS]: app 模块的响铃与光唤醒页宿主。光唤醒由 AlarmTriggerReceiver 按前台直拉或后台全屏通知拉起，响铃由服务前台直拉或全屏通知拉起；监听服务广播切换通道并在到达响铃时写 LIGHT_WAKE_ENDED；兜底外放秒数只读取 WakeSessionStore 中服务层写入的首次外放时间戳并在离开时恢复系统亮度；确认、贪睡或关闭后结束 Activity 并交还系统熄屏。
+// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，创建与复用 Intent 时调用 setShowWhenLocked(true) 与 setTurnScreenOn(true) 确保熄屏点亮与锁屏显示，响铃页进入 200ms 淡入（尊重减少动画），支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变、剩余时间与长按 1 秒停止光唤醒）在 T_start 后不关闭直接承接响铃页，记录光唤醒结束事件（含终止原因）与无效启动跳过事件，兜底外放秒数从会话存储读取服务层记录的首次外放时间戳（不从页面打开起算），以及「再睡 N 分钟（剩 M 次）」贪睡按钮（读取会话存储计数，达上限隐藏）
+// [POS]: app 模块的响铃与光唤醒页宿主。光唤醒由 AlarmTriggerReceiver 按前台点亮直拉 / 后台点亮直拉加横幅兜底 / 熄屏或锁屏 full-screen intent 拉起，响铃由服务前台点亮直拉、广播后台点亮直拉或熄屏/锁屏 full-screen intent 拉起；创建与复用 Intent 时均请求锁屏显示与点亮屏幕；监听服务广播切换通道并在到达响铃时写 LIGHT_WAKE_ENDED；兜底外放秒数只读取 WakeSessionStore 中服务层写入的首次外放时间戳并在离开时恢复系统亮度；确认、贪睡或关闭后结束 Activity 并交还系统熄屏。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -222,6 +222,7 @@ class RingActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        showOnLockScreen()
         setIntent(intent)
         applyIntent(intent)
         alarm = loadAlarm(alarmId)

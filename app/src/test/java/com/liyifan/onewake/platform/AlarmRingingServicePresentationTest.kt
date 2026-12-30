@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 AlarmRingingService、AlarmIntents、MainActivity、RingActivity、appContainer()、core 包 Alarm、Robolectric ShadowNotificationManager/ShadowKeyguardManager/ActivityController
-// [OUTPUT]: 提供响铃服务三态（前台 / 后台 / 锁屏）的通知与拉起分支测试：前台直接 startActivity 且通知静默无动作，后台与锁屏依赖 full-screen intent 与「我醒了」动作
-// [POS]: app 测试的 M20 前台直拉与通知静默契约。用真实 MainActivity 生命周期驱动前台可见状态。
+// [OUTPUT]: 提供响铃服务四态（前台点亮 / 前台熄屏 / 后台点亮 / 后台熄屏 / 锁屏）的通知与拉起分支测试：前台点亮直接 startActivity 且通知静默无动作，其余依赖 full-screen intent 与「我醒了」动作
+// [POS]: app 测试的 M21 三态呈现契约。用真实 MainActivity 生命周期驱动前台可见状态，用 PowerManager 阴影驱动屏幕亮灭。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -10,6 +10,7 @@ import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.MainActivity
@@ -40,6 +41,7 @@ class AlarmRingingServicePresentationTest {
     private val notificationManager: NotificationManager = application.getSystemService(NotificationManager::class.java)
     private val shadowNotificationManager: ShadowNotificationManager = Shadows.shadowOf(notificationManager)
     private val keyguardManager: KeyguardManager = application.getSystemService(KeyguardManager::class.java)
+    private val powerManager: PowerManager = application.getSystemService(PowerManager::class.java)
     private lateinit var service: AlarmRingingService
     private var foregroundController: ActivityController<MainActivity>? = null
 
@@ -48,6 +50,7 @@ class AlarmRingingServicePresentationTest {
         RecordingShadowService.lifecycleCalls.clear()
         Shadows.shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         Shadows.shadowOf(keyguardManager).setKeyguardLocked(false)
+        Shadows.shadowOf(powerManager).setIsInteractive(true)
         service = Robolectric.buildService(AlarmRingingService::class.java).create().get()
     }
 
@@ -56,7 +59,12 @@ class AlarmRingingServicePresentationTest {
         foregroundController?.pause()?.stop()?.destroy()
         foregroundController = null
         Shadows.shadowOf(keyguardManager).setKeyguardLocked(false)
+        Shadows.shadowOf(powerManager).setIsInteractive(true)
         service.onDestroy()
+    }
+
+    private fun setScreenInteractive(interactive: Boolean) {
+        Shadows.shadowOf(powerManager).setIsInteractive(interactive)
     }
 
     private fun alarm(id: String): Alarm = Alarm(
@@ -105,18 +113,49 @@ class AlarmRingingServicePresentationTest {
     }
 
     @Test
-    fun background_relies_on_fullscreen_notification_with_confirm_action() {
+    fun background_screen_on_relies_on_heads_up_fullscreen_fallback_with_confirm_action() {
         val alarm = alarm("bg-presentation")
 
         startRinging(alarm)
 
-        assertNull("后台不应直接 startActivity", Shadows.shadowOf(service).nextStartedActivity)
+        assertNull("后台直拉由闹钟广播入口负责，服务不重复拉起", Shadows.shadowOf(service).nextStartedActivity)
         val notification = ringingNotification()
         assertNotNull(notification)
         assertEquals(NotificationHelper.CHANNEL_RINGING, notification?.channelId)
         assertNotNull(notification?.fullScreenIntent)
         assertEquals(1, notification?.actions?.size ?: 0)
         assertEquals("我醒了", notification?.actions?.first()?.title?.toString())
+    }
+
+    @Test
+    fun foreground_with_screen_off_falls_back_to_fullscreen_notification_without_direct_launch() {
+        val alarm = alarm("fg-screen-off-presentation")
+        enterForeground()
+        setScreenInteractive(false)
+
+        startRinging(alarm)
+
+        assertNull("熄屏时前台分支必须改走 full-screen intent 路径", Shadows.shadowOf(service).nextStartedActivity)
+        val notification = ringingNotification()
+        assertNotNull(notification)
+        assertEquals(NotificationHelper.CHANNEL_RINGING, notification?.channelId)
+        assertNotNull(notification?.fullScreenIntent)
+        assertEquals(1, notification?.actions?.size ?: 0)
+    }
+
+    @Test
+    fun background_screen_off_relies_on_fullscreen_notification_without_direct_launch() {
+        val alarm = alarm("bg-screen-off-presentation")
+        setScreenInteractive(false)
+
+        startRinging(alarm)
+
+        assertNull("熄屏后台不应直接 startActivity", Shadows.shadowOf(service).nextStartedActivity)
+        val notification = ringingNotification()
+        assertNotNull(notification)
+        assertEquals(NotificationHelper.CHANNEL_RINGING, notification?.channelId)
+        assertNotNull(notification?.fullScreenIntent)
+        assertEquals(1, notification?.actions?.size ?: 0)
     }
 
     @Test

@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 AlarmTriggerReceiver、AlarmIntents、NotificationHelper、MainActivity、RingActivity、appContainer()、core 包 Alarm、Robolectric ShadowNotificationManager/ShadowKeyguardManager
-// [OUTPUT]: 提供光唤醒三态（前台 / 后台 / 锁屏）的拉起与通知分支测试，以及提前量事件、时段已过跳过事件与光唤醒关闭跳过事件测试
-// [POS]: app 测试的 M20 光唤醒触发契约。验证前台直接 startActivity 且通知静默，后台/锁屏走 full-screen intent，跳过必须写 LIGHT_WAKE_SKIPPED。
+// [OUTPUT]: 提供光唤醒四态（前台点亮 / 前台熄屏 / 后台点亮 / 后台熄屏 / 锁屏）的拉起与通知分支测试、系统拦截直拉时的兜底测试，以及提前量事件、时段已过跳过事件与光唤醒关闭跳过事件测试
+// [POS]: app 测试的 M21 光唤醒触发契约。验证前台点亮直接 startActivity 且通知静默，后台点亮 best-effort 直拉并保留 full-screen intent 兜底，熄屏/锁屏走 full-screen intent，跳过必须写 LIGHT_WAKE_SKIPPED。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -9,8 +9,10 @@ import android.app.Application
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.MainActivity
@@ -41,12 +43,14 @@ class LightWakeTriggerTest {
     private val notificationManager: NotificationManager = application.getSystemService(NotificationManager::class.java)
     private val shadowNotificationManager: ShadowNotificationManager = Shadows.shadowOf(notificationManager)
     private val keyguardManager: KeyguardManager = application.getSystemService(KeyguardManager::class.java)
+    private val powerManager: PowerManager = application.getSystemService(PowerManager::class.java)
     private var foregroundController: ActivityController<MainActivity>? = null
 
     @Before
     fun setUp() {
         Shadows.shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         Shadows.shadowOf(keyguardManager).setKeyguardLocked(false)
+        Shadows.shadowOf(powerManager).setIsInteractive(true)
     }
 
     @After
@@ -54,6 +58,11 @@ class LightWakeTriggerTest {
         foregroundController?.pause()?.stop()?.destroy()
         foregroundController = null
         Shadows.shadowOf(keyguardManager).setKeyguardLocked(false)
+        Shadows.shadowOf(powerManager).setIsInteractive(true)
+    }
+
+    private fun setScreenInteractive(interactive: Boolean) {
+        Shadows.shadowOf(powerManager).setIsInteractive(interactive)
     }
 
     private fun alarm(
@@ -117,19 +126,56 @@ class LightWakeTriggerTest {
     }
 
     @Test
-    fun background_posts_fullscreen_light_notification_and_logs_started() {
-        val alarm = alarm("light-bg")
+    fun background_screen_on_attempts_direct_start_and_keeps_fullscreen_fallback() {
+        val alarm = alarm("light-bg-screen-on")
         container.alarmRepository.saveAll(listOf(alarm))
         val now = System.currentTimeMillis()
 
         AlarmTriggerReceiver().onReceive(application, triggerIntent(alarm, lightStartMillis = now))
 
-        assertNull("后台不应直接 startActivity", Shadows.shadowOf(application).nextStartedActivity)
+        val started = Shadows.shadowOf(application).nextStartedActivity
+        assertNotNull("后台点亮应 best-effort 直接拉起光唤醒页", started)
+        assertEquals(RingActivity::class.java.name, started?.component?.className)
+        assertEquals(AlarmIntents.ACTION_OPEN_LIGHT_WAKE, started?.action)
+        val notification = lightNotification()
+        assertNotNull(notification)
+        assertEquals(NotificationHelper.CHANNEL_RINGING, notification?.channelId)
+        assertNotNull("被系统拦截时保留 full-screen intent / 横幅兜底", notification?.fullScreenIntent)
+        assertTrue(container.eventLog.readAll().any { it.type == LightWakeEvents.STARTED && it.alarmId == alarm.id })
+    }
+
+    @Test
+    fun background_screen_off_posts_fullscreen_without_direct_start() {
+        val alarm = alarm("light-bg-screen-off")
+        container.alarmRepository.saveAll(listOf(alarm))
+        val now = System.currentTimeMillis()
+        setScreenInteractive(false)
+
+        AlarmTriggerReceiver().onReceive(application, triggerIntent(alarm, lightStartMillis = now))
+
+        assertNull("熄屏不应直接 startActivity", Shadows.shadowOf(application).nextStartedActivity)
         val notification = lightNotification()
         assertNotNull(notification)
         assertEquals(NotificationHelper.CHANNEL_RINGING, notification?.channelId)
         assertNotNull(notification?.fullScreenIntent)
         assertTrue(container.eventLog.readAll().any { it.type == LightWakeEvents.STARTED && it.alarmId == alarm.id })
+    }
+
+    @Test
+    fun foreground_screen_off_posts_fullscreen_without_direct_start() {
+        val alarm = alarm("light-fg-screen-off")
+        container.alarmRepository.saveAll(listOf(alarm))
+        val now = System.currentTimeMillis()
+        enterForeground()
+        setScreenInteractive(false)
+
+        AlarmTriggerReceiver().onReceive(application, triggerIntent(alarm, lightStartMillis = now))
+
+        assertNull("前台熄屏也必须改走 full-screen intent 路径", Shadows.shadowOf(application).nextStartedActivity)
+        val notification = lightNotification()
+        assertNotNull(notification)
+        assertEquals(NotificationHelper.CHANNEL_RINGING, notification?.channelId)
+        assertNotNull(notification?.fullScreenIntent)
     }
 
     @Test
@@ -146,6 +192,24 @@ class LightWakeTriggerTest {
         assertNotNull(notification)
         assertEquals(NotificationHelper.CHANNEL_RINGING, notification?.channelId)
         assertNotNull(notification?.fullScreenIntent)
+    }
+
+    @Test
+    fun direct_start_blocked_by_system_still_posts_fallback_and_logs_started() {
+        val alarm = alarm("light-blocked")
+        container.alarmRepository.saveAll(listOf(alarm))
+        val now = System.currentTimeMillis()
+        val blockedContext = object : ContextWrapper(application) {
+            override fun startActivity(intent: Intent) = throw SecurityException("background activity start blocked")
+        }
+
+        AlarmTriggerReceiver().onReceive(blockedContext, triggerIntent(alarm, lightStartMillis = now))
+
+        val notification = lightNotification()
+        assertNotNull(notification)
+        assertEquals(NotificationHelper.CHANNEL_RINGING, notification?.channelId)
+        assertNotNull(notification?.fullScreenIntent)
+        assertTrue(container.eventLog.readAll().any { it.type == LightWakeEvents.STARTED && it.alarmId == alarm.id })
     }
 
     @Test

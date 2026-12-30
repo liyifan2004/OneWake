@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmRepository/SnoozePolicy/SnoozePlan、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakePresentationPolicy/AppForegroundTracker、WakeSessionStore、EventLog、AlarmIntents 与 RingActivity
-// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）与贪睡计数、在首次开始外放时记录首次外放时间戳、按前台/后台/锁屏切换静默通知与直接拉起或全屏通知、处理路由广播并在确认/贪睡/关闭后收尾
-// [POS]: platform 包的响铃执行中心。首次开始外放时把首次外放时间戳写入 WakeSessionStore 的响铃会话，供 RingActivity 计时。所有路径先 startForeground 再停止；前台解锁直接 startActivity 拉起 RingActivity 且通知为 ongoing 静默无动作，后台或锁屏保留 full-screen intent 与「我醒了」动作，无通知权限时直接拉起（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；R9 兜底阶段耳机重连/再断开通过引擎效果的 StopOutput/StartOutput 切换输出并记录 HEADPHONE_RESUMED/DEADLINE_ESCALATED；Start 时持久化会话并登记下一次重复（R13）；贪睡时立即停输出、取消兜底、记录 SNOOZED 并登记顺延后的 T_start/T_deadline；确认或关闭后清空贪睡计数。
+// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）与贪睡计数、在首次开始外放时记录首次外放时间戳、按屏幕亮灭 × 前台后台 × 锁屏切换静默通知与直接拉起或全屏通知、处理路由广播并在确认/贪睡/关闭后收尾
+// [POS]: platform 包的响铃执行中心。首次开始外放时把首次外放时间戳写入 WakeSessionStore 的响铃会话，供 RingActivity 计时。所有路径先 startForeground 再停止；前台点亮直接 startActivity 拉起 RingActivity 且通知为 ongoing 静默无动作；后台点亮保留 heads-up 兜底全屏通知（直拉由闹钟广播入口负责）；熄屏或锁屏保留 full-screen intent 与「我醒了」动作，首条占位通知也携带 full-screen intent 以免更新通知被系统忽略；无通知权限时直接拉起（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；R9 兜底阶段耳机重连/再断开通过引擎效果的 StopOutput/StartOutput 切换输出并记录 HEADPHONE_RESUMED/DEADLINE_ESCALATED；Start 时持久化会话并登记下一次重复（R13）；贪睡时立即停输出、取消兜底、记录 SNOOZED 并登记顺延后的 T_start/T_deadline；确认或关闭后清空贪睡计数。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -65,15 +65,22 @@ class AlarmRingingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        ensureForegroundForCommand(currentPresentationMode())
         val action = intent?.action
         val alarmId = intent?.getStringExtra(AlarmIntents.EXTRA_ALARM_ID)
+        val presentationMode = currentPresentationMode()
+        val isTrigger = action == AlarmIntents.ACTION_SERVICE_START || action == AlarmIntents.ACTION_SERVICE_DEADLINE
+        val triggerAlarm = if (isTrigger && alarmId != null) loadAlarm(alarmId) else null
+        ensureForegroundForCommand(
+            presentationMode,
+            alarmId.takeIf { triggerAlarm?.enabled == true },
+        )
         if (action == null || alarmId == null) {
             stopRinging()
             return START_NOT_STICKY
         }
         when (action) {
-            AlarmIntents.ACTION_SERVICE_START, AlarmIntents.ACTION_SERVICE_DEADLINE -> handleTriggerAction(action, alarmId)
+            AlarmIntents.ACTION_SERVICE_START, AlarmIntents.ACTION_SERVICE_DEADLINE ->
+                handleTriggerAction(action, alarmId, triggerAlarm)
             AlarmIntents.ACTION_SERVICE_CONFIRM -> handleConfirm(alarmId)
             AlarmIntents.ACTION_SERVICE_DISARM -> handleDisarm(alarmId)
             AlarmIntents.ACTION_SERVICE_SNOOZE -> handleSnooze(alarmId)
@@ -87,22 +94,22 @@ class AlarmRingingService : Service() {
 
     private fun currentPresentationMode(): WakePresentationMode = WakePresentationPolicy.decide(
         appInForeground = container.foregroundTracker.isAppInForeground(),
+        screenInteractive = isScreenInteractive(),
         keyguardLocked = isKeyguardLocked(),
     )
 
-    private fun ensureForegroundForCommand(presentationMode: WakePresentationMode) {
+    private fun ensureForegroundForCommand(presentationMode: WakePresentationMode, alarmId: String?) {
         if (foregroundStarted) {
             return
         }
         startForeground(
             NotificationHelper.RINGING_NOTIFICATION_ID,
-            container.notifications.buildPlaceholderRingingNotification(presentationMode),
+            container.notifications.buildPlaceholderRingingNotification(presentationMode, alarmId),
         )
         foregroundStarted = true
     }
 
-    private fun handleTriggerAction(action: String, alarmId: String) {
-        val alarm = loadAlarm(alarmId)
+    private fun handleTriggerAction(action: String, alarmId: String, alarm: Alarm?) {
         if (alarm == null || !alarm.enabled) {
             return
         }

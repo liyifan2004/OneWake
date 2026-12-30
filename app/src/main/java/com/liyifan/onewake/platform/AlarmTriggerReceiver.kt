@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 AlarmIntents、appContainer()、AlarmRingingService、WakePresentationPolicy、LightWakeEvents、NotificationHelper 与 StorageException
-// [OUTPUT]: 提供 AlarmTriggerReceiver：收到 T_start / T_deadline 广播后启动响铃前台服务；收到光唤醒广播后校验时段与闹钟状态、写 LIGHT_WAKE_STARTED 或 LIGHT_WAKE_SKIPPED 事件，并按前台直拉 / 后台锁屏全屏通知分支呈现光唤醒
-// [POS]: platform 包的闹钟触发入口。由 AlarmScheduler 的显式 PendingIntent 触发，exported=false；光唤醒触发由广播进入本入口统一判定，避免后台 Activity 启动限制。
+// [INPUT]: 依赖 AlarmIntents、appContainer()、AlarmRingingService、WakePresentationPolicy、LightWakeEvents、NotificationHelper、OutputChannel 与 StorageException
+// [OUTPUT]: 提供 AlarmTriggerReceiver：收到 T_start / T_deadline 广播后启动响铃前台服务，并在后台点亮时于广播临时白名单内 best-effort 直接拉起全屏页；收到光唤醒广播后校验时段与闹钟状态、写 LIGHT_WAKE_STARTED 或 LIGHT_WAKE_SKIPPED 事件，并按前台点亮直拉 / 后台点亮直拉加横幅兜底 / 熄屏或锁屏全屏通知分支呈现光唤醒
+// [POS]: platform 包的闹钟触发入口。由 AlarmScheduler 的显式 PendingIntent 触发，exported=false；光唤醒触发与响铃后台点亮直拉由广播进入本入口统一判定，避免后台 Activity 启动限制与崩溃。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -8,8 +8,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.liyifan.onewake.AppContainer
 import com.liyifan.onewake.appContainer
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.storage.StorageException
 
 class AlarmTriggerReceiver : BroadcastReceiver() {
@@ -34,6 +36,12 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
             putExtra(AlarmIntents.EXTRA_ALARM_ID, alarmId)
         }
         ContextCompat.startForegroundService(context, serviceIntent)
+        val presentationMode = currentPresentationMode(context, container)
+        if (WakePresentationPolicy.attemptsBackgroundDirectLaunch(presentationMode)) {
+            context.startActivityBestEffort(
+                AlarmIntents.ringActivityIntent(context, alarmId, OutputChannel.NONE.name),
+            )
+        }
     }
 
     private fun handleLightWake(context: Context, intent: Intent) {
@@ -62,10 +70,7 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
             container.eventLog.record(LightWakeEvents.SKIPPED, alarm.id, LightWakeEvents.SKIP_ALREADY_RINGING)
             return
         }
-        val presentationMode = WakePresentationPolicy.decide(
-            appInForeground = container.foregroundTracker.isAppInForeground(),
-            keyguardLocked = context.isKeyguardLocked(),
-        )
+        val presentationMode = currentPresentationMode(context, container)
         container.eventLog.record(LightWakeEvents.STARTED, alarm.id, LightWakeEvents.startedDetail(leadMinutes))
         val activityIntent = AlarmIntents.lightWakeActivityIntent(
             context,
@@ -73,25 +78,28 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
             lightStartMillis,
             totalMillis,
         )
-        when {
-            presentationMode == WakePresentationMode.FOREGROUND_DIRECT -> {
-                container.lightWakeNotifier.showLightWakeNotification(
-                    alarm,
-                    lightStartMillis,
-                    totalMillis,
-                    presentationMode,
-                )
-                context.startActivity(activityIntent)
-            }
-            container.notifications.canPostNotifications() -> container.lightWakeNotifier.showLightWakeNotification(
+        val canPostNotifications = container.notifications.canPostNotifications()
+        if (canPostNotifications) {
+            container.lightWakeNotifier.showLightWakeNotification(
                 alarm,
                 lightStartMillis,
                 totalMillis,
                 presentationMode,
             )
-            else -> context.startActivity(activityIntent)
+        }
+        if (WakePresentationPolicy.attemptsDirectLaunch(presentationMode) || !canPostNotifications) {
+            context.startActivityBestEffort(activityIntent)
         }
     }
+
+    private fun currentPresentationMode(
+        context: Context,
+        container: AppContainer,
+    ): WakePresentationMode = WakePresentationPolicy.decide(
+        appInForeground = container.foregroundTracker.isAppInForeground(),
+        screenInteractive = context.isScreenInteractive(),
+        keyguardLocked = context.isKeyguardLocked(),
+    )
 
     private fun loadAlarm(context: Context, alarmId: String): Alarm? {
         val container = context.appContainer()

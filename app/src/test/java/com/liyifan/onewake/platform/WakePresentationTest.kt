@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 WakePresentationPolicy、WakePresentationMode、NotificationHelper、appContainer()、core 包 Alarm 与 Robolectric
-// [OUTPUT]: 提供三态决策纯规则测试与前台静默 / 后台全屏通知构建契约测试（响铃与光唤醒）
-// [POS]: app 测试的通知与拉起分支契约。验证前台静默 ongoing 无动作、后台保留 full-screen intent 与「我醒了」动作。
+// [OUTPUT]: 提供屏幕亮灭 × 锁屏 × App 前台后台的呈现决策矩阵测试与前台静默 / 后台点亮兜底 / 熄屏锁屏全屏通知构建契约测试（响铃与光唤醒）
+// [POS]: app 测试的通知与拉起分支契约。验证前台静默 ongoing 无动作、后台点亮保留 heads-up 兜底与 full-screen intent、熄屏与锁屏保留 full-screen intent 与「我醒了」动作，以及占位通知在后台携带 full-screen intent。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -57,11 +57,47 @@ class WakePresentationTest {
     }
 
     @Test
-    fun policy_chooses_foreground_direct_only_when_visible_and_unlocked() {
-        assertEquals(WakePresentationMode.FOREGROUND_DIRECT, WakePresentationPolicy.decide(appInForeground = true, keyguardLocked = false))
-        assertEquals(WakePresentationMode.BACKGROUND_FULL_SCREEN, WakePresentationPolicy.decide(appInForeground = false, keyguardLocked = false))
-        assertEquals(WakePresentationMode.BACKGROUND_FULL_SCREEN, WakePresentationPolicy.decide(appInForeground = false, keyguardLocked = true))
-        assertEquals(WakePresentationMode.BACKGROUND_FULL_SCREEN, WakePresentationPolicy.decide(appInForeground = true, keyguardLocked = true))
+    fun policy_matrix_covers_screen_foreground_and_keyguard_states() {
+        for (appInForeground in listOf(true, false)) {
+            for (keyguardLocked in listOf(true, false)) {
+                assertEquals(
+                    "熄屏一律走 full-screen intent",
+                    WakePresentationMode.BACKGROUND_FULL_SCREEN,
+                    WakePresentationPolicy.decide(
+                        appInForeground = appInForeground,
+                        screenInteractive = false,
+                        keyguardLocked = keyguardLocked,
+                    ),
+                )
+            }
+            assertEquals(
+                "锁屏一律走 full-screen intent",
+                WakePresentationMode.BACKGROUND_FULL_SCREEN,
+                WakePresentationPolicy.decide(
+                    appInForeground = appInForeground,
+                    screenInteractive = true,
+                    keyguardLocked = true,
+                ),
+            )
+        }
+        assertEquals(
+            "前台点亮直接拉起",
+            WakePresentationMode.FOREGROUND_DIRECT,
+            WakePresentationPolicy.decide(
+                appInForeground = true,
+                screenInteractive = true,
+                keyguardLocked = false,
+            ),
+        )
+        assertEquals(
+            "后台点亮 best-effort 直拉并保留横幅兜底",
+            WakePresentationMode.BACKGROUND_DIRECT_FALLBACK,
+            WakePresentationPolicy.decide(
+                appInForeground = false,
+                screenInteractive = true,
+                keyguardLocked = false,
+            ),
+        )
     }
 
     @Test
@@ -91,6 +127,57 @@ class WakePresentationTest {
         assertNotNull(notification.fullScreenIntent)
         assertEquals(1, notification.actions?.size ?: 0)
         assertEquals("我醒了", notification.actions?.first()?.title?.toString())
+    }
+
+    @Test
+    fun background_screen_on_ringing_notification_keeps_heads_up_fallback_with_fullscreen_and_action() {
+        val notification = application.appContainer().notifications.buildRingingNotification(
+            alarm = alarm("bg-screen-on-ring"),
+            channel = OutputChannel.VIBRATE,
+            presentationMode = WakePresentationMode.BACKGROUND_DIRECT_FALLBACK,
+        )
+
+        assertEquals(NotificationHelper.CHANNEL_RINGING, notification.channelId)
+        assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertNotNull(notification.fullScreenIntent)
+        assertEquals(1, notification.actions?.size ?: 0)
+        assertEquals("我醒了", notification.actions?.first()?.title?.toString())
+    }
+
+    @Test
+    fun background_placeholder_ringing_notification_carries_fullscreen_intent_for_alarm() {
+        val notification = application.appContainer().notifications.buildPlaceholderRingingNotification(
+            presentationMode = WakePresentationMode.BACKGROUND_FULL_SCREEN,
+            alarmId = "placeholder-bg",
+        )
+
+        assertEquals(NotificationHelper.CHANNEL_RINGING, notification.channelId)
+        assertNotNull(notification.fullScreenIntent)
+    }
+
+    @Test
+    fun foreground_placeholder_ringing_notification_stays_silent_without_fullscreen_intent() {
+        val notification = application.appContainer().notifications.buildPlaceholderRingingNotification(
+            presentationMode = WakePresentationMode.FOREGROUND_DIRECT,
+            alarmId = "placeholder-fg",
+        )
+
+        assertEquals(NotificationHelper.CHANNEL_RINGING_SILENT, notification.channelId)
+        assertNull(notification.fullScreenIntent)
+        assertTrue(notification.actions.isNullOrEmpty())
+    }
+
+    @Test
+    fun background_screen_on_light_wake_notification_keeps_fullscreen_fallback() {
+        val notification = showLightWakeNotification(
+            alarm = alarm("bg-screen-on-light"),
+            presentationMode = WakePresentationMode.BACKGROUND_DIRECT_FALLBACK,
+        )
+
+        assertEquals(NotificationHelper.CHANNEL_RINGING, notification.channelId)
+        assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertNotNull(notification.fullScreenIntent)
+        assertTrue(notification.actions.isNullOrEmpty())
     }
 
     @Test
