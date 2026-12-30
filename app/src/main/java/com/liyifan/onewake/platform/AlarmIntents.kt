@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 android.content.Intent/PendingIntent 与 android.net.Uri
-// [OUTPUT]: 提供闹钟广播/服务/光唤醒动作常量、extra 键与各类 PendingIntent 工厂（含 T_start − L 的光唤醒 Activity 入口）
-// [POS]: platform 包的 Intent 契约中心。调度器、Receiver、服务与 Activity 共用这些名称，避免散落魔法字符串。
+// [OUTPUT]: 提供闹钟广播/服务/响铃页/光唤醒动作常量、extra 键与各类 Intent/PendingIntent 工厂（含 T_start − L 光唤醒广播入口与全屏/静默通知用 Activity 入口）
+// [POS]: platform 包的 Intent 契约中心。调度器、Receiver、服务与 Activity 共用这些名称，避免散落魔法字符串；光唤醒由 AlarmManager 广播到 AlarmTriggerReceiver 统一判定前台直拉或后台全屏通知。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -22,6 +22,7 @@ object AlarmIntents {
     const val ACTION_SERVICE_SNOOZE = "com.liyifan.onewake.action.SERVICE_SNOOZE"
 
     const val ACTION_RING_STATE_CHANGED = "com.liyifan.onewake.action.RING_STATE_CHANGED"
+    const val ACTION_OPEN_RING = "com.liyifan.onewake.action.OPEN_RING"
     const val ACTION_OPEN_LIGHT_WAKE = "com.liyifan.onewake.action.OPEN_LIGHT_WAKE"
 
     const val EXTRA_ALARM_ID = "alarm_id"
@@ -36,6 +37,7 @@ object AlarmIntents {
     const val REQUEST_CODE_RING_ACTIVITY = 3
     const val REQUEST_CODE_DISARM = 4
     const val REQUEST_CODE_LIGHT_WAKE = 5
+    const val REQUEST_CODE_LIGHT_ACTIVITY = 6
 
     private const val SCHEME = "onewake"
     private const val HOST = "alarm"
@@ -54,33 +56,62 @@ object AlarmIntents {
         return PendingIntent.getBroadcast(context, REQUEST_CODE_RECHECK, intent, FLAGS)
     }
 
-    fun ringActivityPendingIntent(context: Context, alarmId: String, channel: String): PendingIntent {
-        val intent = Intent(context, RingActivity::class.java).apply {
-            action = "com.liyifan.onewake.action.OPEN_RING"
-            putExtra(EXTRA_ALARM_ID, alarmId)
-            putExtra(EXTRA_CHANNEL, channel)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        return PendingIntent.getActivity(context, REQUEST_CODE_RING_ACTIVITY, intent, FLAGS)
+    fun ringActivityIntent(context: Context, alarmId: String, channel: String): Intent = Intent(context, RingActivity::class.java).apply {
+        action = ACTION_OPEN_RING
+        putExtra(EXTRA_ALARM_ID, alarmId)
+        putExtra(EXTRA_CHANNEL, channel)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
-    /** 光唤醒：AlarmManager 在 T_start − L 直接拉起 RingActivity（锁屏可见、自动亮屏）。 */
+    fun ringActivityPendingIntent(context: Context, alarmId: String, channel: String): PendingIntent = PendingIntent.getActivity(
+        context,
+        REQUEST_CODE_RING_ACTIVITY,
+        ringActivityIntent(context, alarmId, channel),
+        FLAGS,
+    )
+
+    /** 光唤醒触发：AlarmManager 在 T_start − L 广播到 AlarmTriggerReceiver，统一判定前台直拉或后台全屏通知并记录事件。 */
     fun lightWakePendingIntent(
         context: Context,
         alarmId: String,
         lightStartMillis: Long,
         lightTotalMillis: Long,
     ): PendingIntent {
-        val intent = Intent(context, RingActivity::class.java).apply {
+        val intent = Intent(context, AlarmTriggerReceiver::class.java).apply {
             action = ACTION_OPEN_LIGHT_WAKE
             data = alarmUri(alarmId, "light")
             putExtra(EXTRA_ALARM_ID, alarmId)
             putExtra(EXTRA_LIGHT_START_MILLIS, lightStartMillis)
             putExtra(EXTRA_LIGHT_TOTAL_MILLIS, lightTotalMillis)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
-        return PendingIntent.getActivity(context, REQUEST_CODE_LIGHT_WAKE, intent, FLAGS)
+        return PendingIntent.getBroadcast(context, REQUEST_CODE_LIGHT_WAKE, intent, FLAGS)
     }
+
+    fun lightWakeActivityIntent(
+        context: Context,
+        alarmId: String,
+        lightStartMillis: Long,
+        lightTotalMillis: Long,
+    ): Intent = Intent(context, RingActivity::class.java).apply {
+        action = ACTION_OPEN_LIGHT_WAKE
+        data = alarmUri(alarmId, "light")
+        putExtra(EXTRA_ALARM_ID, alarmId)
+        putExtra(EXTRA_LIGHT_START_MILLIS, lightStartMillis)
+        putExtra(EXTRA_LIGHT_TOTAL_MILLIS, lightTotalMillis)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }
+
+    fun lightWakeActivityPendingIntent(
+        context: Context,
+        alarmId: String,
+        lightStartMillis: Long,
+        lightTotalMillis: Long,
+    ): PendingIntent = PendingIntent.getActivity(
+        context,
+        REQUEST_CODE_LIGHT_ACTIVITY,
+        lightWakeActivityIntent(context, alarmId, lightStartMillis, lightTotalMillis),
+        FLAGS,
+    )
 
     fun ringingServicePendingIntent(context: Context, action: String, alarmId: String): PendingIntent {
         val intent = Intent(context, AlarmRingingService::class.java).apply {

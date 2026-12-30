@@ -247,7 +247,7 @@ class ScreenshotTest {
                 )
             }
         }
-        composeRule.onNode(hasScrollAction()).performScrollToIndex(sampleAlarms.size)
+        composeRule.onNode(hasScrollAction()).performScrollToIndex(sampleAlarms.size - 1)
         composeRule.onRoot().captureRoboImage("alarm_list_ringing_scrolled_bottom_dark.png")
     }
 

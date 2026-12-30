@@ -101,8 +101,28 @@ class M19BehaviorTest {
         composeRule.onNodeWithContentDescription("兜底分钟").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("自动把闹钟音量提高到 60%").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("重连耳机时自动切回").assertIsEnabled()
-        composeRule.onAllNodesWithText("严格静音下不生效").assertCountEquals(2)
+        composeRule.onAllNodesWithText("严格静音下不生效").assertCountEquals(1)
         composeRule.onAllNodesWithText("严格静音：永不扬声器").assertCountEquals(0)
+    }
+
+    @Test
+    fun strict_silent_note_lives_in_mode_card_when_advanced_is_collapsed() {
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmEditScreen(
+                    initialAlarm = null,
+                    onBack = {},
+                    onSave = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("严格静音").performClick()
+
+        composeRule.onNodeWithText("严格静音下不生效").assertIsDisplayed()
+        composeRule.onAllNodesWithText("严格静音下不生效").assertCountEquals(1)
+        composeRule.onAllNodesWithText("兜底与安全").assertCountEquals(0)
     }
 
     @Test

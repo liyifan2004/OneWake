@@ -1,18 +1,21 @@
-// [INPUT]: 依赖 Compose Foundation/Material3、R.string、core 包 Alarm/OutputChannel、WakeConfirmButton、ui/components 的 OneWakeCard/OneWakeSecondaryButton/OneWakeDangerButton/OneWakeDangerConfirm 与 ui/theme 语义色
-// [OUTPUT]: 提供 RingingNowCard：首页「正在响铃」卡（状态词颜色随输出通道分级：耳机安全色、只震动文字主色、只有兜底外放用警戒色；时间与备注、长按 1 秒「我醒了」主控件、次按钮「再睡 N 分钟（剩 M 次）」、危险「停用这个闹钟」二次确认），动作区上下间距 16dp；导出 ringingStatusColor 纯函数
-// [POS]: ui 包的首页正在响铃提示卡。AlarmListScreen 在响铃态把它作为滚动列表首项渲染；门槛与响铃页共用 WakeConfirmButton，不提供绕过路径。
+// [INPUT]: 依赖 Compose Foundation/Material3、R.string、R.drawable 通道图标、core 包 Alarm/OutputChannel、WakeConfirmButton、ui/components 的 OneWakeCard/OneWakeSecondaryButton/OneWakeDangerButton/OneWakeDangerConfirm 与 ui/theme 语义色
+// [OUTPUT]: 提供 RingingNowCard：首页「正在响铃」卡（状态词颜色随输出通道分级：耳机安全色、只震动文字主色、只有兜底外放用警戒色；通道状态行自带「正在外放」等不依赖通知的可见信息；时间与备注、长按 1 秒「我醒了」主控件、次按钮「再睡 N 分钟（剩 M 次）」、危险「停用这个闹钟」二次确认），动作区上下间距 16dp；导出 ringingStatusColor 纯函数
+// [POS]: ui 包的首页正在响铃提示卡。AlarmListScreen 在响铃态把它作为滚动列表首项渲染并隐藏同 id 闹钟行；门槛与响铃页共用 WakeConfirmButton，不提供绕过路径。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,6 +51,7 @@ fun RingingNowCard(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
         )
+        RingingChannelStatus(channel = channel)
         Text(
             text = ringingAlarmSummary(alarm),
             color = OneWakeTheme.colors.textPrimary,
@@ -101,6 +105,49 @@ internal fun ringingStatusColor(
 }
 
 @Composable
+private fun RingingChannelStatus(channel: OutputChannel) {
+    val colors = OneWakeTheme.colors
+    val iconRes: Int
+    val textRes: Int
+    val color: Color
+    when (channel) {
+        OutputChannel.HEADPHONE -> {
+            iconRes = R.drawable.ic_headphone
+            textRes = R.string.ring_text_headphone
+            color = colors.safe
+        }
+        OutputChannel.VIBRATE -> {
+            iconRes = R.drawable.ic_vibrate
+            textRes = R.string.ring_text_vibrate
+            color = colors.textSecondary
+        }
+        OutputChannel.SPEAKER -> {
+            iconRes = R.drawable.ic_speaker
+            textRes = R.string.ring_text_speaker
+            color = colors.warning
+        }
+        OutputChannel.NONE -> return
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(RINGING_STATUS_ICON_SIZE),
+        )
+        Text(
+            text = stringResource(textRes),
+            color = color,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
 private fun ringingAlarmSummary(alarm: Alarm): String {
     val time = formatAlarmTime(alarm.hour, alarm.minute)
     val label = alarm.label.takeIf { it.isNotBlank() } ?: stringResource(R.string.ring_label_default)
@@ -108,3 +155,4 @@ private fun ringingAlarmSummary(alarm: Alarm): String {
 }
 
 private val HOME_CONFIRM_BUTTON_SIZE = 140.dp
+private val RINGING_STATUS_ICON_SIZE = 20.dp

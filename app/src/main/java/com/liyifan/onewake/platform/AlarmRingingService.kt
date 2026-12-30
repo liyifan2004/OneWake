@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmRepository/SnoozePolicy/SnoozePlan、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakeSessionStore、EventLog、AlarmIntents 与 RingActivity
-// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）与贪睡计数、在首次开始外放时记录首次外放时间戳、处理路由广播并在确认/贪睡/关闭后收尾
-// [POS]: platform 包的响铃执行中心。首次开始外放时把首次外放时间戳写入 WakeSessionStore 的响铃会话，供 RingActivity 计时。所有路径先 startForeground 再停止；无通知权限时直接拉起 RingActivity（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；R9 兜底阶段耳机重连/再断开通过引擎效果的 StopOutput/StartOutput 切换输出并记录 HEADPHONE_RESUMED/DEADLINE_ESCALATED；Start 时持久化会话并登记下一次重复（R13）；贪睡时立即停输出、取消兜底、记录 SNOOZED 并登记顺延后的 T_start/T_deadline；确认或关闭后清空贪睡计数。
+// [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmRepository/SnoozePolicy/SnoozePlan、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakePresentationPolicy/AppForegroundTracker、WakeSessionStore、EventLog、AlarmIntents 与 RingActivity
+// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）与贪睡计数、在首次开始外放时记录首次外放时间戳、按前台/后台/锁屏切换静默通知与直接拉起或全屏通知、处理路由广播并在确认/贪睡/关闭后收尾
+// [POS]: platform 包的响铃执行中心。首次开始外放时把首次外放时间戳写入 WakeSessionStore 的响铃会话，供 RingActivity 计时。所有路径先 startForeground 再停止；前台解锁直接 startActivity 拉起 RingActivity 且通知为 ongoing 静默无动作，后台或锁屏保留 full-screen intent 与「我醒了」动作，无通知权限时直接拉起（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；R9 兜底阶段耳机重连/再断开通过引擎效果的 StopOutput/StartOutput 切换输出并记录 HEADPHONE_RESUMED/DEADLINE_ESCALATED；Start 时持久化会话并登记下一次重复（R13）；贪睡时立即停输出、取消兜底、记录 SNOOZED 并登记顺延后的 T_start/T_deadline；确认或关闭后清空贪睡计数。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -17,7 +17,6 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.liyifan.onewake.OneWakeApplication
-import com.liyifan.onewake.RingActivity
 import com.liyifan.onewake.core.engine.EngineEffect
 import com.liyifan.onewake.core.engine.EngineEvent
 import com.liyifan.onewake.core.engine.EngineLogEvent
@@ -66,7 +65,7 @@ class AlarmRingingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        ensureForegroundForCommand()
+        ensureForegroundForCommand(currentPresentationMode())
         val action = intent?.action
         val alarmId = intent?.getStringExtra(AlarmIntents.EXTRA_ALARM_ID)
         if (action == null || alarmId == null) {
@@ -86,13 +85,18 @@ class AlarmRingingService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun ensureForegroundForCommand() {
+    private fun currentPresentationMode(): WakePresentationMode = WakePresentationPolicy.decide(
+        appInForeground = container.foregroundTracker.isAppInForeground(),
+        keyguardLocked = isKeyguardLocked(),
+    )
+
+    private fun ensureForegroundForCommand(presentationMode: WakePresentationMode) {
         if (foregroundStarted) {
             return
         }
         startForeground(
             NotificationHelper.RINGING_NOTIFICATION_ID,
-            container.notifications.buildPlaceholderRingingNotification(),
+            container.notifications.buildPlaceholderRingingNotification(presentationMode),
         )
         foregroundStarted = true
     }
@@ -103,9 +107,10 @@ class AlarmRingingService : Service() {
             return
         }
         currentAlarm = alarm
+        val presentationMode = currentPresentationMode()
         startForeground(
             NotificationHelper.RINGING_NOTIFICATION_ID,
-            container.notifications.buildRingingNotification(alarm, OutputChannel.NONE),
+            container.notifications.buildRingingNotification(alarm, OutputChannel.NONE, presentationMode),
         )
         foregroundStarted = true
         acquireWakeLock()
@@ -118,15 +123,16 @@ class AlarmRingingService : Service() {
     }
 
     private fun ensureConfirmEntry(alarm: Alarm) {
-        if (container.notifications.canPostNotifications() || engineState.phase != SessionPhase.RINGING) {
+        if (engineState.phase != SessionPhase.RINGING) {
             return
         }
-        val intent = Intent(this, RingActivity::class.java).apply {
-            putExtra(AlarmIntents.EXTRA_ALARM_ID, alarm.id)
-            putExtra(AlarmIntents.EXTRA_CHANNEL, engineState.activeChannel.name)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val presentationMode = currentPresentationMode()
+        val shouldLaunch = presentationMode == WakePresentationMode.FOREGROUND_DIRECT ||
+            !container.notifications.canPostNotifications()
+        if (!shouldLaunch) {
+            return
         }
-        startActivity(intent)
+        startActivity(AlarmIntents.ringActivityIntent(this, alarm.id, engineState.activeChannel.name))
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -322,7 +328,11 @@ class AlarmRingingService : Service() {
     private fun syncNotificationAndBroadcast() {
         val alarm = currentAlarm ?: return
         if (engineState.phase == SessionPhase.RINGING) {
-            container.notifications.updateRingingNotification(alarm, engineState.activeChannel)
+            container.notifications.updateRingingNotification(
+                alarm,
+                engineState.activeChannel,
+                currentPresentationMode(),
+            )
             broadcastRingState(ringing = true)
         }
     }

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、AlarmListScreen、AlarmListActions、BedtimeStatusUi、RingingNowCard.ringingStatusColor 与 core 包 Alarm/Mode/OutputChannel
-// [OUTPUT]: 提供损坏恢复测试（错误卡接管页面、唯一动作危险「重置数据」二次确认后回调）、首页顶栏仅标题与 48dp 设置图标、空态隐藏状态卡与「暂无启用的闹钟」且无 FAB、首页「正在响铃」卡测试（显示闹钟、语义点击需完整长按 1 秒才确认、状态词颜色随通道分级）、响铃态只保留响铃卡并隐藏状态卡/试跑/新建按钮、响铃卡贪睡与危险二次确认、非响铃滚动到底 FAB 不遮挡最后一张闹钟卡开关、列表卡三行摘要「重复 · 模式」与首页 40sp/24sp 时间层级测试
+// [OUTPUT]: 提供损坏恢复测试（错误卡接管页面、唯一动作危险「重置数据」二次确认后回调）、首页顶栏仅标题与 48dp 设置图标（响铃中保持可点）、空态隐藏状态卡与「暂无启用的闹钟」且无 FAB、首页「正在响铃」卡测试（显示闹钟、语义点击需完整长按 1 秒才确认、状态词颜色随通道分级、兜底外放显示「正在外放」、同 id 闹钟行不再重复）、响铃态只保留响铃卡并隐藏状态卡/试跑/新建按钮、响铃卡贪睡与危险二次确认、非响铃滚动到底 FAB 不遮挡最后一张闹钟卡开关、列表卡三行摘要「重复 · 模式」与首页 40sp/24sp 时间层级测试
 // [POS]: ui 组件测试。验证存储重置二次确认、首页顶栏与空状态新入口、首页响铃确认门槛与原子操作、响铃态信息降噪、列表底部留白与减字后的第三行摘要。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -387,11 +387,119 @@ class AlarmListScreenTest {
             }
         }
 
-        composeRule.onNode(hasScrollAction()).performScrollToIndex(3)
+        composeRule.onNode(hasScrollAction()).performScrollToIndex(2)
 
         composeRule.onNodeWithText("晨跑").assertIsDisplayed()
         composeRule.onAllNodesWithText("睡前状态").assertCountEquals(0)
         composeRule.onAllNodesWithContentDescription("新建闹钟").assertCountEquals(0)
+    }
+
+    @Test
+    fun ringing_card_replaces_the_ringing_alarm_row() {
+        val ringingAlarm = Alarm(
+            id = "a1",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+        )
+        val otherAlarm = Alarm(
+            id = "a2",
+            hour = 8,
+            minute = 0,
+            days = emptySet(),
+            enabled = true,
+            label = "开会",
+            mode = Mode.CUSTOM,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = listOf(ringingAlarm, otherAlarm),
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = ringingAlarm,
+                        alarmVolumePercent = 60,
+                        exactAlarmDegraded = false,
+                    ),
+                    actions = noOpActions(),
+                    ringingAlarm = ringingAlarm,
+                    onConfirmRinging = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("07:30 · 起床").assertIsDisplayed()
+        composeRule.onAllNodesWithText("07:30").assertCountEquals(0)
+        composeRule.onNodeWithText("08:00").assertIsDisplayed()
+    }
+
+    @Test
+    fun ringing_state_keeps_settings_entry_clickable() {
+        val ringingAlarm = Alarm(
+            id = "a1",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+        )
+        var settingsCount = 0
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = listOf(ringingAlarm),
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = ringingAlarm,
+                        alarmVolumePercent = 60,
+                        exactAlarmDegraded = false,
+                    ),
+                    actions = noOpActions().copy(onOpenSettings = { settingsCount++ }),
+                    ringingAlarm = ringingAlarm,
+                    onConfirmRinging = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("设置").assertIsDisplayed().performClick()
+        assertEquals(1, settingsCount)
+    }
+
+    @Test
+    fun ringing_card_shows_speaker_status_text_for_fallback_output() {
+        val ringingAlarm = Alarm(
+            id = "a1",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = listOf(ringingAlarm),
+                    status = BedtimeStatusUi(
+                        headphoneConnected = false,
+                        nextAlarm = ringingAlarm,
+                        alarmVolumePercent = 60,
+                        exactAlarmDegraded = false,
+                    ),
+                    actions = noOpActions(),
+                    ringingAlarm = ringingAlarm,
+                    ringingChannel = OutputChannel.SPEAKER,
+                    onConfirmRinging = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("正在响铃").assertIsDisplayed()
+        composeRule.onNodeWithText("正在外放").assertIsDisplayed()
     }
 
     @Test

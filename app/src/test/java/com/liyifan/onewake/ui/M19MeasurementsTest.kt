@@ -189,7 +189,7 @@ class M19MeasurementsTest {
         assertEquals("严格静音应禁用兜底分钟滑杆", true, slider.height >= 48f * density - 1f)
         assertTrue("自动音量开关热区应 ≥ 48dp", autoVolumeSwitch.height >= 48f * density - 1f)
         assertTrue("自动切回开关热区应 ≥ 48dp", autoResumeSwitch.height >= 48f * density - 1f)
-        assertEquals(2, notes.size)
+        assertEquals(1, notes.size)
         assertEquals(OneWakeDefaultColors.textSecondary, noteNode.textLayoutResult().layoutInput.style.color)
         assertEquals(OneWakeDefaultColors.textTertiary, autoVolumeTitle.textLayoutResult().layoutInput.style.color)
         composeRule.onNodeWithContentDescription("兜底分钟").assertIsNotEnabled()

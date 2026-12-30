@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose 运行时/animation/core/graphicsLayer、OneWakeTheme/OneWakeMotion/rememberReducedMotion、RingingScreen、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp/SnoozePolicy、AlarmIntents、appContainer()、AlarmRepository 与 StorageException
-// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，响铃页进入 200ms 淡入（尊重减少动画），支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变、剩余时间与长按 1 秒停止光唤醒）在 T_start 后不关闭直接承接响铃页，兜底外放秒数从会话存储读取服务层记录的首次外放时间戳（不从页面打开起算），以及「再睡 N 分钟（剩 M 次）」贪睡按钮（读取会话存储计数，达上限隐藏）
-// [POS]: app 模块的响铃与光唤醒页宿主。光唤醒由 AlarmIntents.lightWakePendingIntent 直接拉起，响铃由全屏通知拉起；监听服务广播切换通道，兜底外放秒数只读取 WakeSessionStore 中服务层写入的首次外放时间戳并在离开时恢复系统亮度；确认、贪睡或关闭后结束 Activity 并交还系统熄屏。
+// [INPUT]: 依赖 Compose 运行时/animation/core/graphicsLayer、OneWakeTheme/OneWakeMotion/rememberReducedMotion、RingingScreen、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp/SnoozePolicy、AlarmIntents、LightWakeEvents、appContainer()、AlarmRepository 与 StorageException
+// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，响铃页进入 200ms 淡入（尊重减少动画），支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变、剩余时间与长按 1 秒停止光唤醒）在 T_start 后不关闭直接承接响铃页，记录光唤醒结束事件（含终止原因）与无效启动跳过事件，兜底外放秒数从会话存储读取服务层记录的首次外放时间戳（不从页面打开起算），以及「再睡 N 分钟（剩 M 次）」贪睡按钮（读取会话存储计数，达上限隐藏）
+// [POS]: app 模块的响铃与光唤醒页宿主。光唤醒由 AlarmTriggerReceiver 按前台直拉或后台全屏通知拉起，响铃由服务前台直拉或全屏通知拉起；监听服务广播切换通道并在到达响铃时写 LIGHT_WAKE_ENDED；兜底外放秒数只读取 WakeSessionStore 中服务层写入的首次外放时间戳并在离开时恢复系统亮度；确认、贪睡或关闭后结束 Activity 并交还系统熄屏。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -39,6 +39,7 @@ import com.liyifan.onewake.core.rules.SnoozePolicy
 import com.liyifan.onewake.core.storage.StorageException
 import com.liyifan.onewake.platform.AlarmIntents
 import com.liyifan.onewake.platform.AlarmRingingService
+import com.liyifan.onewake.platform.LightWakeEvents
 import com.liyifan.onewake.ui.LightWakeScreen
 import com.liyifan.onewake.ui.RingingScreen
 import com.liyifan.onewake.ui.theme.OneWakeMotion
@@ -84,6 +85,8 @@ class RingActivity : ComponentActivity() {
     private var lightRemainingMillis by mutableLongStateOf(0L)
     private var speakerStartedAtMillis by mutableStateOf<Long?>(null)
     private var speakerElapsedSeconds by mutableIntStateOf(0)
+    private var lightEventActive = false
+    private var lightSkippedLogged = false
     private var receiverRegistered = false
 
     private val lightMode: Boolean
@@ -97,6 +100,9 @@ class RingActivity : ComponentActivity() {
             updateChannel(parseChannel(intent.getStringExtra(AlarmIntents.EXTRA_CHANNEL)))
             refreshHeadphoneDeviceName()
             val isRinging = intent.getBooleanExtra(AlarmIntents.EXTRA_RINGING, true)
+            if (isRinging) {
+                endLightEvent(LightWakeEvents.END_RINGING)
+            }
             ringing = isRinging
             refreshSnoozeCount()
             if (!isRinging && !isFinishing) {
@@ -110,7 +116,9 @@ class RingActivity : ComponentActivity() {
         showOnLockScreen()
         applyIntent(intent)
         alarm = loadAlarm(alarmId)
-        if (!isLightLaunchValid()) {
+        val invalidReason = lightInvalidReason()
+        if (invalidReason != null) {
+            recordLightSkipped(invalidReason)
             finish()
             return
         }
@@ -184,7 +192,13 @@ class RingActivity : ComponentActivity() {
     private fun prepareState() {
         enterLightModeIfNeeded()
         refreshHeadphoneDeviceName()
+        if (lightMode && alarmId.isNotBlank()) {
+            lightEventActive = true
+        }
         refreshRingingState()
+        if (ringing) {
+            endLightEvent(LightWakeEvents.END_RINGING)
+        }
         refreshSnoozeCount()
         refreshSpeakerStartedAtMillis()
     }
@@ -211,7 +225,9 @@ class RingActivity : ComponentActivity() {
         setIntent(intent)
         applyIntent(intent)
         alarm = loadAlarm(alarmId)
-        if (!isLightLaunchValid()) {
+        val invalidReason = lightInvalidReason()
+        if (invalidReason != null) {
+            recordLightSkipped(invalidReason)
             finish()
             return
         }
@@ -219,6 +235,13 @@ class RingActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        val changingConfigurations = isChangingConfigurations
+        if (!changingConfigurations) {
+            if (lightMode && !ringing) {
+                appContainer().notifications.cancelRingingNotification()
+            }
+            endLightEvent(LightWakeEvents.END_CLOSED)
+        }
         restoreSystemBrightness()
         if (receiverRegistered) {
             unregisterReceiver(stateReceiver)
@@ -237,8 +260,14 @@ class RingActivity : ComponentActivity() {
         alarmId = nextAlarmId
         updateChannel(parseChannel(intent?.getStringExtra(AlarmIntents.EXTRA_CHANNEL)))
         if (intent?.action == AlarmIntents.ACTION_OPEN_LIGHT_WAKE) {
-            lightStartMillis = intent.getLongExtra(AlarmIntents.EXTRA_LIGHT_START_MILLIS, 0L)
-            lightTotalMillis = intent.getLongExtra(AlarmIntents.EXTRA_LIGHT_TOTAL_MILLIS, 0L)
+            val nextLightStart = intent.getLongExtra(AlarmIntents.EXTRA_LIGHT_START_MILLIS, 0L)
+            val nextLightTotal = intent.getLongExtra(AlarmIntents.EXTRA_LIGHT_TOTAL_MILLIS, 0L)
+            if (nextLightStart != lightStartMillis || nextLightTotal != lightTotalMillis) {
+                lightEventActive = false
+                lightSkippedLogged = false
+            }
+            lightStartMillis = nextLightStart
+            lightTotalMillis = nextLightTotal
         }
     }
 
@@ -271,12 +300,58 @@ class RingActivity : ComponentActivity() {
         }
     }
 
-    private fun isLightLaunchValid(): Boolean {
+    private fun lightInvalidReason(): String? {
         if (!lightMode) {
-            return true
+            return null
         }
-        val current = alarm ?: return false
-        return current.enabled && current.effectiveLightWakeLeadMinutes() > 0
+        val current = alarm ?: return LightWakeEvents.SKIP_ALARM_DISABLED
+        if (!current.enabled) {
+            return LightWakeEvents.SKIP_ALARM_DISABLED
+        }
+        if (current.effectiveLightWakeLeadMinutes() <= 0) {
+            return LightWakeEvents.SKIP_LIGHT_OFF
+        }
+        if (ringing || hasActiveRingingSession()) {
+            return null
+        }
+        val startMillis = lightStartMillis ?: return LightWakeEvents.SKIP_LIGHT_OFF
+        if (System.currentTimeMillis() >= startMillis + lightTotalMillis) {
+            return LightWakeEvents.SKIP_WINDOW_PASSED
+        }
+        return null
+    }
+
+    private fun hasActiveRingingSession(): Boolean = try {
+        appContainer().sessionStore.activeRingingSession()?.alarmId == alarmId
+    } catch (_: StorageException) {
+        false
+    }
+
+    private fun recordLightSkipped(reason: String) {
+        if (lightSkippedLogged || alarmId.isBlank()) {
+            return
+        }
+        lightSkippedLogged = true
+        recordLightEvent(LightWakeEvents.SKIPPED, reason)
+    }
+
+    private fun endLightEvent(reason: String) {
+        if (!lightEventActive) {
+            return
+        }
+        lightEventActive = false
+        recordLightEvent(LightWakeEvents.ENDED, reason)
+    }
+
+    private fun recordLightEvent(type: String, detail: String) {
+        if (alarmId.isBlank()) {
+            return
+        }
+        try {
+            appContainer().eventLog.record(type, alarmId, detail)
+        } catch (_: StorageException) {
+            // 事件记录失败不阻塞光唤醒页生命周期。
+        }
     }
 
     private fun enterLightModeIfNeeded() {
@@ -332,6 +407,7 @@ class RingActivity : ComponentActivity() {
             false
         }
         if (active) {
+            endLightEvent(LightWakeEvents.END_RINGING)
             ringing = true
         }
     }
@@ -354,6 +430,7 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun confirmAlarm() {
+        endLightEvent(LightWakeEvents.END_CONFIRMED)
         if (alarmId.isNotBlank()) {
             val confirmIntent = Intent(this, AlarmRingingService::class.java).apply {
                 action = AlarmIntents.ACTION_SERVICE_CONFIRM
@@ -365,6 +442,7 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun disarmAlarm() {
+        endLightEvent(LightWakeEvents.END_DISARMED)
         if (alarmId.isNotBlank()) {
             val disarmIntent = Intent(this, AlarmRingingService::class.java).apply {
                 action = AlarmIntents.ACTION_SERVICE_DISARM
@@ -376,10 +454,13 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun stopLightWake() {
+        endLightEvent(LightWakeEvents.END_STOPPED)
+        appContainer().notifications.cancelRingingNotification()
         finish()
     }
 
     private fun snoozeAlarm() {
+        endLightEvent(LightWakeEvents.END_SNOOZED)
         if (alarmId.isNotBlank()) {
             val snoozeIntent = Intent(this, AlarmRingingService::class.java).apply {
                 action = AlarmIntents.ACTION_SERVICE_SNOOZE

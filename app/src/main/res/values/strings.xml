@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 无外部依赖
-[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口）、首页状态卡（时间与备注、实时状态芯片含光唤醒）、闹钟列表（三行摘要：重复 · 模式）、空状态、存储重置确认、编辑页（分组标题、点击修改提示、模式解释、严格静音置灰说明、高级设置标题、删除确认、备注占位与首页默认备注一致、光唤醒一行小字）、试跑页（倒计时带秒单位与自动开始/停止两行说明、预测通道）、事件记录页（紧凑列表与术语本地化）、权限引导（必需项汇总与缺失项、必需/可选分组、一行短说明）、设置页（权限/软件更新/诊断/关于分组）与软件更新横幅（五态统一词与单行失败原因）/弹层/状态卡/通知的全部字符串资源
+[OUTPUT]: 提供应用名、通知渠道（含静默响铃状态与软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口/通知标题）、首页状态卡（时间与备注、实时状态芯片含光唤醒）、闹钟列表（三行摘要：重复 · 模式）、空状态、存储重置确认、编辑页（分组标题、点击修改提示、模式解释、严格静音置灰说明、高级设置标题、删除确认、备注占位与首页默认备注一致、光唤醒一行小字）、试跑页（倒计时带秒单位与自动开始/停止两行说明、预测通道）、事件记录页（紧凑列表与术语本地化）、权限引导（必需项汇总与缺失项、必需/可选分组、一行短说明）、设置页（权限/软件更新/诊断/关于分组）与软件更新横幅（五态统一词与单行失败原因）/弹层/状态卡/通知的全部字符串资源
 [POS]: app 模块唯一的字符串资源。Compose UI、通知与服务统一从这里取文案。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -9,6 +9,7 @@
     <string name="app_name">独醒</string>
 
     <string name="ringing_channel_name">闹钟响铃</string>
+    <string name="ringing_silent_channel_name">闹钟运行状态</string>
     <string name="disconnect_channel_name">耳机断开提醒</string>
     <string name="update_channel_name">软件更新</string>
     <string name="update_notification_title">正在下载更新</string>
@@ -32,6 +33,7 @@
     <string name="ring_confirm_hint">长按 1 秒</string>
     <string name="ring_label_default">该起床了</string>
     <string name="light_wake_stage">光唤醒</string>
+    <string name="light_wake_notification_title">独醒 · 光唤醒</string>
     <string name="light_wake_remaining">还有 %1$d 分钟响铃</string>
     <string name="light_wake_imminent">即将响铃</string>
     <string name="light_wake_place_hint">请将手机屏幕朝上放置</string>
