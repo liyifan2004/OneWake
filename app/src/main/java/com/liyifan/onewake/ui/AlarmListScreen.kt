@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/OutputChannel、AlarmSummaryText、BedtimeStatusCard、ui/components 的 OneWakeCard/OneWakePrimaryButton/OneWakeDangerButton/OneWakeDangerConfirm/OneWakeSwitch/OneWakeTopBar/OneWakeTopBarAction 与 ui/theme 语义色
-// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶栏只留标题「独醒」与设置图标按钮；响铃态只保留滚动列表首项「正在响铃」卡（状态词颜色随通道分级，含贪睡与危险操作）、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态无启用闹钟时隐藏状态卡，空列表只留「新建闹钟」主按钮（无 FAB），存储错误由错误卡接管页面（隐藏状态卡、空状态、列表与新建入口，唯一动作是危险「重置数据」+ 二次确认），否则显示单行主信息状态卡、三行闹钟列表（关闭态整卡 50% 不透明度、底部留白 104dp 清开右下新建按钮）
+// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶栏只留标题「独醒」与设置图标按钮；响铃态只保留滚动列表首项「正在响铃」卡（状态词颜色随通道分级，含贪睡与危险操作）、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态无启用闹钟时隐藏状态卡，空列表只留「新建闹钟」主按钮（无 FAB），存储错误由错误卡接管页面（隐藏状态卡、空状态、列表与新建入口，唯一动作是危险「重置数据」+ 二次确认），否则显示状态卡（时间 40sp 琥珀 + 备注）、三行闹钟列表（时间 24sp 文字主色、备注文字主色、第三行重复 · 模式；关闭态整卡 50% 不透明度、底部留白 104dp 清开右下新建按钮）
 // [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；事件记录与权限入口位于设置页，仅权限降级提示保留直达回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -314,15 +314,15 @@ private fun AlarmRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = formatAlarmTime(alarm.hour, alarm.minute),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 40.sp,
+                    color = OneWakeTheme.colors.textPrimary,
+                    fontSize = ALARM_CARD_TIME_FONT_SIZE,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = alarm.label.ifBlank { stringResource(R.string.ring_label_default) },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = OneWakeTheme.colors.textPrimary,
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -351,3 +351,4 @@ private val RINGING_LIST_BOTTOM_CLEARANCE = 24.dp
 private val RINGING_TOP_FADE_HEIGHT = 16.dp
 private const val ENABLED_ALARM_CARD_ALPHA = 1f
 private const val DISABLED_ALARM_CARD_ALPHA = 0.5f
+internal val ALARM_CARD_TIME_FONT_SIZE = 24.sp

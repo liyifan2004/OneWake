@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakeChip/OneWakeTextField/OneWakeSlider/OneWakeSwitch/OneWakeTextButton/OneWakeDangerButton/OneWakeDangerConfirm、ui/theme 的 OneWakeTheme/oneWakePressScale 与 java.time.DayOfWeek/UUID
-// [OUTPUT]: 提供 AlarmEditScreen：顶栏箭头返回 + 文字保存（热区 ≥48dp）；六组卡片（时间与重复含可点时间区与「点击修改」提示 / 唤醒方式含模式三选一解释、光唤醒、铃声值行动作同左缘且保底说明仅在自定义铃声时以文字弱色小字显示 / 高级设置默认折叠且标题「高级设置（N 项）」展开为兜底与安全、提醒、贪睡三组且贪睡上限标签为「贪睡次数上限」 / 危险区删除闹钟二次确认）；草稿用 rememberSaveable 在配置变更后保留
-// [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle。
+// [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakeChip/OneWakeTextField/OneWakeSlider/OneWakeSwitch/OneWakeSecondaryButton/OneWakeDangerButton/OneWakeDangerConfirm、ui/theme 的 OneWakeTheme/oneWakePressScale 与 java.time.DayOfWeek/UUID
+// [OUTPUT]: 提供 AlarmEditScreen：顶栏箭头返回 + 主按钮保存（热区 ≥48dp）；六组卡片（时间与重复含可点时间区与「点击修改」提示 / 唤醒方式含模式三选一解释、光唤醒、铃声值行与次按钮「选择铃声」「恢复内置渐强音」同左缘且保底说明仅在自定义铃声时以文字弱色小字显示 / 高级设置默认折叠且标题「高级设置（N 项）」展开为兜底与安全、提醒、贪睡三组且贪睡上限标签为「贪睡次数上限」 / 危险区删除闹钟二次确认）；芯片间距 12dp；草稿用 rememberSaveable 在配置变更后保留
+// [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle；模式联动判定由 ModeLinkedControl.kt 提供，接线留给后续任务。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -61,12 +61,13 @@ import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.ui.components.OneWakeCard
 import com.liyifan.onewake.ui.components.OneWakeChip
+import com.liyifan.onewake.ui.components.OneWakeChipSpacing
 import com.liyifan.onewake.ui.components.OneWakeDangerButton
 import com.liyifan.onewake.ui.components.OneWakeDangerConfirm
+import com.liyifan.onewake.ui.components.OneWakeSecondaryButton
 import com.liyifan.onewake.ui.components.OneWakeSectionTitle
 import com.liyifan.onewake.ui.components.OneWakeSlider
 import com.liyifan.onewake.ui.components.OneWakeSwitch
-import com.liyifan.onewake.ui.components.OneWakeTextButton
 import com.liyifan.onewake.ui.components.OneWakeTextField
 import com.liyifan.onewake.ui.components.OneWakeTopBar
 import com.liyifan.onewake.ui.components.OneWakeTopBarAction
@@ -334,7 +335,10 @@ private fun RepeatChips(
     onToggleDay: (DayOfWeek) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(CHIP_ROW_SPACING)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
+            verticalArrangement = Arrangement.spacedBy(CHIP_ROW_SPACING),
+        ) {
             RepeatChoice.entries.forEach { choice ->
                 OneWakeChip(
                     text = stringResource(repeatChoiceRes(choice)),
@@ -344,7 +348,10 @@ private fun RepeatChips(
             }
         }
         if (repeatChoice == RepeatChoice.CUSTOM) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
+                verticalArrangement = Arrangement.spacedBy(CHIP_ROW_SPACING),
+            ) {
                 orderedWeekdays(ALL_WEEKDAYS).forEach { day ->
                     OneWakeChip(
                         text = stringResource(weekdayShortRes(day)),
@@ -366,7 +373,10 @@ private fun ModeControls(mode: Mode, onModeChange: (Mode) -> Unit) {
             color = OneWakeTheme.colors.textSecondary,
             style = MaterialTheme.typography.labelLarge,
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
+            verticalArrangement = Arrangement.spacedBy(CHIP_ROW_SPACING),
+        ) {
             Mode.entries.forEach { option ->
                 OneWakeChip(
                     text = stringResource(modeRes(option)),
@@ -405,7 +415,10 @@ private fun LightWakeControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> 
             },
         )
         if (draft.lightWakeEnabled) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
+                verticalArrangement = Arrangement.spacedBy(CHIP_ROW_SPACING),
+            ) {
                 Alarm.LIGHT_WAKE_LEAD_OPTIONS.filter { it > 0 }.sorted().forEach { minutes ->
                     OneWakeChip(
                         text = stringResource(R.string.edit_light_wake_lead_option, minutes),
@@ -451,20 +464,18 @@ private fun RingtoneControls(draft: AlarmDraft, onDraftChange: (AlarmDraft) -> U
             color = OneWakeTheme.colors.textPrimary,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Row(
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(RINGTONE_ACTION_SPACING),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(RINGTONE_ACTION_SPACING),
         ) {
-            OneWakeTextButton(
+            OneWakeSecondaryButton(
                 text = stringResource(R.string.edit_ringtone_pick),
                 onClick = { picker.launch(ringtonePickerIntent(context, draft.ringtoneUri)) },
-                horizontalPadding = 0.dp,
             )
             if (draft.ringtoneUri != null) {
-                OneWakeTextButton(
+                OneWakeSecondaryButton(
                     text = stringResource(R.string.edit_ringtone_builtin),
                     onClick = { onDraftChange(draft.copy(ringtoneUri = null)) },
-                    horizontalPadding = 0.dp,
                 )
             }
         }
@@ -939,8 +950,8 @@ private val PAGE_BOTTOM_PADDING = 32.dp
 private val GROUP_SPACING = 20.dp
 private val SECTION_TITLE_SPACING = 8.dp
 private val CONTROL_SPACING = 8.dp
-private val CHIP_SPACING = 8.dp
-private val CHIP_ROW_SPACING = 8.dp
+private val CHIP_SPACING = OneWakeChipSpacing
+private val CHIP_ROW_SPACING = OneWakeChipSpacing
 private val RINGTONE_ACTION_SPACING = 8.dp
 private val HINT_CHEVRON_SPACING = 4.dp
 private val TIME_BLOCK_RADIUS = 12.dp

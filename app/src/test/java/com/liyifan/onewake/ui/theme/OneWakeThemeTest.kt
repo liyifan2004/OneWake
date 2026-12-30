@@ -1,10 +1,12 @@
-// [INPUT]: 依赖 OneWakeDefaultColors、OneWakeMotion、ui 包的 ringingPalette/lightBackgroundColor/lightContentColor/lightSecondaryColor 与 androidx.compose.ui.graphics.Color
-// [OUTPUT]: 提供设计系统底座契约测试：语义色值与 10-设计改版规格 §1 一致、主按钮文字与状态色对比度达标、响铃页暗/亮两套主按钮边界与状态色对比度达标、光唤醒两端文字对比度达标、动效时长与按压缩放与 §4 一致
+// [INPUT]: 依赖 OneWakeDefaultColors、OneWakeMotion、ui/components 的 switchTrackColor/switchThumbColor、ui 包的 ringingPalette/lightBackgroundColor/lightContentColor/lightSecondaryColor 与 androidx.compose.ui.graphics.Color
+// [OUTPUT]: 提供设计系统底座契约测试：语义色值与 10-设计改版规格 §1 一致、开关 ON 琥珀/OFF #3A3530+#A39B90/禁用置灰与芯片选中态对比度达标、主按钮文字与状态色对比度达标、响铃页暗/亮两套主按钮边界与状态色对比度达标、光唤醒两端文字对比度达标、动效时长与按压缩放与 §4 一致
 // [POS]: ui/theme 的 token 回归测试。把规格中的颜色、对比度与动效数值固定为可执行断言，防止后续改版漂移。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.liyifan.onewake.ui.components.switchThumbColor
+import com.liyifan.onewake.ui.components.switchTrackColor
 import com.liyifan.onewake.ui.lightBackgroundColor
 import com.liyifan.onewake.ui.lightContentColor
 import com.liyifan.onewake.ui.lightSecondaryColor
@@ -87,16 +89,56 @@ class OneWakeThemeTest {
     }
 
     @Test
+    fun switch_on_and_off_and_chip_selection_use_spec_tokens() {
+        val colors = OneWakeDefaultColors
+        assertEquals(colors.brand, switchTrackColor(checked = true, enabled = true, colors))
+        assertEquals(colors.onBrand, switchThumbColor(checked = true, enabled = true, colors))
+        assertEquals(colors.surfaceBorder, switchTrackColor(checked = false, enabled = true, colors))
+        assertEquals(colors.textSecondary, switchThumbColor(checked = false, enabled = true, colors))
+        assertEquals(colors.surfaceControl, switchTrackColor(checked = true, enabled = false, colors))
+        assertEquals(colors.textTertiary, switchThumbColor(checked = true, enabled = false, colors))
+        assertTrue(contrast(colors.onSelectionContainer, colors.selectionContainer) >= PRIMARY_CONTRAST_MIN)
+        assertTrue(contrast(colors.textSecondary, colors.surfaceBorder) >= STATUS_CONTRAST_MIN)
+    }
+
+    @Test
     fun dimmed_disabled_card_switch_off_state_stays_visible() {
         val colors = OneWakeDefaultColors
         val pageBackground = colors.surfaceBackground
         val dimmedCard = blend(colors.surfaceCard, pageBackground, DISABLED_CARD_ALPHA)
-        val offThumb = blend(colors.textPrimary, pageBackground, DISABLED_CARD_ALPHA)
-        val offBorder = blend(colors.textSecondary, pageBackground, DISABLED_CARD_ALPHA)
-        val offTrack = blend(colors.textTertiary, pageBackground, DISABLED_CARD_ALPHA)
-        assertTrue("关闭态滑块对比度不足：${contrast(offThumb, dimmedCard)}", contrast(offThumb, dimmedCard) >= STATUS_CONTRAST_MIN)
-        assertTrue("关闭态描边对比度不足：${contrast(offBorder, dimmedCard)}", contrast(offBorder, dimmedCard) >= 2.0)
-        assertTrue("关闭态轨道对比度不足：${contrast(offTrack, dimmedCard)}", contrast(offTrack, dimmedCard) >= 1.5)
+        val offThumb = blend(colors.textSecondary, pageBackground, DISABLED_CARD_ALPHA)
+        val offTrack = blend(colors.surfaceBorder, pageBackground, DISABLED_CARD_ALPHA)
+        assertTrue("全亮卡片关闭态球对比度不足：${contrast(colors.textSecondary, colors.surfaceCard)}", contrast(colors.textSecondary, colors.surfaceCard) >= STATUS_CONTRAST_MIN)
+        assertTrue("50% 降暗关闭态球对比度不足：${contrast(offThumb, dimmedCard)}", contrast(offThumb, dimmedCard) >= 2.0)
+        assertTrue("50% 降暗关闭态轨道可见度不足：${contrast(offTrack, dimmedCard)}", contrast(offTrack, dimmedCard) >= 1.1)
+    }
+
+    @Test
+    fun m18_contrast_measurements_meet_spec() {
+        val colors = OneWakeDefaultColors
+        reportContrast("primary_on_brand", colors.onBrand, colors.brand, PRIMARY_CONTRAST_MIN)
+        reportContrast("text_primary_on_background", colors.textPrimary, colors.surfaceBackground, PRIMARY_CONTRAST_MIN)
+        reportContrast("text_primary_on_card", colors.textPrimary, colors.surfaceCard, PRIMARY_CONTRAST_MIN)
+        reportContrast("text_secondary_on_card", colors.textSecondary, colors.surfaceCard, PRIMARY_CONTRAST_MIN)
+        reportContrast("text_secondary_on_background", colors.textSecondary, colors.surfaceBackground, PRIMARY_CONTRAST_MIN)
+        reportContrast("safe_on_card", colors.safe, colors.surfaceCard, STATUS_CONTRAST_MIN)
+        reportContrast("safe_on_background", colors.safe, colors.surfaceBackground, STATUS_CONTRAST_MIN)
+        reportContrast("warning_on_card", colors.warning, colors.surfaceCard, STATUS_CONTRAST_MIN)
+        reportContrast("warning_on_background", colors.warning, colors.surfaceBackground, STATUS_CONTRAST_MIN)
+        reportContrast("chip_selected_text_on_container", colors.onSelectionContainer, colors.selectionContainer, PRIMARY_CONTRAST_MIN)
+        reportContrast("switch_off_thumb_on_track", colors.textSecondary, colors.surfaceBorder, STATUS_CONTRAST_MIN)
+        reportContrast("switch_off_thumb_on_card", colors.textSecondary, colors.surfaceCard, STATUS_CONTRAST_MIN)
+        val dimmedCard = blend(colors.surfaceCard, colors.surfaceBackground, DISABLED_CARD_ALPHA)
+        val dimmedThumb = blend(colors.textSecondary, colors.surfaceBackground, DISABLED_CARD_ALPHA)
+        val dimmedRatio = contrast(dimmedThumb, dimmedCard)
+        println("M18CONTRAST|dimmed_card_switch_off_thumb|${"%.2f".format(dimmedRatio)}|min=2.0")
+        assertTrue("50% 降暗卡片开关球对比度不足：$dimmedRatio", dimmedRatio >= 2.0)
+    }
+
+    private fun reportContrast(label: String, foreground: Color, background: Color, minimum: Double) {
+        val ratio = contrast(foreground, background)
+        println("M18CONTRAST|$label|${"%.2f".format(ratio)}|min=$minimum")
+        assertTrue("$label 对比度不足：$ratio < $minimum", ratio >= minimum)
     }
 
     @Test

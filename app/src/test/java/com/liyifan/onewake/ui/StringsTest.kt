@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 R.string 资源与 Robolectric 资源加载
-// [OUTPUT]: 提供严格静音短文案、权限新短说明、编辑页新短文案（模式解释/分组/删除确认）、12 字上限（不计标点）与残留长文案压缩测试
-// [POS]: ui 文案资源测试。验证严格静音写「永不外放」且不写「永不出声」，权限新说明与降级提示保持短句。
+// [OUTPUT]: 提供严格静音短文案、权限必需汇总与光唤醒/音量芯片短文案、编辑页新短文案（模式解释/分组/删除确认/重连耳机）、12 字上限（不计标点）与残留长文案压缩测试
+// [POS]: ui 文案资源测试。验证严格静音写「永不外放」且不写「永不出声」，权限汇总写「必需权限已全部授予」与缺失项，音量芯片不带对勾，新增文案保持短句。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -100,6 +100,26 @@ class StringsTest {
         assertEquals("校验", context.getString(R.string.update_error_reason_verify))
         assertEquals("存储", context.getString(R.string.update_error_reason_storage))
         assertEquals("外放兜底", eventTypeLabel("DEADLINE_ESCALATED"))
+    }
+
+    @Test
+    fun m18_status_permission_and_linkage_copy_matches_spec_and_stays_short() {
+        val volume = context.getString(R.string.status_chip_volume, 80)
+        assertEquals("音量 80%", volume)
+        assertFalse(volume.contains("✓"))
+        assertEquals("光唤醒 · 屏幕需朝上", context.getString(R.string.status_chip_light_wake))
+        assertEquals("必需权限已全部授予", context.getString(R.string.permission_summary_all_granted))
+        assertEquals("重连耳机时自动切回", context.getString(R.string.edit_auto_resume))
+        assertEquals("严格静音下不生效", context.getString(R.string.edit_strict_silent_note))
+        val newTexts = listOf(
+            context.getString(R.string.status_chip_volume, 80),
+            context.getString(R.string.status_chip_light_wake),
+            context.getString(R.string.permission_summary_all_granted),
+            context.getString(R.string.edit_auto_resume),
+            context.getString(R.string.edit_strict_silent_note),
+            context.getString(R.string.permission_summary_missing, 3),
+        )
+        assertTrue(newTexts.all { copyLength(it) <= MAX_SHORT_COPY_LENGTH })
     }
 
     private fun copyLength(text: String): Int = text.count { it.isLetterOrDigit() }

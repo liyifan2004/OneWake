@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、AlarmListScreen、AlarmListActions、BedtimeStatusUi、RingingNowCard.ringingStatusColor 与 core 包 Alarm/Mode/OutputChannel
-// [OUTPUT]: 提供损坏恢复测试（错误卡接管页面、唯一动作危险「重置数据」二次确认后回调）、首页顶栏仅标题与 48dp 设置图标、空态隐藏状态卡与「暂无启用的闹钟」且无 FAB、首页「正在响铃」卡测试（显示闹钟、语义点击需完整长按 1 秒才确认、状态词颜色随通道分级）、响铃态只保留响铃卡并隐藏状态卡/试跑/新建按钮、响铃卡贪睡与危险二次确认、非响铃滚动到底 FAB 不遮挡最后一张闹钟卡开关与列表卡三行摘要测试
+// [OUTPUT]: 提供损坏恢复测试（错误卡接管页面、唯一动作危险「重置数据」二次确认后回调）、首页顶栏仅标题与 48dp 设置图标、空态隐藏状态卡与「暂无启用的闹钟」且无 FAB、首页「正在响铃」卡测试（显示闹钟、语义点击需完整长按 1 秒才确认、状态词颜色随通道分级）、响铃态只保留响铃卡并隐藏状态卡/试跑/新建按钮、响铃卡贪睡与危险二次确认、非响铃滚动到底 FAB 不遮挡最后一张闹钟卡开关、列表卡三行摘要「重复 · 模式」与首页 40sp/24sp 时间层级测试
 // [POS]: ui 组件测试。验证存储重置二次确认、首页顶栏与空状态新入口、首页响铃确认门槛与原子操作、响铃态信息降噪、列表底部留白与减字后的第三行摘要。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -200,7 +200,7 @@ class AlarmListScreenTest {
         val switches = composeRule.onAllNodesWithContentDescription("启用闹钟")
         val lastSwitch = switches[switches.fetchSemanticsNodes().lastIndex]
         val fab = composeRule.onNodeWithContentDescription("新建闹钟")
-        val ruleLine = composeRule.onNodeWithText("仅一次 · 永不外放")
+        val ruleLine = composeRule.onNodeWithText("仅一次 · 严格静音")
         val lastSwitchBounds = lastSwitch.fetchSemanticsNode().boundsInRoot
         val ruleLineBounds = ruleLine.fetchSemanticsNode().boundsInRoot
         val fabBounds = fab.fetchSemanticsNode().boundsInRoot
@@ -216,7 +216,7 @@ class AlarmListScreenTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h1600dp-xhdpi")
-    fun alarm_cards_show_three_line_summary_without_mode_names() {
+    fun alarm_cards_show_three_line_summary_with_repeat_and_mode() {
         val alarms = listOf(
             Alarm(
                 id = "a1",
@@ -268,13 +268,48 @@ class AlarmListScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("工作日 · 7:40 兜底").assertIsDisplayed()
-        composeRule.onNodeWithText("仅一次 · 永不外放").assertIsDisplayed()
-        composeRule.onNodeWithText("周一三五 · 永不外放").assertIsDisplayed()
-        composeRule.onAllNodesWithText("兜底唤醒").assertCountEquals(0)
-        composeRule.onAllNodesWithText("严格静音").assertCountEquals(0)
-        composeRule.onAllNodesWithText("自定义").assertCountEquals(0)
+        composeRule.onNodeWithText("工作日 · 兜底唤醒").assertIsDisplayed()
+        composeRule.onNodeWithText("仅一次 · 自定义").assertIsDisplayed()
+        composeRule.onNodeWithText("周一三五 · 严格静音").assertIsDisplayed()
+        composeRule.onAllNodesWithText("7:40 兜底").assertCountEquals(0)
+        composeRule.onAllNodesWithText("永不外放").assertCountEquals(0)
         composeRule.onAllNodesWithText("有耳机则", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h1600dp-xhdpi")
+    fun home_time_hierarchy_is_40sp_brand_and_24sp_primary() {
+        val alarm = Alarm(
+            id = "a1",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = listOf(alarm),
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = alarm,
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                    ),
+                    actions = noOpActions(),
+                )
+            }
+        }
+
+        val nodes = composeRule.onAllNodesWithText("07:30").fetchSemanticsNodes()
+        assertEquals(2, nodes.size)
+        val layouts = nodes.map { it.textLayoutResult() }
+        val brandTime = layouts.single { it.layoutInput.style.color == OneWakeDefaultColors.brand }
+        val primaryTime = layouts.single { it.layoutInput.style.color == OneWakeDefaultColors.textPrimary }
+        assertEquals(40f, brandTime.layoutInput.style.fontSize.value, 0.1f)
+        assertEquals(24f, primaryTime.layoutInput.style.fontSize.value, 0.1f)
     }
 
     @Test

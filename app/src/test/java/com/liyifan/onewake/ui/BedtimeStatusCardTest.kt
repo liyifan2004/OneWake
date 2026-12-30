@@ -1,10 +1,11 @@
-// [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、BedtimeStatusCard、BedtimeStatusUi、core 包 Alarm/Mode 与 R.string
-// [OUTPUT]: 提供状态卡测试：无启用闹钟单条提示、单行主信息（07:30 起床、无睡前状态标题与重复行）、单行不换行芯片行、非全宽次按钮试跑回调、耳机设备名芯片、兜底/永不外放芯片、音量调高芯片与未连耳机芯片
-// [POS]: ui 组件测试。用 Robolectric 加载真实字符串资源断言状态卡压缩后的单行主信息、芯片行与次按钮形态。
+// [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、BedtimeStatusCard、BedtimeStatusUi、core 包 Alarm/Mode 与 R.string、ui/theme 语义色与 UiTestSupport
+// [OUTPUT]: 提供状态卡测试：无启用闹钟单条提示、时间（琥珀 40sp）与备注（文字主色）分列、芯片行单行不换行、兜底时刻文字次色、音量芯片无对勾、光唤醒布防芯片、兜底/永不外放芯片、耳机设备名芯片、降级提示为次按钮
+// [POS]: ui 组件测试。用 Robolectric 加载真实字符串资源断言状态卡的两级时间层级、实时状态芯片与次按钮形态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
 import android.content.Context
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
+import com.liyifan.onewake.ui.theme.OneWakeDefaultColors
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,7 +28,7 @@ import org.robolectric.annotation.Config
 import java.time.DayOfWeek
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "zh-rCN-w400dp-h800dp-xhdpi")
 class BedtimeStatusCardTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -55,7 +57,7 @@ class BedtimeStatusCardTest {
     }
 
     @Test
-    fun connected_headphone_shows_one_line_main_info_and_chips() {
+    fun connected_headphone_shows_time_and_label_separately_with_realtime_chips() {
         val alarm = Alarm(
             id = "named-a1",
             hour = 7,
@@ -83,10 +85,22 @@ class BedtimeStatusCardTest {
 
         composeRule.onAllNodesWithText("睡前状态").assertCountEquals(0)
         composeRule.onAllNodesWithText("工作日").assertCountEquals(0)
-        composeRule.onAllNodesWithText("07:30 起床").assertCountEquals(1)
+        composeRule.onAllNodesWithText("07:30 起床").assertCountEquals(0)
+        composeRule.onAllNodesWithText("07:30").assertCountEquals(1)
+        composeRule.onAllNodesWithText("起床").assertCountEquals(1)
+        val timeNode = composeRule.onNodeWithText("07:30").fetchSemanticsNode()
+        val timeLayout = timeNode.textLayoutResult()
+        assertEquals(40f, timeLayout.layoutInput.style.fontSize.value, 0.1f)
+        assertEquals(OneWakeDefaultColors.brand, timeLayout.layoutInput.style.color)
+        val labelLayout = composeRule.onNodeWithText("起床").fetchSemanticsNode().textLayoutResult()
+        assertEquals(OneWakeDefaultColors.textPrimary, labelLayout.layoutInput.style.color)
+
         composeRule.onAllNodesWithText("耳机 · AirPods").assertCountEquals(1)
         composeRule.onAllNodesWithText("兜底 7:40").assertCountEquals(1)
+        val fallbackColor = composeRule.onNodeWithText("兜底 7:40").fetchSemanticsNode().textLayoutResult().layoutInput.style.color
+        assertEquals(OneWakeDefaultColors.textSecondary, fallbackColor)
         composeRule.onAllNodesWithText("音量 40→60%").assertCountEquals(1)
+
         val connectionTop = composeRule.onNodeWithText("耳机 · AirPods").fetchSemanticsNode().boundsInRoot.top
         val ruleTop = composeRule.onNodeWithText("兜底 7:40").fetchSemanticsNode().boundsInRoot.top
         val volumeTop = composeRule.onNodeWithText("音量 40→60%").fetchSemanticsNode().boundsInRoot.top
@@ -133,7 +147,7 @@ class BedtimeStatusCardTest {
     }
 
     @Test
-    fun disconnected_headphone_shows_vibrate_chip_and_volume_ok_chip() {
+    fun disconnected_headphone_shows_vibrate_chip_and_volume_without_check_mark() {
         val alarm = Alarm(
             id = "named-a2",
             hour = 7,
@@ -162,7 +176,67 @@ class BedtimeStatusCardTest {
         composeRule.onAllNodesWithText("仅一次").assertCountEquals(0)
         composeRule.onAllNodesWithText("未连耳机 · 只震动").assertCountEquals(1)
         composeRule.onAllNodesWithText("兜底 7:40").assertCountEquals(1)
-        composeRule.onAllNodesWithText("音量 80% ✓").assertCountEquals(1)
+        composeRule.onAllNodesWithText("音量 80%").assertCountEquals(1)
+        composeRule.onAllNodesWithText("音量 80% ✓").assertCountEquals(0)
+    }
+
+    @Test
+    fun light_wake_armed_alarm_adds_light_wake_status_chip() {
+        val alarm = Alarm(
+            id = "light-a1",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+            lightWakeEnabled = true,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                BedtimeStatusCard(
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = alarm,
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                    ),
+                    onOpenPermissions = {},
+                    onStartTrial = {},
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("光唤醒 · 屏幕需朝上").assertCountEquals(1)
+    }
+
+    @Test
+    fun light_wake_off_alarm_has_no_light_wake_chip() {
+        val alarm = Alarm(
+            id = "light-a2",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                BedtimeStatusCard(
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = alarm,
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                    ),
+                    onOpenPermissions = {},
+                    onStartTrial = {},
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("光唤醒 · 屏幕需朝上").assertCountEquals(0)
     }
 
     @Test
@@ -226,6 +300,42 @@ class BedtimeStatusCardTest {
 
         composeRule.onAllNodesWithText("永不外放").assertCountEquals(1)
         composeRule.onAllNodesWithText("无兜底", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun degraded_action_is_secondary_button_with_48dp_target() {
+        val alarm = Alarm(
+            id = "degraded-a1",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+        )
+        var openCount = 0
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                BedtimeStatusCard(
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = alarm,
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = true,
+                    ),
+                    onOpenPermissions = { openCount++ },
+                    onStartTrial = {},
+                )
+            }
+        }
+
+        val bounds = composeRule.onNodeWithText("去开启").fetchSemanticsNode().boundsInRoot
+        val minTouch = 48f * density - 1f
+        assertTrue("去开启热区不足：$bounds", bounds.height >= minTouch && bounds.width >= minTouch)
+        composeRule.onNodeWithText("去开启").performClick()
+        assertEquals(1, openCount)
     }
 
     private val weekdays = setOf(

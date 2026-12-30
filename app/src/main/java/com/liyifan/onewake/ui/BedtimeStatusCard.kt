@@ -1,10 +1,11 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode/VolumePolicy、AlarmFormatting、AlarmSummaryText 与 ui/components 的 OneWakeCard/OneWakeChipRow/OneWakeSecondaryButton/OneWakeTextButton/OneWakeStatusChip
-// [OUTPUT]: 提供 BedtimeStatusCard 睡前状态卡（单行主信息：下一个闹钟时间 + 备注；单行可横向滚动芯片行：耳机/未连耳机 · 只震动、永不外放/兜底、音量增量或 ✓，溢出时右侧渐隐；降级提示；次按钮「试跑」），无启用闹钟时只显示一条提示并隐藏芯片行与禁用试跑
-// [POS]: ui 包的首页顶部状态卡。实时路由与音量由 MainActivity 计算后传入；本文件只负责展示与回调；主信息为琥珀唯一主信息，状态芯片按安全/警戒/文字层级分色。
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode/VolumePolicy、AlarmFormatting、AlarmSummaryText 与 ui/components 的 OneWakeCard/OneWakeChipRow/OneWakeSecondaryButton/OneWakeStatusChip
+// [OUTPUT]: 提供 BedtimeStatusCard 睡前状态卡（时间琥珀 40sp + 备注文字主色；单行可横向滚动芯片行只放实时状态：耳机/未连耳机 · 只震动、永不外放/兜底时刻（文字次色）、音量（无对勾）、光唤醒布防；降级提示 + 次按钮「去开启」；次按钮「试跑」），无启用闹钟时只显示一条提示并隐藏芯片行与禁用试跑
+// [POS]: ui 包的首页顶部状态卡。实时路由与音量由 MainActivity 计算后传入；本文件只负责展示与回调；状态芯片按安全/警戒/文字层级分色，预约兜底用文字次色，警戒色只留给真正兜底外放。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.rules.VolumePolicy
@@ -23,7 +25,6 @@ import com.liyifan.onewake.ui.components.OneWakeCard
 import com.liyifan.onewake.ui.components.OneWakeChipRow
 import com.liyifan.onewake.ui.components.OneWakeSecondaryButton
 import com.liyifan.onewake.ui.components.OneWakeStatusChip
-import com.liyifan.onewake.ui.components.OneWakeTextButton
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 @Composable
@@ -35,7 +36,7 @@ fun BedtimeStatusCard(
 ) {
     OneWakeCard(modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         val nextAlarm = status.nextAlarm
-        NextAlarmLine(alarm = nextAlarm)
+        NextAlarmBlock(alarm = nextAlarm)
         if (nextAlarm != null) {
             StatusChipRow(
                 connected = status.headphoneConnected,
@@ -45,7 +46,7 @@ fun BedtimeStatusCard(
             )
         }
         if (status.exactAlarmDegraded) {
-            DegradedLine(onOpenPermissions = onOpenPermissions)
+            DegradedBlock(onOpenPermissions = onOpenPermissions)
         }
         OneWakeSecondaryButton(
             text = stringResource(R.string.status_trial_button),
@@ -57,7 +58,7 @@ fun BedtimeStatusCard(
 }
 
 @Composable
-private fun NextAlarmLine(alarm: Alarm?) {
+private fun NextAlarmBlock(alarm: Alarm?) {
     if (alarm == null) {
         Text(
             text = stringResource(R.string.status_no_alarm),
@@ -68,19 +69,25 @@ private fun NextAlarmLine(alarm: Alarm?) {
         )
         return
     }
-    val text = if (alarm.label.isBlank()) {
-        stringResource(R.string.status_next_alarm_no_label, formatAlarmTime(alarm.hour, alarm.minute))
-    } else {
-        stringResource(R.string.status_next_alarm, formatAlarmTime(alarm.hour, alarm.minute), alarm.label)
+    Column(verticalArrangement = Arrangement.spacedBy(STATUS_TIME_LABEL_SPACING)) {
+        Text(
+            text = formatAlarmTime(alarm.hour, alarm.minute),
+            color = OneWakeTheme.colors.brand,
+            fontSize = STATUS_TIME_FONT_SIZE,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (alarm.label.isNotBlank()) {
+            Text(
+                text = alarm.label,
+                color = OneWakeTheme.colors.textPrimary,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
-    Text(
-        text = text,
-        color = OneWakeTheme.colors.brand,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 @Composable
@@ -98,7 +105,7 @@ private fun StatusChipRow(
         else -> stringResource(R.string.status_chip_no_headphone)
     }
     val ruleChip = alarmStatusRuleChip(alarm)
-    val ruleColor = if (alarmNeverExternal(alarm)) colors.safe else colors.warning
+    val ruleColor = if (alarmNeverExternal(alarm)) colors.safe else colors.textSecondary
     val volumeChip = volumeChipText(percent = alarmVolumePercent, autoVolume = alarm.autoVolume)
     val volumeOk = alarmVolumePercent >= VolumePolicy.SAFE_ALARM_VOLUME_PERCENT
     val volumeColor = if (volumeOk) colors.safe else colors.textSecondary
@@ -112,24 +119,27 @@ private fun StatusChipRow(
         )
         OneWakeStatusChip(text = ruleChip, color = ruleColor)
         OneWakeStatusChip(text = volumeChip, color = volumeColor)
+        if (alarm.lightWakeEnabled) {
+            OneWakeStatusChip(
+                text = stringResource(R.string.status_chip_light_wake),
+                color = colors.textSecondary,
+            )
+        }
     }
 }
 
 @Composable
-private fun DegradedLine(onOpenPermissions: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun DegradedBlock(onOpenPermissions: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(DEGRADED_ACTION_SPACING)) {
         Text(
             text = stringResource(R.string.home_exact_alarm_degraded),
             color = OneWakeTheme.colors.warning,
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
         )
-        OneWakeTextButton(
+        OneWakeSecondaryButton(
             text = stringResource(R.string.home_exact_alarm_degraded_action),
             onClick = onOpenPermissions,
+            modifier = Modifier.align(Alignment.Start),
         )
     }
 }
@@ -137,9 +147,13 @@ private fun DegradedLine(onOpenPermissions: () -> Unit) {
 @Composable
 private fun volumeChipText(percent: Int, autoVolume: Boolean): String {
     val safe = VolumePolicy.SAFE_ALARM_VOLUME_PERCENT
-    return when {
-        autoVolume && percent < safe -> stringResource(R.string.status_chip_volume_raise, percent, safe)
-        percent >= safe -> stringResource(R.string.status_chip_volume_ok, percent)
-        else -> stringResource(R.string.status_chip_volume_plain, percent)
+    return if (autoVolume && percent < safe) {
+        stringResource(R.string.status_chip_volume_raise, percent, safe)
+    } else {
+        stringResource(R.string.status_chip_volume, percent)
     }
 }
+
+internal val STATUS_TIME_FONT_SIZE = 40.sp
+private val STATUS_TIME_LABEL_SPACING = 2.dp
+private val DEGRADED_ACTION_SPACING = 8.dp

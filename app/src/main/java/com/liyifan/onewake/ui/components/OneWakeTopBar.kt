@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose Foundation/Canvas、androidx.compose.material3.Icon、androidx.compose.ui.res.painterResource、ui/theme 的 OneWakeTheme 与 OneWakeTextButton
-// [OUTPUT]: 提供 OneWakeTopBar（返回箭头图标 + 标题 + 右侧最多一个动作，动作可为文字按钮、48dp 图标按钮或调用方提供的自定义动作内容）
-// [POS]: ui/components 的顶栏组件（10-设计改版规格 §3）。返回按钮与图标动作热区均为 48dp；右侧动作通过单个 OneWakeTopBarAction 限制最多一个。
+// [INPUT]: 依赖 Compose Foundation/Canvas、androidx.compose.material3.Icon、androidx.compose.ui.res.painterResource、ui/theme 的 OneWakeTheme 与 OneWakePrimaryButton
+// [OUTPUT]: 提供 OneWakeTopBar（返回箭头图标 + 标题 + 右侧最多一个动作，动作可为 40dp 主按钮、48dp 图标按钮或调用方提供的自定义动作内容）
+// [POS]: ui/components 的顶栏组件（10-设计改版规格 §3 与 §15.1 C）。返回按钮与图标动作热区均为 48dp；非图标动作统一渲染为主按钮（保存 = 实心琥珀 40dp，热区 48dp），右侧动作通过单个 OneWakeTopBarAction 限制最多一个。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
 
@@ -63,7 +63,11 @@ fun OneWakeTopBar(
             if (action.iconRes != null) {
                 TopBarIconAction(action = action)
             } else {
-                OneWakeTextButton(text = action.label, onClick = action.onClick)
+                OneWakePrimaryButton(
+                    text = action.label,
+                    onClick = action.onClick,
+                    height = TOP_BAR_PRIMARY_HEIGHT,
+                )
             }
         }
     }
@@ -153,3 +157,4 @@ private val TOP_BAR_SIDE_PADDING = 16.dp
 private val TOP_BAR_END_PADDING = 8.dp
 private val BACK_ICON_SIZE = 24.dp
 private val ACTION_ICON_SIZE = 24.dp
+private val TOP_BAR_PRIMARY_HEIGHT = 40.dp

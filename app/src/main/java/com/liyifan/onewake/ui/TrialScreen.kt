@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Foundation/Material3、R.string、core 包 Alarm/OutputChannel、TrialPhase 与 ui/components 的 OneWakeSecondaryButton/OneWakeTextButton、ui/theme 的 OneWakeTheme 语义色
-// [OUTPUT]: 提供 TrialScreen 纯展示组件（倒计时环形进度 + 预测「将按：耳机响/只震动」、试跑中与倒计时均提供次按钮「取消」出口、试跑完成页「返回」为文字按钮）；「试跑不会外放兜底」为文字次色小字说明
+// [INPUT]: 依赖 Compose Foundation/Material3、R.string、core 包 Alarm/OutputChannel、TrialPhase 与 ui/components 的 OneWakeSecondaryButton、ui/theme 的 OneWakeTheme 语义色
+// [OUTPUT]: 提供 TrialScreen 纯展示组件（倒计时环形进度 + 预测「将按：耳机响/只震动」、试跑中与倒计时均提供次按钮「取消」出口、试跑完成页「返回」为次按钮）；「试跑不会外放兜底」为文字次色小字说明
 // [POS]: ui 包的试跑页。TrialRoute 驱动阶段变化；本文件只展示当前阶段与预测通道，不复述「试跑」文案。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -32,7 +32,6 @@ import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.ui.components.OneWakeSecondaryButton
-import com.liyifan.onewake.ui.components.OneWakeTextButton
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 
 @Composable
@@ -190,7 +189,7 @@ private fun SimulatingContent(channel: OutputChannel, onExit: () -> Unit) {
 
 @Composable
 private fun FinishedContent(onExit: () -> Unit) {
-    OneWakeTextButton(
+    OneWakeSecondaryButton(
         text = stringResource(R.string.trial_back),
         onClick = onExit,
     )

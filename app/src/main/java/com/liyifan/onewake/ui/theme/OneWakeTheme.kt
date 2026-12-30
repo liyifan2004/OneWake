@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 androidx.compose.material3.MaterialTheme/darkColorScheme、androidx.compose.runtime.Composable/CompositionLocalProvider/Immutable/ReadOnlyComposable/staticCompositionLocalOf 与 androidx.compose.ui.graphics.Color
 // [OUTPUT]: 提供 OneWakeTheme（主题入口）与 OneWakeTheme.colors 语义色 token：品牌强调、安全、警戒、文字三层、表面四层与选中容器；导出 OneWakeDefaultColors 供测试与组件引用
-// [POS]: ui/theme 的唯一主题定义与颜色真相源。所有页面在 OneWakeTheme 内渲染；颜色分工遵循 10-设计改版规格 §1：琥珀只用于主按钮填充、选中态与唯一主信息，状态改用安全/警戒/文字层级。
+// [POS]: ui/theme 的唯一主题定义与颜色真相源。所有页面在 OneWakeTheme 内渲染；颜色分工遵循 10-设计改版规格 §1 与 §15.1 D：琥珀只用于主按钮填充、选中态（含开关 ON）与唯一主信息，状态改用安全/警戒/文字层级。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.theme
 

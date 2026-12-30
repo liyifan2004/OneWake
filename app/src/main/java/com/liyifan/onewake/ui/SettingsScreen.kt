@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、update 包 UpdateSnapshot、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle 与 ui/theme 的 oneWakePressScale、ui 包 UpdateSettingsCard
-// [OUTPUT]: 提供 SettingsScreen 设置页纯展示组件：顶栏返回与标题「设置」；分组为权限（权限引导入口 + 缺失汇总）、软件更新（状态一致动作卡，版本号只在此卡显示）、诊断（事件记录入口）、关于（来源 GitHub 可点，回调打开系统浏览器，热区 ≥48dp）；系统返回键回到首页
-// [POS]: ui 包的设置页。MainActivity 提供更新快照、当前版本、检查中标志、缺失权限数与全部更新/权限/事件回调；本文件无网络与存储依赖。
+// [OUTPUT]: 提供 SettingsScreen 设置页纯展示组件：顶栏返回与标题「设置」；分组为权限（权限引导入口 + 必需权限缺失汇总，全部授予显示「必需权限已全部授予」）、软件更新（状态一致动作卡，版本号只在此卡显示）、诊断（事件记录入口）、关于（来源 GitHub 可点，回调打开系统浏览器，热区 ≥48dp）；系统返回键回到首页
+// [POS]: ui 包的设置页。MainActivity 提供更新快照、当前版本、检查中标志、必需权限缺失数与全部更新/权限/事件回调；本文件无网络与存储依赖。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 

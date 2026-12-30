@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 [INPUT]: 无外部依赖
-[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口）、首页状态卡（单行主信息与芯片行）、闹钟列表（三行摘要）、空状态、存储重置确认、编辑页（分组标题、点击修改提示、模式解释、高级设置标题、删除确认、光唤醒一行小字）、试跑页（倒计时与预测通道）、事件记录页（紧凑列表与术语本地化）、权限引导（汇总、必需/可选分组、一行短说明）、设置页（权限/软件更新/诊断/关于分组）与软件更新横幅（五态统一词与单行失败原因）/弹层/状态卡/通知的全部字符串资源
+[OUTPUT]: 提供应用名、通知渠道（含软件更新）、响铃通知、响铃页（三级状态、已外放秒数、停用二次确认、贪睡剩余次数）、光唤醒页（阶段/剩余时间/停止入口）、首页状态卡（时间与备注、实时状态芯片含光唤醒）、闹钟列表（三行摘要：重复 · 模式）、空状态、存储重置确认、编辑页（分组标题、点击修改提示、模式解释、严格静音置灰说明、高级设置标题、删除确认、光唤醒一行小字）、试跑页（倒计时与预测通道）、事件记录页（紧凑列表与术语本地化）、权限引导（必需项汇总与缺失项、必需/可选分组、一行短说明）、设置页（权限/软件更新/诊断/关于分组）与软件更新横幅（五态统一词与单行失败原因）/弹层/状态卡/通知的全部字符串资源
 [POS]: app 模块唯一的字符串资源。Compose UI、通知与服务统一从这里取文案。
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
@@ -50,22 +50,19 @@
     <string name="home_storage_reset_confirm_ok">重置</string>
     <string name="home_storage_reset_confirm_cancel">取消</string>
     <string name="alarm_rule_strict">永不外放</string>
-    <string name="alarm_rule_fallback">%1$s 兜底</string>
     <string name="alarm_list_summary">%1$s · %2$s</string>
     <string name="home_alarm_enabled_desc">启用闹钟</string>
     <string name="home_ringing_title">正在响铃</string>
     <string name="home_ringing_hint">长按 1 秒确认我已醒</string>
 
-    <string name="status_next_alarm">%1$s %2$s</string>
-    <string name="status_next_alarm_no_label">%1$s</string>
     <string name="status_no_alarm">暂无启用的闹钟</string>
     <string name="status_chip_headphone_named">耳机 · %1$s</string>
     <string name="status_chip_headphone">耳机</string>
     <string name="status_chip_no_headphone">未连耳机 · 只震动</string>
     <string name="status_chip_fallback">兜底 %1$s</string>
     <string name="status_chip_volume_raise">音量 %1$d→%2$d%%</string>
-    <string name="status_chip_volume_ok">音量 %1$d%% ✓</string>
-    <string name="status_chip_volume_plain">音量 %1$d%%</string>
+    <string name="status_chip_volume">音量 %1$d%%</string>
+    <string name="status_chip_light_wake">光唤醒 · 屏幕需朝上</string>
     <string name="status_trial_button">试跑</string>
 
     <string name="repeat_once">仅一次</string>
@@ -121,7 +118,8 @@
     <string name="edit_debounce_value">%1$d 秒</string>
     <string name="edit_deadline_fixed_fallback">兜底唤醒：默认 10 分钟</string>
     <string name="edit_deadline_fixed_strict">严格静音：永不扬声器</string>
-    <string name="edit_auto_resume">响铃中重连耳机时自动切回耳机</string>
+    <string name="edit_auto_resume">重连耳机时自动切回</string>
+    <string name="edit_strict_silent_note">严格静音下不生效</string>
     <string name="edit_bluetooth_as_speaker">把蓝牙音频设备当作音箱</string>
     <string name="edit_disconnect_alert">断连提醒</string>
     <string name="edit_disconnect_window">提醒窗口（分钟）</string>
@@ -161,7 +159,7 @@
     <string name="permission_not_granted">未授予</string>
     <string name="permission_open_settings">去设置</string>
     <string name="permission_summary_missing">还差 %1$d 项</string>
-    <string name="permission_summary_all_granted">全部已授予</string>
+    <string name="permission_summary_all_granted">必需权限已全部授予</string>
     <string name="permission_group_required">必需</string>
     <string name="permission_group_optional">可选</string>
 

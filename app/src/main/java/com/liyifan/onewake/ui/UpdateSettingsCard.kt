@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Material3/Foundation、R.string、update 包 UpdateSnapshot/UpdateStatus、ui 包 UpdateText 与 ui/components 的 OneWakeCard/OneWakePrimaryButton/OneWakeSecondaryButton/OneWakeTextButton
-// [OUTPUT]: 提供 UpdateSettingsCard：显示当前版本、六种状态文案与按状态一致的动作（检查更新/下载/取消/用流量下载/立即更新或去开启安装权限/重试），检查中禁用检查按钮
+// [INPUT]: 依赖 Compose Material3/Foundation、R.string、update 包 UpdateSnapshot/UpdateStatus、ui 包 UpdateText 与 ui/components 的 OneWakeCard/OneWakePrimaryButton/OneWakeSecondaryButton
+// [OUTPUT]: 提供 UpdateSettingsCard：显示当前版本、六种状态文案与按状态一致的动作（检查更新/下载/取消/用流量下载/立即更新或去开启安装权限/重试），检查中禁用检查按钮，全部动作均为按钮（取消为次按钮）
 // [POS]: ui 包设置页的软件更新卡。SettingsScreen 渲染它，MainActivity 传入快照、当前版本、检查中标志与更新动作回调；卡片不再承载分组标题。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -18,7 +18,6 @@ import com.liyifan.onewake.R
 import com.liyifan.onewake.ui.components.OneWakeCard
 import com.liyifan.onewake.ui.components.OneWakePrimaryButton
 import com.liyifan.onewake.ui.components.OneWakeSecondaryButton
-import com.liyifan.onewake.ui.components.OneWakeTextButton
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import com.liyifan.onewake.update.UpdateSnapshot
 import com.liyifan.onewake.update.UpdateStatus
@@ -119,7 +118,7 @@ private fun UpdateActions(
                     text = stringResource(R.string.update_action_use_mobile),
                     onClick = actions.onUseMobile,
                 )
-                OneWakeTextButton(
+                OneWakeSecondaryButton(
                     text = stringResource(R.string.update_action_cancel),
                     onClick = actions.onCancelDownload,
                 )

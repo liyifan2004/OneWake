@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、UpdateBanner、update 包 UpdateSnapshot/UpdateStatus/UpdateErrorKind/UpdateReadyMarker 与 formatUpdateBytes
-// [OUTPUT]: 提供更新横幅五态文案、动作回调、左对齐、48dp 热区、下载已下载/总量、失败单行原因收敛为网络/校验/存储与字节格式化测试
+// [OUTPUT]: 提供更新横幅五态文案、动作回调、左对齐、48dp 热区（取消为次按钮）、下载已下载/总量、失败单行原因收敛为网络/校验/存储与字节格式化测试
 // [POS]: ui 组件测试。验证 10-设计改版规格 §5.8 的更新横幅五态统一与下载/失败展示。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -101,7 +101,7 @@ class UpdateBannerTest {
     }
 
     @Test
-    fun downloading_state_shows_tracked_progress_bytes_and_cancel_text_button() {
+    fun downloading_state_shows_tracked_progress_bytes_and_cancel_secondary_button() {
         var cancels = 0
         var density = 1f
         composeRule.setContent {
@@ -132,13 +132,13 @@ class UpdateBannerTest {
         composeRule.onNodeWithText("已下载 4.2 MB / 10 MB").assertIsDisplayed()
         val action = composeRule.onNodeWithText("取消").fetchSemanticsNode().boundsInRoot
         assertEquals(title.left, action.left, 0.5f)
-        assertTrue("取消文字按钮热区不足：$action", action.height >= 48f * density - 1f)
+        assertTrue("取消次按钮热区不足：$action", action.height >= 48f * density - 1f)
         composeRule.onNodeWithText("取消").performClick()
         assertEquals(1, cancels)
     }
 
     @Test
-    fun waiting_wifi_state_separates_secondary_mobile_and_text_cancel() {
+    fun waiting_wifi_state_separates_mobile_and_cancel_secondary_buttons() {
         var mobile = 0
         var cancels = 0
         var density = 1f
@@ -167,8 +167,8 @@ class UpdateBannerTest {
         val cancelBounds = composeRule.onNodeWithText("取消").fetchSemanticsNode().boundsInRoot
         assertEquals(title.left, mobileBounds.left, 0.5f)
         assertTrue("用流量下载按钮热区不足：$mobileBounds", mobileBounds.height >= 48f * density - 1f)
-        assertTrue("取消文字按钮热区不足：$cancelBounds", cancelBounds.height >= 48f * density - 1f)
-        assertTrue("次按钮与文字按钮需有间距：${cancelBounds.left - mobileBounds.right}", cancelBounds.left >= mobileBounds.right + 7f * density)
+        assertTrue("取消次按钮热区不足：$cancelBounds", cancelBounds.height >= 48f * density - 1f)
+        assertTrue("次按钮之间需有间距：${cancelBounds.left - mobileBounds.right}", cancelBounds.left >= mobileBounds.right + 7f * density)
         composeRule.onNodeWithText("用流量下载").performClick()
         composeRule.onNodeWithText("取消").performClick()
         assertEquals(1, mobile)

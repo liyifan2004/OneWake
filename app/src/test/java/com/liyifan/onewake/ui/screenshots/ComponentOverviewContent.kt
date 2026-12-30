@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Foundation/Material3、OneWakeTheme 与 ui/components 全部基础组件（按钮四档、芯片、滑杆、开关、卡片、输入框、顶栏）
-// [OUTPUT]: 提供 ScreenshotTest 使用的 ComponentOverviewContent 组件总览页面：按钮四档、芯片两态与状态色、横向溢出芯片、滑杆、开关与填充式输入框同屏
+// [INPUT]: 依赖 Compose Foundation/Material3、OneWakeTheme 与 ui/components 全部基础组件（主/次/危险按钮、顶栏图标与主按钮动作、芯片、滑杆、开关、卡片、输入框）
+// [OUTPUT]: 提供 ScreenshotTest 使用的 ComponentOverviewContent 组件总览页面：按钮三档与顶栏动作、芯片两态与状态色、横向溢出芯片、滑杆、开关与填充式输入框同屏
 // [POS]: ui/screenshots 的截图展示内容。仅被 ScreenshotTest.component_overview_dark 调用，不参与应用运行路径。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.screenshots
@@ -28,7 +28,6 @@ import com.liyifan.onewake.ui.components.OneWakeSectionTitle
 import com.liyifan.onewake.ui.components.OneWakeSlider
 import com.liyifan.onewake.ui.components.OneWakeStatusChip
 import com.liyifan.onewake.ui.components.OneWakeSwitch
-import com.liyifan.onewake.ui.components.OneWakeTextButton
 import com.liyifan.onewake.ui.components.OneWakeTextField
 import com.liyifan.onewake.ui.components.OneWakeTopBar
 import com.liyifan.onewake.ui.components.OneWakeTopBarAction
@@ -58,25 +57,19 @@ internal fun ComponentOverviewContent() {
 @Composable
 private fun OverviewButtonsCard() {
     OneWakeCard {
-        OneWakeSectionTitle("按钮四档")
+        OneWakeSectionTitle("按钮三档与顶栏动作")
         OneWakePrimaryButton(text = "主按钮", onClick = {}, modifier = Modifier.fillMaxWidth())
         OneWakeSecondaryButton(text = "次按钮", onClick = {}, modifier = Modifier.fillMaxWidth())
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OneWakeDangerButton(
-                text = "删除闹钟",
-                confirm = OneWakeDangerConfirm(
-                    title = "删除闹钟？",
-                    text = "删除后无法恢复。",
-                    confirmLabel = "删除",
-                    dismissLabel = "取消",
-                ),
-                onConfirmed = {},
-            )
-            OneWakeTextButton(text = "文字按钮", onClick = {})
-        }
+        OneWakeDangerButton(
+            text = "删除闹钟",
+            confirm = OneWakeDangerConfirm(
+                title = "删除闹钟？",
+                text = "删除后无法恢复。",
+                confirmLabel = "删除",
+                dismissLabel = "取消",
+            ),
+            onConfirmed = {},
+        )
     }
 }
 

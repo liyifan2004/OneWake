@@ -1,16 +1,14 @@
-// [INPUT]: 依赖 Compose Material3 AlertDialog/Button/TextButton、R.string 与 remember/mutableStateOf
-// [OUTPUT]: 提供 UpdateReadyDialog 就绪弹层：主操作「立即更新」或「去开启安装权限」、次操作「稍后」、文字按钮「忽略此版本」带二次确认弹窗
-// [POS]: ui 包的自动更新就绪弹层。MainActivity 仅在 UpdatePromptPolicy 判定 showReadyDialog 时渲染（响铃中不显示）。
+// [INPUT]: 依赖 Compose Material3 AlertDialog/Text、R.string、ui/components 的 OneWakePrimaryButton/OneWakeSecondaryButton 与 remember/mutableStateOf
+// [OUTPUT]: 提供 UpdateReadyDialog 就绪弹层：主按钮「立即更新」或「去开启安装权限」、次按钮「稍后」、次按钮「忽略此版本」带二次确认弹窗
+// [POS]: ui 包的自动更新就绪弹层。MainActivity 仅在 UpdatePromptPolicy 判定 showReadyDialog 时渲染（响铃中不显示）；全部可点动作使用按钮，不留裸文字动作。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,9 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.R
+import com.liyifan.onewake.ui.components.OneWakePrimaryButton
+import com.liyifan.onewake.ui.components.OneWakeSecondaryButton
 
 @Composable
 fun UpdateReadyDialog(
@@ -41,28 +40,26 @@ fun UpdateReadyDialog(
                     text = stringResource(R.string.update_dialog_text),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(
+                OneWakeSecondaryButton(
+                    text = stringResource(R.string.update_action_ignore),
                     onClick = { showIgnoreConfirm = true },
                     modifier = Modifier.align(Alignment.Start),
-                ) {
-                    Text(text = stringResource(R.string.update_action_ignore))
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onInstall) {
-                Text(
-                    text = stringResource(
-                        if (canInstall) R.string.update_action_update_now else R.string.update_action_enable_install,
-                    ),
-                    fontWeight = FontWeight.Bold,
                 )
             }
         },
+        confirmButton = {
+            OneWakePrimaryButton(
+                text = stringResource(
+                    if (canInstall) R.string.update_action_update_now else R.string.update_action_enable_install,
+                ),
+                onClick = onInstall,
+            )
+        },
         dismissButton = {
-            TextButton(onClick = onSnooze) {
-                Text(text = stringResource(R.string.update_action_later))
-            }
+            OneWakeSecondaryButton(
+                text = stringResource(R.string.update_action_later),
+                onClick = onSnooze,
+            )
         },
     )
     if (showIgnoreConfirm) {
@@ -84,14 +81,16 @@ private fun IgnoreVersionConfirmDialog(version: String, onConfirm: () -> Unit, o
         title = { Text(text = stringResource(R.string.update_ignore_confirm_title)) },
         text = { Text(text = stringResource(R.string.update_ignore_confirm_text, version)) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(text = stringResource(R.string.update_ignore_confirm_ok))
-            }
+            OneWakeSecondaryButton(
+                text = stringResource(R.string.update_ignore_confirm_ok),
+                onClick = onConfirm,
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.update_ignore_confirm_cancel))
-            }
+            OneWakeSecondaryButton(
+                text = stringResource(R.string.update_ignore_confirm_cancel),
+                onClick = onDismiss,
+            )
         },
     )
 }

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、PermissionGuideItem 列表、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakeSecondaryButton 与 ui/theme 语义色
-// [OUTPUT]: 提供 PermissionGuideScreen 纯展示组件：顶部汇总「还差 N 项」或完成态「全部已授予」；按必需/可选分组，每组一张卡；已授予项显示安全色 ✓ 且不显示按钮，未授予项显示警戒色「未授予」与次按钮「去设置」（描边 + 文字主色，不用警戒色）
+// [OUTPUT]: 提供 PermissionGuideScreen 纯展示组件：顶部汇总只统计必需项（还差 N 项 + 写明缺失项名称；必需全授予显示安全色「必需权限已全部授予」），可选项标「可选」且不计入汇总；按必需/可选分组，每组一张卡；已授予项显示安全色 ✓ 且不显示按钮，未授予项显示警戒色「未授予」与次按钮「去设置」（描边 + 文字主色，不用警戒色）
 // [POS]: ui 包的权限引导页。具体设置跳转由 MainActivity 提供；系统返回键回到来源页（首页或设置页）。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -42,6 +42,7 @@ fun PermissionGuideScreen(
     BackHandler(onBack = onBack)
     val required = items.withIndex().filter { it.value.required }
     val optional = items.withIndex().filterNot { it.value.required }
+    val missingRequired = required.filterNot { it.value.granted }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -59,7 +60,7 @@ fun PermissionGuideScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            PermissionSummaryCard(missingCount = items.count { !it.granted })
+            PermissionSummaryCard(missingTitles = missingRequired.map { it.value.title })
             if (required.isNotEmpty()) {
                 PermissionGroup(
                     title = stringResource(R.string.permission_group_required),
@@ -79,10 +80,10 @@ fun PermissionGuideScreen(
 }
 
 @Composable
-private fun PermissionSummaryCard(missingCount: Int) {
+private fun PermissionSummaryCard(missingTitles: List<String>) {
     val colors = OneWakeTheme.colors
     OneWakeCard {
-        if (missingCount == 0) {
+        if (missingTitles.isEmpty()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -101,12 +102,19 @@ private fun PermissionSummaryCard(missingCount: Int) {
                 )
             }
         } else {
-            Text(
-                text = stringResource(R.string.permission_summary_missing, missingCount),
-                color = colors.warning,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.permission_summary_missing, missingTitles.size),
+                    color = colors.warning,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = missingTitles.joinToString(MISSING_TITLE_SEPARATOR),
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }
@@ -146,6 +154,13 @@ private fun PermissionRow(item: PermissionGuideItem, onAction: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
+            if (!item.required) {
+                Text(
+                    text = stringResource(R.string.permission_group_optional),
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
             if (item.granted) {
                 val grantedLabel = stringResource(R.string.permission_granted)
                 Text(
@@ -179,3 +194,4 @@ private fun PermissionRow(item: PermissionGuideItem, onAction: () -> Unit) {
 }
 
 private const val CHECK_MARK = "✓"
+private const val MISSING_TITLE_SEPARATOR = "、"

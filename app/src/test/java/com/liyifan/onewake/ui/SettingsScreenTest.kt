@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、SettingsScreen 与 update 包 UpdateSnapshot/UpdateStatus/UpdateReadyMarker/UpdateErrorKind
-// [OUTPUT]: 提供设置页测试：权限/软件更新/诊断/关于分组与入口回调、GitHub 来源可点且不与版本号重复（版本只在软件更新卡出现一次）、48dp 热区，以及六种更新状态下动作与状态一致（发现新版本主动作「下载」）与失败原因收敛为网络/校验/存储
+// [OUTPUT]: 提供设置页测试：权限/软件更新/诊断/关于分组与入口回调、GitHub 来源可点且不与版本号重复（版本只在软件更新卡出现一次）、48dp 热区、必需权限全授予汇总「必需权限已全部授予」，以及六种更新状态下动作与状态一致（发现新版本主动作「下载」）与失败原因收敛为网络/校验/存储
 // [POS]: ui 组件测试。验证 10-设计改版规格 §5.6 的分组、入口与更新卡动作一致性。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -123,7 +123,7 @@ class SettingsScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("全部已授予").assertIsDisplayed()
+        composeRule.onNodeWithText("必需权限已全部授予").assertIsDisplayed()
         composeRule.onAllNodesWithText("还差", substring = true).assertCountEquals(0)
     }
 

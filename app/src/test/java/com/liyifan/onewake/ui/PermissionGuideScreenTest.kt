@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、PermissionGuideScreen 与 PermissionGuideItem
-// [OUTPUT]: 提供权限页测试：顶部汇总「还差 N 项」与全部授予完成态、必需/可选分组、已授予项显示 ✓ 且不显示按钮、未授予项显示「去设置」次按钮（48dp 高）且与标题/说明同左缘
-// [POS]: ui 组件测试。验证 10-设计改版规格 §5.5 的权限页结构与触达门槛。
+// [OUTPUT]: 提供权限页测试：汇总只统计必需项并写明缺失项名称、可选项标「可选」且不计入「还差 N 项」、必需项全授予完成态「必需权限已全部授予」、必需/可选分组、已授予项显示 ✓ 且不显示按钮、未授予项显示「去设置」次按钮（48dp 高）且与标题/说明同左缘
+// [POS]: ui 组件测试。验证 10-设计改版规格 §15.1 E 的权限页汇总语义与触达门槛。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -29,7 +29,7 @@ class PermissionGuideScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun partial_grant_shows_missing_summary_groups_and_hides_buttons_for_granted() {
+    fun partial_grant_counts_required_only_names_missing_and_marks_optional() {
         var actionIndex = -1
         var density = 1f
         val items = listOf(
@@ -37,7 +37,7 @@ class PermissionGuideScreenTest {
             item("通知", "响铃与提醒", granted = false),
             item("全屏通知", "未授予时锁屏不弹窗", granted = false),
             item("后台运行（电池优化）", "允许后台运行，闹钟不被中断", granted = false),
-            item("蓝牙耳机", "识别耳机", granted = true, required = false),
+            item("蓝牙耳机", "识别耳机", granted = false, required = false),
         )
         composeRule.setContent {
             density = LocalDensity.current.density
@@ -51,13 +51,15 @@ class PermissionGuideScreenTest {
         }
 
         composeRule.onNodeWithText("还差 3 项").assertIsDisplayed()
+        composeRule.onNodeWithText("通知、全屏通知、后台运行（电池优化）").assertIsDisplayed()
+        composeRule.onAllNodesWithText("蓝牙耳机").assertCountEquals(1)
         composeRule.onNodeWithText("必需").assertIsDisplayed()
-        composeRule.onNodeWithText("可选").assertIsDisplayed()
+        composeRule.onAllNodesWithText("可选").assertCountEquals(2)
         composeRule.onNodeWithText("未授予时锁屏不弹窗").assertIsDisplayed()
         composeRule.onNodeWithText("允许后台运行，闹钟不被中断").assertIsDisplayed()
-        composeRule.onAllNodesWithContentDescription("已授予").assertCountEquals(2)
-        composeRule.onAllNodesWithText("未授予").assertCountEquals(3)
-        composeRule.onAllNodesWithText("去设置").assertCountEquals(3)
+        composeRule.onAllNodesWithContentDescription("已授予").assertCountEquals(1)
+        composeRule.onAllNodesWithText("未授予").assertCountEquals(4)
+        composeRule.onAllNodesWithText("去设置").assertCountEquals(4)
 
         val buttons = composeRule.onAllNodesWithText("去设置")
         val firstButton = buttons[0].fetchSemanticsNode().boundsInRoot
@@ -78,9 +80,12 @@ class PermissionGuideScreenTest {
     }
 
     @Test
-    fun optional_missing_item_is_counted_in_summary() {
+    fun optional_missing_is_not_counted_and_required_all_granted_shows_complete_state() {
         val items = listOf(
             item("精确闹钟", "准点响铃", granted = true),
+            item("通知", "响铃与提醒", granted = true),
+            item("全屏通知", "未授予时锁屏不弹窗", granted = true),
+            item("后台运行（电池优化）", "允许后台运行，闹钟不被中断", granted = true),
             item("蓝牙耳机", "识别耳机", granted = false, required = false),
         )
         composeRule.setContent {
@@ -89,8 +94,11 @@ class PermissionGuideScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("还差 1 项").assertIsDisplayed()
+        composeRule.onNodeWithText("必需权限已全部授予").assertIsDisplayed()
+        composeRule.onAllNodesWithText("还差", substring = true).assertCountEquals(0)
         composeRule.onAllNodesWithText("去设置").assertCountEquals(1)
+        composeRule.onAllNodesWithText("未授予").assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription("已授予").assertCountEquals(4)
     }
 
     @Test
@@ -108,7 +116,7 @@ class PermissionGuideScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("全部已授予").assertIsDisplayed()
+        composeRule.onNodeWithText("必需权限已全部授予").assertIsDisplayed()
         composeRule.onAllNodesWithText("还差", substring = true).assertCountEquals(0)
         composeRule.onAllNodesWithText("去设置").assertCountEquals(0)
         composeRule.onAllNodesWithContentDescription("已授予").assertCountEquals(5)

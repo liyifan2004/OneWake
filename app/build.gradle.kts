@@ -34,7 +34,7 @@ gradle.taskGraph.whenReady {
             if (runsRoborazzi) {
                 includeTestsMatching("com.liyifan.onewake.ui.screenshots.*")
             } else {
-                excludeTestsMatching("com.liyifan.onewake.ui.screenshots.ScreenshotTest")
+                excludeTestsMatching("com.liyifan.onewake.ui.screenshots.*")
             }
         }
     }

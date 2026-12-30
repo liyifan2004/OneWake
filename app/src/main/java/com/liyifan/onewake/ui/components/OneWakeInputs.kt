@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Foundation/Material3/animation、ui/theme 的 OneWakeTheme/OneWakeMotion/rememberReducedMotion、pointerInput 手势与语义 API
-// [OUTPUT]: 提供 OneWakeSlider（去刻度点、4dp 轨道、24dp 圆形 thumb、当前值显示在右侧标签）、OneWakeSwitch（视觉 52x32、触控热区 52x48、150ms 过渡，关闭态用文字次色描边 + 文字弱色轨道 + 文字主色滑块，在 50% 降暗卡片上仍可辨）与 OneWakeTextField（无描边填充式输入框，可传入容器色以适配卡片内）
-// [POS]: ui/components 的表单控件（10-设计改版规格 §3）。滑杆最小位置保持品牌色 thumb 避免看似禁用；开关与输入框遵守 48dp 热区与语义角色。
+// [OUTPUT]: 提供 OneWakeSlider（去刻度点、4dp 轨道、24dp 圆形 thumb、当前值显示在右侧标签，禁用态整条置灰）、OneWakeSwitch（视觉 52x32、触控热区 52x48、150ms 过渡；ON 为选中态琥珀轨 + 深色球，OFF 轨 #3A3530 + 球 #A39B90，禁用态置灰；导出 switchTrackColor/switchThumbColor 纯函数）与 OneWakeTextField（无描边填充式输入框，可传入容器色以适配卡片内）
+// [POS]: ui/components 的表单控件（10-设计改版规格 §3 与 §15.1 D）。滑杆最小位置保持品牌色 thumb 避免看似禁用；开关 ON 与芯片选中态共用琥珀语言，OFF 不再使用禁用色 #6F675E；开关与输入框遵守 48dp 热区与语义角色。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
 
@@ -36,7 +36,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -49,6 +48,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.liyifan.onewake.ui.theme.OneWakeColors
 import com.liyifan.onewake.ui.theme.OneWakeMotion
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import com.liyifan.onewake.ui.theme.rememberReducedMotion
@@ -237,18 +237,15 @@ fun OneWakeSwitch(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(SWITCH_WIDTH, SWITCH_HEIGHT)) {
-            val trackColor = lerp(colors.textTertiary, colors.brand, progress)
-            val borderColor = lerp(colors.textSecondary, Color.Transparent, progress)
+            val trackColor = if (!enabled) {
+                colors.surfaceControl
+            } else {
+                lerp(colors.surfaceBorder, colors.brand, progress)
+            }
             drawRoundRect(
                 color = trackColor,
                 cornerRadius = CornerRadius(size.height / 2f),
                 size = size,
-            )
-            drawRoundRect(
-                color = borderColor,
-                cornerRadius = CornerRadius(size.height / 2f),
-                size = size,
-                style = Stroke(width = SWITCH_BORDER_WIDTH.toPx()),
             )
             val minRadius = SWITCH_MIN_THUMB_RADIUS.toPx()
             val maxRadius = SWITCH_MAX_THUMB_RADIUS.toPx()
@@ -257,7 +254,11 @@ fun OneWakeSwitch(
             val startCenterX = margin + minRadius
             val endCenterX = size.width - margin - maxRadius
             val centerX = lerpFloat(startCenterX, endCenterX, progress)
-            val thumbColor = lerp(colors.textPrimary, colors.onBrand, progress)
+            val thumbColor = if (!enabled) {
+                colors.textTertiary
+            } else {
+                lerp(colors.textSecondary, colors.onBrand, progress)
+            }
             drawCircle(
                 color = thumbColor,
                 radius = thumbRadius,
@@ -327,6 +328,18 @@ fun OneWakeTextField(
 
 private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float = start + (stop - start) * fraction
 
+internal fun switchTrackColor(checked: Boolean, enabled: Boolean, colors: OneWakeColors): Color = when {
+    !enabled -> colors.surfaceControl
+    checked -> colors.brand
+    else -> colors.surfaceBorder
+}
+
+internal fun switchThumbColor(checked: Boolean, enabled: Boolean, colors: OneWakeColors): Color = when {
+    !enabled -> colors.textTertiary
+    checked -> colors.onBrand
+    else -> colors.textSecondary
+}
+
 private fun sliderSteps(range: ClosedFloatingPointRange<Float>, step: Float): Int {
     if (step <= 0f) {
         return 0
@@ -378,7 +391,6 @@ private val SWITCH_TOUCH_HEIGHT = 48.dp
 private val SWITCH_MIN_THUMB_RADIUS = 8.dp
 private val SWITCH_MAX_THUMB_RADIUS = 12.dp
 private val SWITCH_MARGIN = 4.dp
-private val SWITCH_BORDER_WIDTH = 1.dp
 private val FIELD_MIN_HEIGHT = 56.dp
 private val FIELD_RADIUS = 16.dp
 private val FIELD_HORIZONTAL_PADDING = 16.dp

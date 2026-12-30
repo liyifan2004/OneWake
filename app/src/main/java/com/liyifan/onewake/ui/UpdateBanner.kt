@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose Foundation/Material3、R.string、update 包 UpdateSnapshot/UpdateStatus、ui 包 UpdateText 与 ui/components 的 OneWakeCard/OneWakeSecondaryButton/OneWakeTextButton、ui/theme 语义色
-// [OUTPUT]: 提供 UpdateBanner 全局更新横幅（卡片表面 + 文字主色，失败警戒色、就绪安全色）：发现新版本/下载中（轨道底进度条 + 已下载/总量）/等待 Wi-Fi/更新失败（单行原因）/更新就绪五态，动作全部次按钮样式且与标题同左缘，取消为文字按钮，支持未授权通知时显示「开启通知」引导
+// [INPUT]: 依赖 Compose Foundation/Material3、R.string、update 包 UpdateSnapshot/UpdateStatus、ui 包 UpdateText 与 ui/components 的 OneWakeCard/OneWakeSecondaryButton、ui/theme 语义色
+// [OUTPUT]: 提供 UpdateBanner 全局更新横幅（卡片表面 + 文字主色，失败警戒色、就绪安全色）：发现新版本/下载中（轨道底进度条 + 已下载/总量）/等待 Wi-Fi/更新失败（单行原因）/更新就绪五态，动作全部为次按钮且与标题同左缘（含取消与开启通知），支持未授权通知时显示「开启通知」引导
 // [POS]: ui 包的自动更新全局横幅纯展示组件。MainActivity 在 UpdatePromptPolicy 判定 showBanner 时叠加到所有页面顶部；响铃页位于独立 Activity，不渲染横幅。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.ui.components.OneWakeCard
 import com.liyifan.onewake.ui.components.OneWakeSecondaryButton
-import com.liyifan.onewake.ui.components.OneWakeTextButton
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import com.liyifan.onewake.update.UpdateSnapshot
 import com.liyifan.onewake.update.UpdateStatus
@@ -82,10 +81,9 @@ fun UpdateBanner(
             onInstall = onInstall,
         )
         if (showNotificationGuide) {
-            OneWakeTextButton(
+            OneWakeSecondaryButton(
                 text = stringResource(R.string.update_action_enable_notifications),
                 onClick = onEnableNotifications,
-                horizontalPadding = 0.dp,
             )
         }
     }
@@ -154,7 +152,7 @@ private fun BannerActions(
                 text = stringResource(R.string.update_action_download),
                 onClick = onDownload,
             )
-            UpdateStatus.DOWNLOADING -> BannerTextAction(
+            UpdateStatus.DOWNLOADING -> BannerSecondaryAction(
                 text = stringResource(R.string.update_action_cancel),
                 onClick = onCancelDownload,
             )
@@ -163,7 +161,7 @@ private fun BannerActions(
                     text = stringResource(R.string.update_action_use_mobile),
                     onClick = onUseMobile,
                 )
-                BannerTextAction(
+                BannerSecondaryAction(
                     text = stringResource(R.string.update_action_cancel),
                     onClick = onCancelDownload,
                 )
@@ -187,11 +185,6 @@ private fun BannerActions(
 @Composable
 private fun BannerSecondaryAction(text: String, onClick: () -> Unit) {
     OneWakeSecondaryButton(text = text, onClick = onClick)
-}
-
-@Composable
-private fun BannerTextAction(text: String, onClick: () -> Unit) {
-    OneWakeTextButton(text = text, onClick = onClick, horizontalPadding = 0.dp)
 }
 
 private val PROGRESS_HEIGHT = 4.dp

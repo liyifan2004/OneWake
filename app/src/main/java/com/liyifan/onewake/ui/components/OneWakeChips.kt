@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Foundation/Material3/animation、ui/theme 的 OneWakeTheme 与 OneWakeMotion、drawWithContent 与 derivedStateOf
-// [OUTPUT]: 提供 OneWakeChip（选中实心 #3A2F20 + 琥珀字 / 未选中描边 + 文字次色，150ms 过渡）、OneWakeStatusChip（无描边状态芯片）与 OneWakeChipRow（横向滚动 + 右侧渐隐）
-// [POS]: ui/components 的芯片组件（10-设计改版规格 §3）。选中态是品牌强调色允许出现的选中场景；状态芯片按传入语义色显示，不使用描边。
+// [OUTPUT]: 提供 OneWakeChip（视觉高 40dp、热区 48dp，选中实心 #3A2F20 + 琥珀字 / 未选中描边 + 文字次色，150ms 过渡）、OneWakeStatusChip（视觉高 40dp、无描边状态芯片）、OneWakeChipRow（横向滚动 + 右侧渐隐，间距 12dp）与 OneWakeChipSpacing = 12dp
+// [POS]: ui/components 的芯片组件（10-设计改版规格 §3 与 §15.2）。选中态与开关 ON 共用琥珀选中语言；状态芯片按传入语义色显示，不使用描边。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
 
@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
@@ -33,11 +34,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.ui.theme.OneWakeMotion
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import com.liyifan.onewake.ui.theme.rememberReducedMotion
+
+val OneWakeChipSpacing = 12.dp
+internal const val CHIP_VISUAL_TAG = "onewake_chip_visual"
 
 @Composable
 fun OneWakeChip(
@@ -84,16 +89,23 @@ fun OneWakeChip(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
+            modifier = Modifier
+                .height(CHIP_VISUAL_HEIGHT)
+                .testTag(CHIP_VISUAL_TAG),
             shape = CircleShape,
             color = containerColor,
             border = BorderStroke(CHIP_BORDER_WIDTH, borderColor),
         ) {
-            Text(
-                text = text,
-                color = contentColor,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(horizontal = CHIP_HORIZONTAL_PADDING, vertical = CHIP_VERTICAL_PADDING),
-            )
+            Box(
+                modifier = Modifier.padding(horizontal = CHIP_HORIZONTAL_PADDING),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = text,
+                    color = contentColor,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
     }
 }
@@ -105,16 +117,22 @@ fun OneWakeStatusChip(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .height(CHIP_VISUAL_HEIGHT)
+            .testTag(CHIP_VISUAL_TAG),
         shape = CircleShape,
         color = OneWakeTheme.colors.surfaceControl,
     ) {
-        Text(
-            text = text,
-            color = color,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(horizontal = CHIP_HORIZONTAL_PADDING, vertical = CHIP_VERTICAL_PADDING),
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = CHIP_HORIZONTAL_PADDING),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                color = color,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
     }
 }
 
@@ -147,7 +165,7 @@ fun OneWakeChipRow(
             modifier = Modifier
                 .horizontalScroll(scrollState)
                 .padding(end = CHIP_FADE_WIDTH),
-            horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
+            horizontalArrangement = Arrangement.spacedBy(OneWakeChipSpacing),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
@@ -155,8 +173,8 @@ fun OneWakeChipRow(
 }
 
 private val MIN_TOUCH_TARGET = 48.dp
+internal val CHIP_VISUAL_HEIGHT = 40.dp
 private val CHIP_HORIZONTAL_PADDING = 14.dp
-private val CHIP_VERTICAL_PADDING = 8.dp
 private val CHIP_BORDER_WIDTH = 1.dp
+
 private val CHIP_FADE_WIDTH = 24.dp
-private val CHIP_SPACING = 8.dp

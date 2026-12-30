@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Foundation/Material3、ui/theme 的 OneWakeTheme 与 oneWakePressScale、Compose runtime 状态
-// [OUTPUT]: 提供按钮四档组件：OneWakePrimaryButton（实心琥珀 56dp）、OneWakeSecondaryButton（描边 48dp，可传入亮底配色）、OneWakeTextButton（无容器热区 ≥48dp，可传入横向内边距实现卡片内同左缘）、OneWakeDangerButton（警戒色描边 48dp，可传亮底触发色、无描边低重量形态与横向内边距，始终经 OneWakeDangerConfirm 二次确认对话框）
-// [POS]: ui/components 的按钮层级实现（10-设计改版规格 §2）。所有按钮统一缩进与最小 48dp 热区，按压反馈 100ms scale 0.98；危险动作必须确认后才调用回调。
+// [OUTPUT]: 提供按钮三档组件：OneWakePrimaryButton（实心琥珀，默认视觉高 56dp、可缩至 40dp，热区仍 ≥48dp）、OneWakeSecondaryButton（描边 48dp，可传入亮底配色）、OneWakeDangerButton（警戒色描边 48dp，可传亮底触发色，始终经 OneWakeDangerConfirm 二次确认对话框；确认按钮为危险描边、取消为次按钮描边）
+// [POS]: ui/components 的唯一可点动作实现（10-设计改版规格 §15.1 C）。不提供裸文字动作；所有按钮统一 48dp 最小热区，按压反馈 100ms scale 0.98；危险动作必须确认后才调用回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
 
@@ -40,6 +40,7 @@ fun OneWakePrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    height: Dp = PRIMARY_BUTTON_HEIGHT,
 ) {
     val colors = OneWakeTheme.colors
     OneWakeActionButton(
@@ -51,7 +52,7 @@ fun OneWakePrimaryButton(
             containerColor = if (enabled) colors.brand else colors.surfaceControl,
             contentColor = if (enabled) colors.onBrand else colors.textTertiary,
             borderColor = null,
-            height = PRIMARY_BUTTON_HEIGHT,
+            height = height,
             horizontalPadding = BUTTON_HORIZONTAL_PADDING,
             fontWeight = FontWeight.Bold,
         ),
@@ -83,30 +84,6 @@ fun OneWakeSecondaryButton(
     )
 }
 
-@Composable
-fun OneWakeTextButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    horizontalPadding: Dp = TEXT_BUTTON_HORIZONTAL_PADDING,
-) {
-    val colors = OneWakeTheme.colors
-    OneWakeActionButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        style = ActionButtonStyle(
-            containerColor = Color.Transparent,
-            contentColor = if (enabled) colors.textSecondary else colors.textTertiary,
-            borderColor = null,
-            height = MIN_TOUCH_TARGET,
-            horizontalPadding = horizontalPadding,
-        ),
-    )
-}
-
 data class OneWakeDangerConfirm(
     val title: String,
     val text: String,
@@ -122,8 +99,6 @@ fun OneWakeDangerButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     buttonColor: Color = OneWakeTheme.colors.warning,
-    bordered: Boolean = true,
-    horizontalPadding: Dp = BUTTON_HORIZONTAL_PADDING,
 ) {
     var showConfirm by remember { mutableStateOf(false) }
     val colors = OneWakeTheme.colors
@@ -135,13 +110,9 @@ fun OneWakeDangerButton(
         style = ActionButtonStyle(
             containerColor = Color.Transparent,
             contentColor = if (enabled) buttonColor else colors.textTertiary,
-            borderColor = when {
-                !bordered -> null
-                enabled -> buttonColor
-                else -> colors.surfaceBorder
-            },
+            borderColor = if (enabled) buttonColor else colors.surfaceBorder,
             height = SECONDARY_BUTTON_HEIGHT,
-            horizontalPadding = horizontalPadding,
+            horizontalPadding = BUTTON_HORIZONTAL_PADDING,
         ),
     )
     if (showConfirm) {
@@ -171,10 +142,10 @@ fun OneWakeDangerButton(
                     onClick = { showConfirm = false },
                     style = ActionButtonStyle(
                         containerColor = Color.Transparent,
-                        contentColor = colors.textSecondary,
-                        borderColor = null,
-                        height = MIN_TOUCH_TARGET,
-                        horizontalPadding = TEXT_BUTTON_HORIZONTAL_PADDING,
+                        contentColor = colors.textPrimary,
+                        borderColor = colors.surfaceBorder,
+                        height = SECONDARY_BUTTON_HEIGHT,
+                        horizontalPadding = BUTTON_HORIZONTAL_PADDING,
                     ),
                 )
             },
@@ -200,16 +171,11 @@ private fun OneWakeActionButton(
     style: ActionButtonStyle,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    var buttonModifier = modifier
-        .height(style.height)
-        .widthIn(min = MIN_TOUCH_TARGET)
-        .clip(CircleShape)
-        .background(style.containerColor)
-    if (style.borderColor != null) {
-        buttonModifier = buttonModifier.border(BorderStroke(BUTTON_BORDER_WIDTH, style.borderColor), CircleShape)
-    }
+    val touchHeight = maxOf(style.height, MIN_TOUCH_TARGET)
     Box(
-        modifier = buttonModifier
+        modifier = modifier
+            .height(touchHeight)
+            .widthIn(min = MIN_TOUCH_TARGET)
             .oneWakePressScale(interactionSource = interactionSource, enabled = enabled)
             .clickable(
                 interactionSource = interactionSource,
@@ -217,18 +183,29 @@ private fun OneWakeActionButton(
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .padding(horizontal = style.horizontalPadding),
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            color = style.contentColor,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = style.fontWeight,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        var capsuleModifier = Modifier
+            .height(style.height)
+            .clip(CircleShape)
+            .background(style.containerColor)
+        if (style.borderColor != null) {
+            capsuleModifier = capsuleModifier.border(BorderStroke(BUTTON_BORDER_WIDTH, style.borderColor), CircleShape)
+        }
+        Box(
+            modifier = capsuleModifier.padding(horizontal = style.horizontalPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                color = style.contentColor,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = style.fontWeight,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -236,5 +213,4 @@ private val PRIMARY_BUTTON_HEIGHT = 56.dp
 private val SECONDARY_BUTTON_HEIGHT = 48.dp
 private val MIN_TOUCH_TARGET = 48.dp
 private val BUTTON_HORIZONTAL_PADDING = 24.dp
-private val TEXT_BUTTON_HORIZONTAL_PADDING = 12.dp
 private val BUTTON_BORDER_WIDTH = 1.dp
