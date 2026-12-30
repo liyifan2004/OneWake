@@ -58,12 +58,12 @@ class AlarmListScreenTest {
                         onStartTrial = {},
                         onResetStorage = { resetCount++ },
                     ),
-                    storageError = "读取闹钟数据失败，已隔离损坏文件",
+                    storageError = "读取失败，已隔离损坏文件",
                 )
             }
         }
 
-        composeRule.onNodeWithText("读取闹钟数据失败，已隔离损坏文件").assertIsDisplayed()
+        composeRule.onNodeWithText("读取失败，已隔离损坏文件").assertIsDisplayed()
         composeRule.onAllNodesWithText("暂无启用的闹钟").assertCountEquals(0)
         composeRule.onAllNodesWithText("还没有闹钟").assertCountEquals(0)
         composeRule.onAllNodesWithText("新建闹钟").assertCountEquals(0)

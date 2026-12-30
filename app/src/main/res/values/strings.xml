@@ -43,7 +43,7 @@
     <string name="home_exact_alarm_degraded_action">去开启</string>
     <string name="home_add_alarm">新建闹钟</string>
     <string name="home_empty_title">还没有闹钟</string>
-    <string name="home_storage_error">读取闹钟数据失败，已隔离损坏文件</string>
+    <string name="home_storage_error">读取失败，已隔离损坏文件</string>
     <string name="home_storage_reset_action">重置数据</string>
     <string name="home_storage_reset_confirm_title">重置数据？</string>
     <string name="home_storage_reset_confirm_text">闹钟数据将被清空</string>
@@ -131,7 +131,7 @@
     <string name="edit_ringtone_pick">选择铃声</string>
     <string name="edit_ringtone_builtin">恢复内置渐强音</string>
     <string name="edit_ringtone_picker_title">选择闹钟铃声</string>
-    <string name="edit_ringtone_hint">读取失败时自动回退内置渐强音。</string>
+    <string name="edit_ringtone_hint">读取失败回退内置音</string>
     <string name="edit_auto_volume">自动把闹钟音量提高到 60%</string>
     <string name="edit_light_wake">光唤醒</string>
     <string name="edit_light_wake_switch">开启光唤醒</string>

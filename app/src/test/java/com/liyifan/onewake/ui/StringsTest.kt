@@ -111,6 +111,8 @@ class StringsTest {
         assertEquals("必需权限已全部授予", context.getString(R.string.permission_summary_all_granted))
         assertEquals("重连耳机时自动切回", context.getString(R.string.edit_auto_resume))
         assertEquals("严格静音下不生效", context.getString(R.string.edit_strict_silent_note))
+        assertEquals("读取失败，已隔离损坏文件", context.getString(R.string.home_storage_error))
+        assertEquals("读取失败回退内置音", context.getString(R.string.edit_ringtone_hint))
         val newTexts = listOf(
             context.getString(R.string.status_chip_volume, 80),
             context.getString(R.string.status_chip_light_wake),
@@ -118,6 +120,8 @@ class StringsTest {
             context.getString(R.string.edit_auto_resume),
             context.getString(R.string.edit_strict_silent_note),
             context.getString(R.string.permission_summary_missing, 3),
+            context.getString(R.string.home_storage_error),
+            context.getString(R.string.edit_ringtone_hint),
         )
         assertTrue(newTexts.all { copyLength(it) <= MAX_SHORT_COPY_LENGTH })
     }

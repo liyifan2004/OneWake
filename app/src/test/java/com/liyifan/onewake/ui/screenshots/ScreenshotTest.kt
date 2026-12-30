@@ -171,7 +171,7 @@ class ScreenshotTest {
                         exactAlarmDegraded = false,
                     ),
                     actions = noOpActions,
-                    storageError = "读取闹钟数据失败，已隔离损坏文件",
+                    storageError = "读取失败，已隔离损坏文件",
                 )
             }
         }
