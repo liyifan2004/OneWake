@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 R.string 资源与 Robolectric 资源加载
-// [OUTPUT]: 提供严格静音短文案、权限必需汇总与光唤醒/音量芯片短文案、编辑页新短文案（模式解释/分组/删除确认/重连耳机）、M19 备注占位与试跑单位/说明及事件术语短文案、光唤醒通知标题与光唤醒开始/结束/跳过事件标签、12 字上限（不计标点）与残留长文案压缩测试
+// [OUTPUT]: 提供严格静音短文案、权限必需汇总与光唤醒/音量芯片短文案、M23 光唤醒进行中文案与回到闹钟/亮度失败提示短文案、编辑页新短文案（模式解释/分组/删除确认/重连耳机）、M19 备注占位与试跑单位/说明及事件术语短文案、光唤醒通知标题与光唤醒开始/结束/跳过事件标签、12 字上限（不计标点）与残留长文案压缩测试
 // [POS]: ui 文案资源测试。验证严格静音写「永不外放」且不写「永不出声」，权限汇总写「必需权限已全部授予」与缺失项，音量芯片不带对勾，新增文案保持短句。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -178,6 +178,25 @@ class StringsTest {
         ).forEach { resId ->
             assertTrue(context.getString(resId).endsWith("？"))
         }
+    }
+
+    @Test
+    fun m23_light_wake_active_and_entry_copy_stays_within_twelve_characters() {
+        assertEquals("光唤醒中 · 还有 10 分钟响铃", context.getString(R.string.light_wake_active_remaining, 10))
+        assertEquals("光唤醒中 · 即将响铃", context.getString(R.string.light_wake_active_imminent))
+        assertEquals("回到闹钟", context.getString(R.string.light_wake_back_to_alarm))
+        assertEquals("回到光唤醒", context.getString(R.string.light_wake_open))
+        assertEquals("未能调高屏幕亮度", context.getString(R.string.light_wake_brightness_failed))
+        val texts = listOf(
+            context.getString(R.string.light_wake_active_remaining, 10),
+            context.getString(R.string.light_wake_active_remaining, 5),
+            context.getString(R.string.light_wake_active_imminent),
+            context.getString(R.string.light_wake_back_to_alarm),
+            context.getString(R.string.light_wake_open),
+            context.getString(R.string.light_wake_stop),
+            context.getString(R.string.light_wake_brightness_failed),
+        )
+        assertTrue(texts.all { copyLength(it) <= MAX_SHORT_COPY_LENGTH })
     }
 
     private fun copyLength(text: String): Int = text.count { it.isLetterOrDigit() }

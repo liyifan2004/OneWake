@@ -5,6 +5,7 @@
 package com.liyifan.onewake.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.liyifan.onewake.ui.components.switchThumbColor
 import com.liyifan.onewake.ui.components.switchTrackColor
 import com.liyifan.onewake.ui.lightBackgroundColor
@@ -80,11 +81,14 @@ class OneWakeThemeTest {
 
     @Test
     fun light_wake_background_and_text_contrast_meet_spec() {
-        assertEquals(Color(0xFF12100E), lightBackgroundColor(0f))
-        listOf(0f, 1f).forEach { progress ->
+        assertEquals(Color(0xFFEADBC6), lightBackgroundColor(0f))
+        assertEquals(Color(0xFFFFF1DC), lightBackgroundColor(1f))
+        listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { progress ->
             val background = lightBackgroundColor(progress)
-            assertTrue(contrast(lightContentColor(progress), background) >= PRIMARY_CONTRAST_MIN)
-            assertTrue(contrast(lightSecondaryColor(progress), background) >= PRIMARY_CONTRAST_MIN)
+            assertTrue("光唤醒页背景必须为浅色：$progress", background.luminance() >= 0.5f)
+            assertTrue("主文字必须是深色：$progress", lightContentColor().luminance() < 0.1f)
+            assertTrue(contrast(lightContentColor(), background) >= PRIMARY_CONTRAST_MIN)
+            assertTrue(contrast(lightSecondaryColor(), background) >= PRIMARY_CONTRAST_MIN)
         }
     }
 

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 AlarmScheduler、AlarmIntents、core 包 Alarm/AlarmSchedule/Mode、Robolectric ShadowAlarmManager 与 java.time
-// [OUTPUT]: 提供 R13 调度测试：常规刷新跳过响铃中闹钟、Start 时登记下次重复且保留当前 deadline、deadline 槽位轮换、光唤醒 T_start − L 与贪睡顺延调度
+// [OUTPUT]: 提供 R13 调度测试：常规刷新跳过响铃中闹钟、Start 时登记下次重复且保留当前 deadline、deadline 槽位轮换、光唤醒 T_start − L 与贪睡顺延调度、已进入光唤醒窗口时不登记过去的光唤醒触发
 // [POS]: app 测试的调度器测试。用 Robolectric 虚拟 AlarmManager 验证实际登记的时刻与槽位。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -211,6 +211,17 @@ class AlarmSchedulerTest {
         scheduler.onSessionStarted(alarm, startAt)
 
         assertEquals(localMillis(2026, 12, 23, 7, 10), lightTrigger("a1"))
+    }
+
+    @Test
+    fun light_wake_trigger_already_past_is_not_scheduled_in_the_past() {
+        nowMillis = localMillis(2026, 12, 22, 7, 25)
+        val alarm = dailyAlarm(lightWakeEnabled = true, lightWakeLeadMinutes = 10)
+
+        scheduler.schedule(alarm)
+
+        assertEquals(localMillis(2026, 12, 22, 7, 30), startTrigger("a1"))
+        assertNull("已过去的 T_start − L 不得登记为立即触发", lightTrigger("a1"))
     }
 
     @Test

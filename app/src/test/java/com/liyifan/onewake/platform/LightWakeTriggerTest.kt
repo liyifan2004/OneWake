@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 AlarmTriggerReceiver、AlarmIntents、NotificationHelper、MainActivity、RingActivity、appContainer()、core 包 Alarm、Robolectric ShadowNotificationManager/ShadowKeyguardManager
-// [OUTPUT]: 提供光唤醒四态（前台点亮 / 前台熄屏 / 后台点亮 / 后台熄屏 / 锁屏）的拉起与通知分支测试、系统拦截直拉时的兜底测试，以及提前量事件、时段已过跳过事件与光唤醒关闭跳过事件测试
+// [OUTPUT]: 提供光唤醒四态（前台点亮 / 前台熄屏 / 后台点亮 / 后台熄屏 / 锁屏）的拉起与通知分支测试、系统拦截直拉时的兜底测试、同闹钟同开始时刻重复广播不重复拉起测试，以及提前量事件、时段已过跳过事件与光唤醒关闭跳过事件测试
 // [POS]: app 测试的 M21 光唤醒触发契约。验证前台点亮直接 startActivity 且通知静默，后台点亮 best-effort 直拉并保留 full-screen intent 兜底，熄屏/锁屏走 full-screen intent，跳过必须写 LIGHT_WAKE_SKIPPED。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -118,7 +118,10 @@ class LightWakeTriggerTest {
         assertEquals(NotificationHelper.CHANNEL_RINGING_SILENT, notification?.channelId)
         assertTrue(notification!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertNull(notification.fullScreenIntent)
-        assertTrue(notification.actions.isNullOrEmpty())
+        assertEquals(1, notification.actions?.size ?: 0)
+        assertEquals("停止光唤醒", notification.actions?.first()?.title?.toString())
+        assertEquals("光唤醒中 · 还有 10 分钟响铃", notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals(alarm.id, container.lightWake.activeSession()?.alarmId)
         val startedEvent = container.eventLog.readAll().singleOrNull { it.type == LightWakeEvents.STARTED }
         assertNotNull(startedEvent)
         assertEquals(alarm.id, startedEvent?.alarmId)
@@ -195,6 +198,23 @@ class LightWakeTriggerTest {
     }
 
     @Test
+    fun notification_text_reflects_remaining_minutes_of_active_session() {
+        val alarm = alarm("light-remaining-minutes")
+        container.alarmRepository.saveAll(listOf(alarm))
+        val now = System.currentTimeMillis()
+        enterForeground()
+
+        AlarmTriggerReceiver().onReceive(
+            application,
+            triggerIntent(alarm, lightStartMillis = now - 2 * 60_000L, lightTotalMillis = 10 * 60_000L),
+        )
+
+        val notification = lightNotification()
+        assertNotNull(notification)
+        assertEquals("光唤醒中 · 还有 8 分钟响铃", notification?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+    }
+
+    @Test
     fun direct_start_blocked_by_system_still_posts_fallback_and_logs_started() {
         val alarm = alarm("light-blocked")
         container.alarmRepository.saveAll(listOf(alarm))
@@ -210,6 +230,24 @@ class LightWakeTriggerTest {
         assertEquals(NotificationHelper.CHANNEL_RINGING, notification?.channelId)
         assertNotNull(notification?.fullScreenIntent)
         assertTrue(container.eventLog.readAll().any { it.type == LightWakeEvents.STARTED && it.alarmId == alarm.id })
+    }
+
+    @Test
+    fun duplicate_trigger_for_same_start_does_not_launch_again_or_duplicate_events() {
+        val alarm = alarm("light-duplicate")
+        container.alarmRepository.saveAll(listOf(alarm))
+        val now = System.currentTimeMillis()
+        enterForeground()
+
+        AlarmTriggerReceiver().onReceive(application, triggerIntent(alarm, lightStartMillis = now))
+        assertNotNull(Shadows.shadowOf(application).nextStartedActivity)
+        Shadows.shadowOf(application).clearNextStartedActivities()
+
+        AlarmTriggerReceiver().onReceive(application, triggerIntent(alarm, lightStartMillis = now))
+
+        assertNull("同一开始时刻重复触发不得再次拉起光唤醒页", Shadows.shadowOf(application).nextStartedActivity)
+        val startedEvents = container.eventLog.readAll().filter { it.type == LightWakeEvents.STARTED && it.alarmId == alarm.id }
+        assertEquals(1, startedEvents.size)
     }
 
     @Test

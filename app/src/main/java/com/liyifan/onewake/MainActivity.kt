@@ -1,10 +1,11 @@
-// [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡、贪睡剩余次数与 Confirm/Snooze/Disarm 服务动作）、闹钟持久化、损坏重置、调度、五项权限状态与必需项缺失计数（不含可选蓝牙）与系统设置跳转、设置页权限/事件直达与 GitHub 来源用系统浏览器 ACTION_VIEW 打开、自动更新前台检查/全局横幅/就绪弹层/返回续装
-// [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；响铃中与输出通道只读 WakeSessionStore（activeChannel 为唯一真源，缺失按未知保守呈现），首页进入、onResume 与路由/响铃广播仅触发 refreshTick 重新查询。
+// [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、LightWakeController/LightWakeEvents/LightWakeBrightness、core 规则 LightRamp、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
+// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡、光唤醒进行中状态卡与「回到光唤醒」「停止光唤醒」入口）、按光唤醒会话在 MainActivity 窗口持续渐升亮度（离开光唤醒页后仍继续）与恢复、闹钟增删改时通知 LightWakeController 停止或重算光唤醒、闹钟持久化、损坏重置、调度、五项权限状态与必需项缺失计数（不含可选蓝牙）与系统设置跳转、设置页权限/事件直达与 GitHub 来源用系统浏览器 ACTION_VIEW 打开、自动更新前台检查/全局横幅/就绪弹层/返回续装
+// [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；响铃中与输出通道只读 WakeSessionStore（activeChannel 为唯一真源，缺失按未知保守呈现）；光唤醒会话由 LightWakeController 的 StateFlow 驱动，首页、设置、编辑均不触发重新拉起；首页进入、onResume 与路由/响铃广播仅触发 refreshTick 重新查询并重排调度。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
 import android.Manifest
+import android.app.Activity
 import android.app.NotificationManager
 import android.bluetooth.BluetoothA2dp
 import android.content.ActivityNotFoundException
@@ -32,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,15 +49,25 @@ import androidx.lifecycle.ViewModelProvider
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.model.RouteState
+import com.liyifan.onewake.core.rules.LightRamp
+import com.liyifan.onewake.core.storage.LightWakeSession
 import com.liyifan.onewake.core.storage.RecordedEvent
 import com.liyifan.onewake.core.storage.StorageException
 import com.liyifan.onewake.platform.AlarmIntents
 import com.liyifan.onewake.platform.AlarmRingingService
+import com.liyifan.onewake.platform.LightWakeEvents
+import com.liyifan.onewake.platform.applyWindowBrightness
+import com.liyifan.onewake.platform.keepScreenOn
+import com.liyifan.onewake.platform.readCurrentScreenBrightness
+import com.liyifan.onewake.platform.releaseKeepScreenOn
+import com.liyifan.onewake.platform.restoreWindowBrightness
+import com.liyifan.onewake.platform.windowBrightnessFor
 import com.liyifan.onewake.ui.AlarmEditScreen
 import com.liyifan.onewake.ui.AlarmListActions
 import com.liyifan.onewake.ui.AlarmListScreen
 import com.liyifan.onewake.ui.BedtimeStatusUi
 import com.liyifan.onewake.ui.EventLogScreen
+import com.liyifan.onewake.ui.LightWakeActiveUi
 import com.liyifan.onewake.ui.PermissionGuideItem
 import com.liyifan.onewake.ui.PermissionGuideScreen
 import com.liyifan.onewake.ui.SettingsScreen
@@ -74,6 +86,8 @@ import com.liyifan.onewake.update.UpdateNotificationPolicy
 import com.liyifan.onewake.update.UpdatePromptDecision
 import com.liyifan.onewake.update.UpdatePromptPolicy
 import com.liyifan.onewake.update.UpdateSnapshot
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 class MainActivity : ComponentActivity() {
     private var refreshTick by mutableIntStateOf(0)
@@ -321,6 +335,8 @@ private class OneWakeViewModel(
             val loaded = container.alarmRepository.loadAll()
             alarms = loaded
             container.scheduler.scheduleAll(loaded)
+            container.lightWake.refreshFromStore()
+            container.lightWake.reconcile(loaded)
         } catch (_: StorageException) {
             setStorageError()
         }
@@ -330,6 +346,7 @@ private class OneWakeViewModel(
         try {
             container.alarmRepository.reset()
             container.eventLog.record("STORAGE_RESET")
+            container.lightWake.stop(null, LightWakeEvents.END_ALARM_REMOVED)
             alarms = emptyList()
             storageError = null
         } catch (_: StorageException) {
@@ -342,6 +359,7 @@ private class OneWakeViewModel(
             val updated = alarm.copy(enabled = enabled)
             container.alarmRepository.upsert(updated)
             container.scheduler.schedule(updated)
+            container.lightWake.onAlarmSaved(updated)
             container.eventLog.record(if (enabled) "ALARM_ENABLED" else "ALARM_DISABLED", alarm.id)
             reload()
         } catch (_: StorageException) {
@@ -353,6 +371,7 @@ private class OneWakeViewModel(
         try {
             container.alarmRepository.upsert(alarm)
             container.scheduler.schedule(alarm)
+            container.lightWake.onAlarmSaved(alarm)
             container.eventLog.record("ALARM_SAVED", alarm.id)
             reload()
             screen = AppScreen.Home
@@ -365,6 +384,7 @@ private class OneWakeViewModel(
         try {
             container.alarmRepository.delete(alarm.id)
             container.scheduler.cancel(alarm.id)
+            container.lightWake.onAlarmRemoved(alarm.id)
             container.eventLog.record("ALARM_DELETED", alarm.id)
             reload()
             screen = AppScreen.Home
@@ -400,6 +420,8 @@ private data class HomeUi(
     val headphoneDeviceName: String?,
     val volumePercent: Int,
     val exactAlarmDegraded: Boolean,
+    val lightWakeSession: LightWakeSession?,
+    val lightWake: LightWakeActiveUi?,
 )
 
 private data class UpdateOverlayState(
@@ -414,6 +436,8 @@ private fun rememberHomeUi(
     container: AppContainer,
     store: OneWakeViewModel,
     refreshTick: Int,
+    lightWakeSession: LightWakeSession?,
+    nowMillis: Long,
 ): HomeUi {
     val context = LocalContext.current
     val nextAlarm = remember(store.alarms, refreshTick) { nextEnabledAlarm(store.alarms) }
@@ -448,6 +472,15 @@ private fun rememberHomeUi(
     }
     val volumePercent = remember(refreshTick) { currentAlarmVolumePercent(context) }
     val exactAlarmDegraded = remember(refreshTick) { container.scheduler.isExactAlarmDegraded() }
+    val lightWake = remember(lightWakeSession, nowMillis) {
+        lightWakeSession?.let { session ->
+            val elapsed = (nowMillis - session.lightStartMillis).coerceAtLeast(0L)
+            LightWakeActiveUi(
+                remainingMillis = (session.lightTotalMillis - elapsed).coerceAtLeast(0L),
+                progress = LightRamp.progress(elapsed, session.lightTotalMillis),
+            )
+        }
+    }
     return HomeUi(
         nextAlarm = nextAlarm,
         ringingAlarm = ringingAlarm,
@@ -457,6 +490,8 @@ private fun rememberHomeUi(
         headphoneDeviceName = headphoneDeviceName,
         volumePercent = volumePercent,
         exactAlarmDegraded = exactAlarmDegraded,
+        lightWakeSession = lightWakeSession,
+        lightWake = lightWake,
     )
 }
 
@@ -495,7 +530,20 @@ private fun OneWakeRoot(
     onRefresh: () -> Unit,
 ) {
     val context = LocalContext.current
-    val home = rememberHomeUi(container, store, refreshTick)
+    val lightWakeSession by container.lightWake.session.collectAsState()
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lightWakeSession) {
+        if (lightWakeSession != null) {
+            while (true) {
+                nowMillis = System.currentTimeMillis()
+                delay(STATUS_TICK_MILLIS)
+            }
+        } else {
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+    LightWakeWindowBrightnessEffect(lightWakeSession = lightWakeSession, context = context)
+    val home = rememberHomeUi(container, store, refreshTick, lightWakeSession, nowMillis)
     val updateUi = rememberUpdateOverlayState(container, refreshTick, isRinging = home.ringingAlarm != null)
     LaunchedEffect(refreshTick) { store.loadAndReschedule() }
     LaunchedEffect(store.screen) {
@@ -533,6 +581,26 @@ private fun OneWakeRoot(
     }
 }
 
+@Composable
+private fun LightWakeWindowBrightnessEffect(lightWakeSession: LightWakeSession?, context: Context) {
+    LaunchedEffect(lightWakeSession) {
+        val activityWindow = (context as? Activity)?.window ?: return@LaunchedEffect
+        if (lightWakeSession == null) {
+            releaseKeepScreenOn(activityWindow)
+            restoreWindowBrightness(activityWindow)
+            return@LaunchedEffect
+        }
+        keepScreenOn(activityWindow)
+        val baseBrightness = readCurrentScreenBrightness(context)
+        while (isActive) {
+            val elapsed = (System.currentTimeMillis() - lightWakeSession.lightStartMillis).coerceAtLeast(0L)
+            val progress = LightRamp.progress(elapsed, lightWakeSession.lightTotalMillis)
+            applyWindowBrightness(activityWindow, windowBrightnessFor(baseBrightness, progress))
+            delay(BRIGHTNESS_REFRESH_MILLIS)
+        }
+    }
+}
+
 private data class ScreenHostUi(
     val container: AppContainer,
     val store: OneWakeViewModel,
@@ -558,6 +626,7 @@ private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
                 alarmVolumePercent = home.volumePercent,
                 exactAlarmDegraded = home.exactAlarmDegraded,
                 headphoneDeviceName = home.headphoneDeviceName,
+                lightWakeActive = home.lightWake,
             ),
             storageError = store.storageError,
             ringingAlarm = home.ringingAlarm,
@@ -566,7 +635,7 @@ private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
             ringingSnoozeRemaining = home.ringingSnoozeRemaining,
             onSnoozeRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onSnooze) },
             onDisarmRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onDisarm) },
-            actions = homeActions(store, home),
+            actions = homeActions(ui.container, store, home, ui.context),
         )
         is AppScreen.Edit -> AlarmEditScreen(
             initialAlarm = screen.alarm,
@@ -614,7 +683,12 @@ private fun SettingsDestination(ui: ScreenHostUi, store: OneWakeViewModel) {
     )
 }
 
-private fun homeActions(store: OneWakeViewModel, home: HomeUi): AlarmListActions = AlarmListActions(
+private fun homeActions(
+    container: AppContainer,
+    store: OneWakeViewModel,
+    home: HomeUi,
+    context: Context,
+): AlarmListActions = AlarmListActions(
     onToggleEnabled = store::toggleEnabled,
     onAdd = { store.navigate(AppScreen.Edit(null)) },
     onEdit = { alarm -> store.navigate(AppScreen.Edit(alarm)) },
@@ -622,6 +696,23 @@ private fun homeActions(store: OneWakeViewModel, home: HomeUi): AlarmListActions
     onOpenSettings = { store.navigate(AppScreen.Settings) },
     onStartTrial = { home.nextAlarm?.let { alarm -> store.navigate(AppScreen.Trial(alarm)) } },
     onResetStorage = store::resetStorage,
+    onOpenLightWake = {
+        home.lightWakeSession?.let { session ->
+            context.startActivity(
+                AlarmIntents.lightWakeActivityIntent(
+                    context,
+                    session.alarmId,
+                    session.lightStartMillis,
+                    session.lightTotalMillis,
+                ),
+            )
+        }
+    },
+    onStopLightWake = {
+        home.lightWakeSession?.let { session ->
+            container.lightWake.stop(session.alarmId, LightWakeEvents.END_STOPPED)
+        }
+    },
 )
 
 @Composable
@@ -816,3 +907,5 @@ private const val PERMISSION_INDEX_FULLSCREEN = 2
 private const val PERMISSION_INDEX_BATTERY = 3
 private const val PERMISSION_INDEX_BLUETOOTH = 4
 private const val PERCENT_MAX = 100
+private const val STATUS_TICK_MILLIS = 1_000L
+private const val BRIGHTNESS_REFRESH_MILLIS = 100L

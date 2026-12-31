@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/Mode/VolumePolicy、AlarmFormatting、AlarmSummaryText 与 ui/components 的 OneWakeCard/OneWakeChipRow/OneWakeSecondaryButton/OneWakeStatusChip
-// [OUTPUT]: 提供 BedtimeStatusCard 睡前状态卡（时间琥珀 40sp + 备注文字主色；单行可横向滚动芯片行只放实时状态：耳机/未连耳机 · 只震动、永不外放/兜底时刻（文字次色）、音量（无对勾）、光唤醒布防；降级提示 + 次按钮「去开启」；次按钮「试跑」），无启用闹钟时只显示一条提示并隐藏芯片行与禁用试跑
+// [OUTPUT]: 提供 BedtimeStatusCard 睡前状态卡（时间琥珀 40sp + 备注文字主色；光唤醒进行中时显示「光唤醒中 · 还有 N 分钟响铃」/「光唤醒中 · 即将响铃」+ 次按钮「回到光唤醒」与「停止光唤醒」；单行可横向滚动芯片行只放实时状态：耳机/未连耳机 · 只震动、永不外放/兜底时刻（文字次色）、音量（无对勾）、光唤醒布防；降级提示 + 次按钮「去开启」；次按钮「试跑」），无启用闹钟时只显示一条提示并隐藏芯片行与禁用试跑
 // [POS]: ui 包的首页顶部状态卡。实时路由与音量由 MainActivity 计算后传入；本文件只负责展示与回调；状态芯片按安全/警戒/文字层级分色，预约兜底用文字次色，警戒色只留给真正兜底外放。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.core.rules.LightRamp
 import com.liyifan.onewake.core.rules.VolumePolicy
 import com.liyifan.onewake.ui.components.OneWakeCard
 import com.liyifan.onewake.ui.components.OneWakeChipRow
@@ -33,16 +34,27 @@ fun BedtimeStatusCard(
     onOpenPermissions: () -> Unit,
     onStartTrial: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenLightWake: () -> Unit = {},
+    onStopLightWake: () -> Unit = {},
 ) {
     OneWakeCard(modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         val nextAlarm = status.nextAlarm
+        val lightWakeActive = status.lightWakeActive
         NextAlarmBlock(alarm = nextAlarm)
+        if (lightWakeActive != null) {
+            LightWakeActiveBlock(
+                active = lightWakeActive,
+                onOpenLightWake = onOpenLightWake,
+                onStopLightWake = onStopLightWake,
+            )
+        }
         if (nextAlarm != null) {
             StatusChipRow(
                 connected = status.headphoneConnected,
                 deviceName = status.headphoneDeviceName,
                 alarm = nextAlarm,
                 alarmVolumePercent = status.alarmVolumePercent,
+                lightWakeActive = lightWakeActive != null,
             )
         }
         if (status.exactAlarmDegraded) {
@@ -91,11 +103,48 @@ private fun NextAlarmBlock(alarm: Alarm?) {
 }
 
 @Composable
+private fun LightWakeActiveBlock(
+    active: LightWakeActiveUi,
+    onOpenLightWake: () -> Unit,
+    onStopLightWake: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(LIGHT_WAKE_ACTION_SPACING)) {
+        Text(
+            text = lightWakeActiveText(active),
+            color = OneWakeTheme.colors.textPrimary,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        OneWakeSecondaryButton(
+            text = stringResource(R.string.light_wake_open),
+            onClick = onOpenLightWake,
+            modifier = Modifier.align(Alignment.Start),
+        )
+        OneWakeSecondaryButton(
+            text = stringResource(R.string.light_wake_stop),
+            onClick = onStopLightWake,
+            modifier = Modifier.align(Alignment.Start),
+        )
+    }
+}
+
+@Composable
+private fun lightWakeActiveText(active: LightWakeActiveUi): String {
+    val imminent = active.progress >= 1f || active.remainingMillis <= 0L
+    return if (imminent) {
+        stringResource(R.string.light_wake_active_imminent)
+    } else {
+        stringResource(R.string.light_wake_active_remaining, LightRamp.remainingMinutes(active.remainingMillis))
+    }
+}
+
+@Composable
 private fun StatusChipRow(
     connected: Boolean,
     deviceName: String?,
     alarm: Alarm,
     alarmVolumePercent: Int,
+    lightWakeActive: Boolean,
 ) {
     val colors = OneWakeTheme.colors
     val name = deviceName?.takeIf { it.isNotBlank() }
@@ -119,7 +168,7 @@ private fun StatusChipRow(
         )
         OneWakeStatusChip(text = ruleChip, color = ruleColor)
         OneWakeStatusChip(text = volumeChip, color = volumeColor)
-        if (alarm.lightWakeEnabled) {
+        if (alarm.lightWakeEnabled && !lightWakeActive) {
             OneWakeStatusChip(
                 text = stringResource(R.string.status_chip_light_wake),
                 color = colors.textSecondary,
@@ -157,3 +206,4 @@ private fun volumeChipText(percent: Int, autoVolume: Boolean): String {
 internal val STATUS_TIME_FONT_SIZE = 40.sp
 private val STATUS_TIME_LABEL_SPACING = 2.dp
 private val DEGRADED_ACTION_SPACING = 8.dp
+private val LIGHT_WAKE_ACTION_SPACING = 8.dp

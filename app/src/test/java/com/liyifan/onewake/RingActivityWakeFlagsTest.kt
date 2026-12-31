@@ -72,6 +72,7 @@ class RingActivityWakeFlagsTest {
         val alarm = alarm("wake-flags-light")
         container.alarmRepository.saveAll(listOf(alarm))
         val now = System.currentTimeMillis()
+        container.lightWake.start(alarm, now, 10 * 60_000L)
         val intent = Intent(application, RingActivity::class.java).apply {
             action = AlarmIntents.ACTION_OPEN_LIGHT_WAKE
             putExtra(AlarmIntents.EXTRA_ALARM_ID, alarm.id)
