@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 rules 包 LightRamp 与 JUnit
-// [OUTPUT]: 提供光唤醒亮度曲线测试：起点 0、3 秒 8%、缓入单调、边界 1、超界截断、L=0 与短总时长
+// [OUTPUT]: 提供光唤醒亮度曲线测试：起点 0、3 秒 8%、缓入单调、边界 1、超界截断、L=0 与短总时长，以及剩余分钟向上取整与窗口亮度从当前值渐升到 1.0 的映射测试
 // [POS]: core 规则测试。锁定 LightRamp.progress 的分段曲线与端点行为。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.rules
@@ -59,6 +59,31 @@ class LightRampTest {
     fun total_shorter_than_first_phase_ramps_linearly() {
         assertEquals(0.5f, LightRamp.progress(1_000L, 2_000L), DELTA)
         assertEquals(1f, LightRamp.progress(2_000L, 2_000L), DELTA)
+    }
+
+    @Test
+    fun remaining_minutes_rounds_up_and_keeps_at_least_one() {
+        assertEquals(10, LightRamp.remainingMinutes(10 * 60_000L))
+        assertEquals(10, LightRamp.remainingMinutes(9 * 60_000L + 1L))
+        assertEquals(1, LightRamp.remainingMinutes(1L))
+        assertEquals(1, LightRamp.remainingMinutes(0L))
+        assertEquals(1, LightRamp.remainingMinutes(-5_000L))
+    }
+
+    @Test
+    fun window_brightness_rises_from_current_value_to_full() {
+        val base = 0.3f
+        assertEquals(base, LightRamp.windowBrightness(base, 0f), DELTA)
+        assertEquals(1f, LightRamp.windowBrightness(base, 1f), DELTA)
+        var previous = LightRamp.windowBrightness(base, 0f)
+        for (step in 1..20) {
+            val current = LightRamp.windowBrightness(base, step / 20f)
+            assertTrue("窗口亮度必须随时间上升：step=$step", current > previous)
+            previous = current
+        }
+        assertEquals(0f, LightRamp.windowBrightness(-1f, 0f), DELTA)
+        assertEquals(1f, LightRamp.windowBrightness(5f, 0f), DELTA)
+        assertEquals(1f, LightRamp.windowBrightness(base, 2f), DELTA)
     }
 
     private companion object {

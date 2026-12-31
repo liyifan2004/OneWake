@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose UI Test（createEmptyComposeRule）、Robolectric、ActivityScenario、RingActivity、appContainer()、AlarmIntents 与 core 包 Alarm
-// [OUTPUT]: 提供光唤醒页结束事件（LIGHT_WAKE_ENDED，含终止原因）与到达响铃结束原因测试
-// [POS]: app 测试的光唤醒事件契约。验证活动页面关闭与 T_start 到达响铃均写 LIGHT_WAKE_ENDED。
+// [OUTPUT]: 提供光唤醒页离开不结束后台会话（会话仍存续且不写 LIGHT_WAKE_ENDED）与到达响铃结束原因测试
+// [POS]: app 测试的光唤醒事件契约。验证主动离开页面不结束光唤醒、T_start 到达响铃写 LIGHT_WAKE_ENDED 到达响铃。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -50,21 +50,23 @@ class LightWakeActivityEventTest {
     }
 
     @Test
-    fun closing_light_page_records_ended_event_with_reason() {
+    fun leaving_light_page_keeps_session_running_without_ended_event() {
         val application: Application = ApplicationProvider.getApplicationContext()
         val container = application.appContainer()
-        val alarm = alarm("light-ended-close")
+        val alarm = alarm("light-leave-running")
         container.alarmRepository.saveAll(listOf(alarm))
         val now = System.currentTimeMillis()
+        container.lightWake.start(alarm, now, 10 * 60_000L)
 
         ActivityScenario.launch<RingActivity>(lightIntent(application, alarm, now)).use {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("光唤醒").assertIsDisplayed()
         }
 
+        assertTrue("离开页面后光唤醒会话必须继续", container.lightWake.activeSession()?.alarmId == alarm.id)
         val ended = container.eventLog.readAll()
             .singleOrNull { it.type == LightWakeEvents.ENDED && it.alarmId == alarm.id }
-        assertEquals(LightWakeEvents.END_CLOSED, ended?.detail)
+        assertEquals(null, ended)
     }
 
     @Test
@@ -74,6 +76,7 @@ class LightWakeActivityEventTest {
         val alarm = alarm("light-ended-ring")
         container.alarmRepository.saveAll(listOf(alarm))
         val now = System.currentTimeMillis()
+        container.lightWake.start(alarm, now, 10 * 60_000L)
         container.sessionStore.startRingingSession(alarm.id, now)
 
         ActivityScenario.launch<RingActivity>(lightIntent(application, alarm, now)).use {

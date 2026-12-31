@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 WakePresentationPolicy、WakePresentationMode、NotificationHelper、appContainer()、core 包 Alarm 与 Robolectric
-// [OUTPUT]: 提供屏幕亮灭 × 锁屏 × App 前台后台的呈现决策矩阵测试与前台静默 / 后台点亮兜底 / 熄屏锁屏全屏通知构建契约测试（响铃与光唤醒）
+// [OUTPUT]: 提供屏幕亮灭 × 锁屏 × App 前台后台的呈现决策矩阵测试与前台静默 / 后台点亮兜底 / 熄屏锁屏全屏通知构建契约测试（响铃与光唤醒；光唤醒通知正文为进行中状态并带「停止光唤醒」动作）
 // [POS]: app 测试的通知与拉起分支契约。验证前台静默 ongoing 无动作、后台点亮保留 heads-up 兜底与 full-screen intent、熄屏与锁屏保留 full-screen intent 与「我醒了」动作，以及占位通知在后台携带 full-screen intent。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -177,7 +177,8 @@ class WakePresentationTest {
         assertEquals(NotificationHelper.CHANNEL_RINGING, notification.channelId)
         assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertNotNull(notification.fullScreenIntent)
-        assertTrue(notification.actions.isNullOrEmpty())
+        assertEquals(1, notification.actions?.size ?: 0)
+        assertEquals("停止光唤醒", notification.actions?.first()?.title?.toString())
     }
 
     @Test
@@ -190,7 +191,8 @@ class WakePresentationTest {
         assertEquals(NotificationHelper.CHANNEL_RINGING_SILENT, notification.channelId)
         assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertNull(notification.fullScreenIntent)
-        assertTrue(notification.actions.isNullOrEmpty())
+        assertEquals(1, notification.actions?.size ?: 0)
+        assertEquals("停止光唤醒", notification.actions?.first()?.title?.toString())
     }
 
     @Test
@@ -203,6 +205,7 @@ class WakePresentationTest {
         assertEquals(NotificationHelper.CHANNEL_RINGING, notification.channelId)
         assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertNotNull(notification.fullScreenIntent)
-        assertTrue(notification.actions.isNullOrEmpty())
+        assertEquals(1, notification.actions?.size ?: 0)
+        assertEquals("停止光唤醒", notification.actions?.first()?.title?.toString())
     }
 }

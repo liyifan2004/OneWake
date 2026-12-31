@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Compose 运行时/animation/core/graphicsLayer、OneWakeTheme/OneWakeMotion/rememberReducedMotion、RingingScreen、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp/SnoozePolicy、AlarmIntents、LightWakeEvents、appContainer()、AlarmRepository 与 StorageException
-// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，创建与复用 Intent 时调用 setShowWhenLocked(true) 与 setTurnScreenOn(true) 确保熄屏点亮与锁屏显示，响铃页进入 200ms 淡入（尊重减少动画），支持 T_start − L 的光唤醒页（全屏沉浸、窗口亮度 0.02f→1.0f、背景渐变、剩余时间与长按 1 秒停止光唤醒）在 T_start 后不关闭直接承接响铃页，记录光唤醒结束事件（含终止原因）与无效启动跳过事件，兜底外放秒数从会话存储读取服务层记录的首次外放时间戳（不从页面打开起算），以及「再睡 N 分钟（剩 M 次）」贪睡按钮（读取会话存储计数，达上限隐藏）
-// [POS]: app 模块的响铃与光唤醒页宿主。光唤醒由 AlarmTriggerReceiver 按前台点亮直拉 / 后台点亮直拉加横幅兜底 / 熄屏或锁屏 full-screen intent 拉起，响铃由服务前台点亮直拉、广播后台点亮直拉或熄屏/锁屏 full-screen intent 拉起；创建与复用 Intent 时均请求锁屏显示与点亮屏幕；监听服务广播切换通道并在到达响铃时写 LIGHT_WAKE_ENDED；兜底外放秒数只读取 WakeSessionStore 中服务层写入的首次外放时间戳并在离开时恢复系统亮度；确认、贪睡或关闭后结束 Activity 并交还系统熄屏。
+// [INPUT]: 依赖 Compose 运行时/animation/core/graphicsLayer、OneWakeTheme/OneWakeMotion/rememberReducedMotion、RingingScreen、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp/SnoozePolicy/LightWakeSession、AlarmIntents、LightWakeEvents、LightWakeController（appContainer().lightWake）、LightWakeBrightness、AlarmRepository 与 StorageException
+// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，创建与复用 Intent 时调用 setShowWhenLocked(true) 与 setTurnScreenOn(true)（onResume 再次兜底）确保熄屏点亮与锁屏显示；光唤醒页以持久化 LightWakeSession 为真源，离开/返回不结束会话也不取消通知，外部停止或关闭闹钟时自动结束；光唤醒页全屏浅色深字、窗口亮度从当前系统亮度渐升到 1.0（写入失败时如实显示提示）、「回到闹钟」入口与长按 1 秒「停止光唤醒」；T_start 后不关闭直接承接响铃页；兜底外放秒数从会话存储读取服务层记录的首次外放时间戳
+// [POS]: app 模块的响铃与光唤醒页宿主。光唤醒自动拉起只发生在 AlarmTriggerReceiver 收到触发广播的那一刻一次；用户离开页面后不再自动跳回，只能由首页状态卡、通知或用户主动打开；通知与会话生命周期归 LightWakeController，本 Activity 只观察会话状态并渲染；响铃由服务前台点亮直拉、广播后台点亮直拉或熄屏/锁屏 full-screen intent 拉起。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,10 +38,17 @@ import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.rules.LightRamp
 import com.liyifan.onewake.core.rules.SnoozePolicy
+import com.liyifan.onewake.core.storage.LightWakeSession
 import com.liyifan.onewake.core.storage.StorageException
 import com.liyifan.onewake.platform.AlarmIntents
 import com.liyifan.onewake.platform.AlarmRingingService
 import com.liyifan.onewake.platform.LightWakeEvents
+import com.liyifan.onewake.platform.applyWindowBrightness
+import com.liyifan.onewake.platform.keepScreenOn
+import com.liyifan.onewake.platform.readCurrentScreenBrightness
+import com.liyifan.onewake.platform.releaseKeepScreenOn
+import com.liyifan.onewake.platform.restoreWindowBrightness
+import com.liyifan.onewake.platform.windowBrightnessFor
 import com.liyifan.onewake.ui.LightWakeScreen
 import com.liyifan.onewake.ui.RingingScreen
 import com.liyifan.onewake.ui.theme.OneWakeMotion
@@ -79,18 +88,20 @@ class RingActivity : ComponentActivity() {
     private var headphoneDeviceName by mutableStateOf<String?>(null)
     private var ringing by mutableStateOf(false)
     private var snoozeCount by mutableIntStateOf(0)
+    private var lightOrigin = false
     private var lightStartMillis: Long? by mutableStateOf(null)
     private var lightTotalMillis: Long = 0L
     private var lightProgress by mutableFloatStateOf(0f)
     private var lightRemainingMillis by mutableLongStateOf(0L)
+    private var brightnessFailed by mutableStateOf(false)
+    private var brightnessBase: Float? = null
     private var speakerStartedAtMillis by mutableStateOf<Long?>(null)
     private var speakerElapsedSeconds by mutableIntStateOf(0)
-    private var lightEventActive = false
     private var lightSkippedLogged = false
     private var receiverRegistered = false
 
     private val lightMode: Boolean
-        get() = lightStartMillis != null
+        get() = lightOrigin
 
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -100,12 +111,12 @@ class RingActivity : ComponentActivity() {
             updateChannel(parseChannel(intent.getStringExtra(AlarmIntents.EXTRA_CHANNEL)))
             refreshHeadphoneDeviceName()
             val isRinging = intent.getBooleanExtra(AlarmIntents.EXTRA_RINGING, true)
-            if (isRinging) {
-                endLightEvent(LightWakeEvents.END_RINGING)
-            }
             ringing = isRinging
+            if (isRinging) {
+                appContainer().lightWake.endForRinging(alarmId)
+            }
             refreshSnoozeCount()
-            if (!isRinging && !isFinishing) {
+            if (!isRinging && !hasActiveLightSession() && !isFinishing) {
                 finish()
             }
         }
@@ -114,6 +125,7 @@ class RingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOnLockScreen()
+        appContainer().lightWake.refreshFromStore()
         applyIntent(intent)
         alarm = loadAlarm(alarmId)
         val invalidReason = lightInvalidReason()
@@ -133,46 +145,78 @@ class RingActivity : ComponentActivity() {
 
     @Composable
     private fun RingContent() {
-        val currentAlarm = alarm
-        if (lightMode && !ringing) {
-            LightWakeScreen(
-                progress = lightProgress,
-                alarm = currentAlarm,
-                remainingMillis = lightRemainingMillis,
-                onStopLight = ::stopLightWake,
-            )
-        } else {
-            RingingScreenFade(ringing = ringing) {
-                RingingScreen(
-                    alarm = currentAlarm,
-                    channel = channel,
-                    onConfirmed = ::confirmAlarm,
-                    onDisarm = ::disarmAlarm,
-                    headphoneDeviceName = headphoneDeviceName,
-                    lightProgress = if (lightMode) lightProgress else null,
-                    snoozeMinutes = currentAlarm?.snoozeMinutes ?: 0,
-                    snoozeRemaining = ((currentAlarm?.snoozeMaxCount ?: 0) - snoozeCount).coerceAtLeast(0),
-                    canSnooze = currentAlarm != null && SnoozePolicy.canSnooze(currentAlarm, snoozeCount),
-                    onSnooze = ::snoozeAlarm,
-                    speakerElapsedSeconds = speakerElapsedSeconds,
-                )
+        val sessionFlow by appContainer().lightWake.session.collectAsState()
+        val activeLight = sessionFlow?.takeIf { it.alarmId == alarmId }
+        val showLightPage = lightOrigin && !ringing
+        val currentLight = if (showLightPage) activeLight else null
+        SyncLightSession(showLightPage = showLightPage, activeLight = activeLight)
+        LightWakeTicker(session = currentLight)
+        if (showLightPage) {
+            if (currentLight != null) {
+                LightWakePage()
             }
+        } else {
+            RingingPage()
         }
-        RingLightTicker()
         RingSpeakerTicker()
     }
 
     @Composable
-    private fun RingLightTicker() {
-        val startMillis = lightStartMillis ?: return
-        LaunchedEffect(startMillis, lightTotalMillis) {
+    private fun SyncLightSession(showLightPage: Boolean, activeLight: LightWakeSession?) {
+        LaunchedEffect(showLightPage, activeLight) {
+            if (!showLightPage) {
+                return@LaunchedEffect
+            }
+            if (activeLight == null && !isFinishing) {
+                finish()
+            }
+        }
+    }
+
+    @Composable
+    private fun LightWakeTicker(session: LightWakeSession?) {
+        LaunchedEffect(session?.lightStartMillis, session?.lightTotalMillis) {
+            val current = session ?: return@LaunchedEffect
             while (true) {
-                updateLightState()
+                updateLightState(current)
                 if (lightProgress >= 1f) {
                     break
                 }
                 delay(LIGHT_REFRESH_INTERVAL_MILLIS)
             }
+        }
+    }
+
+    @Composable
+    private fun LightWakePage() {
+        BackHandler { leaveLightWake() }
+        LightWakeScreen(
+            progress = lightProgress,
+            alarm = alarm,
+            remainingMillis = lightRemainingMillis,
+            onStopLight = ::stopLightWake,
+            onBackToAlarm = ::backToAlarm,
+            brightnessFailed = brightnessFailed,
+        )
+    }
+
+    @Composable
+    private fun RingingPage() {
+        val currentAlarm = alarm
+        RingingScreenFade(ringing = ringing) {
+            RingingScreen(
+                alarm = currentAlarm,
+                channel = channel,
+                onConfirmed = ::confirmAlarm,
+                onDisarm = ::disarmAlarm,
+                headphoneDeviceName = headphoneDeviceName,
+                lightProgress = if (lightOrigin) lightProgress else null,
+                snoozeMinutes = currentAlarm?.snoozeMinutes ?: 0,
+                snoozeRemaining = ((currentAlarm?.snoozeMaxCount ?: 0) - snoozeCount).coerceAtLeast(0),
+                canSnooze = currentAlarm != null && SnoozePolicy.canSnooze(currentAlarm, snoozeCount),
+                onSnooze = ::snoozeAlarm,
+                speakerElapsedSeconds = speakerElapsedSeconds,
+            )
         }
     }
 
@@ -190,17 +234,20 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun prepareState() {
-        enterLightModeIfNeeded()
+        val controller = appContainer().lightWake
+        controller.refreshFromStore()
+        val activeLight = controller.activeSession()?.takeIf { it.alarmId == alarmId }
+        if (lightOrigin) {
+            if (activeLight != null) {
+                lightStartMillis = activeLight.lightStartMillis
+                lightTotalMillis = activeLight.lightTotalMillis
+            }
+        }
         refreshHeadphoneDeviceName()
-        if (lightMode && alarmId.isNotBlank()) {
-            lightEventActive = true
-        }
         refreshRingingState()
-        if (ringing) {
-            endLightEvent(LightWakeEvents.END_RINGING)
-        }
         refreshSnoozeCount()
         refreshSpeakerStartedAtMillis()
+        enterLightModeIfNeeded()
     }
 
     private fun registerStateReceiver() {
@@ -215,6 +262,7 @@ class RingActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        showOnLockScreen()
         refreshRingingState()
         refreshSnoozeCount()
         refreshSpeakerStartedAtMillis()
@@ -236,14 +284,10 @@ class RingActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        val changingConfigurations = isChangingConfigurations
-        if (!changingConfigurations) {
-            if (lightMode && !ringing) {
-                appContainer().notifications.cancelRingingNotification()
-            }
-            endLightEvent(LightWakeEvents.END_CLOSED)
+        if (!isChangingConfigurations) {
+            restoreWindowBrightness(window)
+            releaseKeepScreenOn(window)
         }
-        restoreSystemBrightness()
         if (receiverRegistered) {
             unregisterReceiver(stateReceiver)
             receiverRegistered = false
@@ -257,17 +301,18 @@ class RingActivity : ComponentActivity() {
             speakerStartedAtMillis = null
             speakerElapsedSeconds = 0
             snoozeCount = 0
+            lightOrigin = false
+            lightStartMillis = null
+            lightTotalMillis = 0L
         }
         alarmId = nextAlarmId
         updateChannel(parseChannel(intent?.getStringExtra(AlarmIntents.EXTRA_CHANNEL)))
         if (intent?.action == AlarmIntents.ACTION_OPEN_LIGHT_WAKE) {
+            lightOrigin = true
+            lightSkippedLogged = false
             val nextLightStart = intent.getLongExtra(AlarmIntents.EXTRA_LIGHT_START_MILLIS, 0L)
             val nextLightTotal = intent.getLongExtra(AlarmIntents.EXTRA_LIGHT_TOTAL_MILLIS, 0L)
-            if (nextLightStart != lightStartMillis || nextLightTotal != lightTotalMillis) {
-                lightEventActive = false
-                lightSkippedLogged = false
-            }
-            lightStartMillis = nextLightStart
+            lightStartMillis = nextLightStart.takeIf { it > 0L }
             lightTotalMillis = nextLightTotal
         }
     }
@@ -315,12 +360,23 @@ class RingActivity : ComponentActivity() {
         if (ringing || hasActiveRingingSession()) {
             return null
         }
-        val startMillis = lightStartMillis ?: return LightWakeEvents.SKIP_LIGHT_OFF
-        if (System.currentTimeMillis() >= startMillis + lightTotalMillis) {
+        val session = activeLightSession()
+        if (session == null) {
+            return LightWakeEvents.SKIP_LIGHT_OFF
+        }
+        if (System.currentTimeMillis() >= session.lightStartMillis + session.lightTotalMillis) {
             return LightWakeEvents.SKIP_WINDOW_PASSED
         }
         return null
     }
+
+    private fun activeLightSession(): LightWakeSession? = try {
+        appContainer().lightWake.activeSession()?.takeIf { it.alarmId == alarmId }
+    } catch (_: StorageException) {
+        null
+    }
+
+    private fun hasActiveLightSession(): Boolean = activeLightSession() != null
 
     private fun hasActiveRingingSession(): Boolean = try {
         appContainer().sessionStore.activeRingingSession()?.alarmId == alarmId
@@ -336,14 +392,6 @@ class RingActivity : ComponentActivity() {
         recordLightEvent(LightWakeEvents.SKIPPED, reason)
     }
 
-    private fun endLightEvent(reason: String) {
-        if (!lightEventActive) {
-            return
-        }
-        lightEventActive = false
-        recordLightEvent(LightWakeEvents.ENDED, reason)
-    }
-
     private fun recordLightEvent(type: String, detail: String) {
         if (alarmId.isBlank()) {
             return
@@ -356,20 +404,22 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun enterLightModeIfNeeded() {
-        if (!lightMode) {
+        if (!lightMode || ringing) {
             return
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        keepScreenOn(window)
         enterImmersive()
-        updateLightState()
+        activeLightSession()?.let(::updateLightState)
     }
 
-    private fun updateLightState() {
-        val start = lightStartMillis ?: return
-        val elapsed = (System.currentTimeMillis() - start).coerceAtLeast(0L)
-        lightProgress = LightRamp.progress(elapsed, lightTotalMillis)
-        lightRemainingMillis = (lightTotalMillis - elapsed).coerceAtLeast(0L)
-        applyWindowBrightness(lightProgress)
+    private fun updateLightState(session: LightWakeSession) {
+        val now = System.currentTimeMillis()
+        val elapsed = (now - session.lightStartMillis).coerceAtLeast(0L)
+        lightProgress = LightRamp.progress(elapsed, session.lightTotalMillis)
+        lightRemainingMillis = (session.lightTotalMillis - elapsed).coerceAtLeast(0L)
+        val base = brightnessBase ?: readCurrentScreenBrightness(this).also { brightnessBase = it }
+        val target = windowBrightnessFor(base, lightProgress)
+        brightnessFailed = !applyWindowBrightness(window, target)
     }
 
     private fun enterImmersive() {
@@ -377,24 +427,6 @@ class RingActivity : ComponentActivity() {
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
-    }
-
-    private fun applyWindowBrightness(progress: Float) {
-        val clamped = progress.coerceIn(0f, 1f)
-        val brightness = MIN_WINDOW_BRIGHTNESS + (MAX_WINDOW_BRIGHTNESS - MIN_WINDOW_BRIGHTNESS) * clamped
-        val attributes = window.attributes
-        if (attributes.screenBrightness != brightness) {
-            attributes.screenBrightness = brightness
-            window.attributes = attributes
-        }
-    }
-
-    private fun restoreSystemBrightness() {
-        val attributes = window.attributes
-        if (attributes.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
-            attributes.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            window.attributes = attributes
         }
     }
 
@@ -408,7 +440,7 @@ class RingActivity : ComponentActivity() {
             false
         }
         if (active) {
-            endLightEvent(LightWakeEvents.END_RINGING)
+            appContainer().lightWake.endForRinging(alarmId)
             ringing = true
         }
     }
@@ -431,7 +463,6 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun confirmAlarm() {
-        endLightEvent(LightWakeEvents.END_CONFIRMED)
         if (alarmId.isNotBlank()) {
             val confirmIntent = Intent(this, AlarmRingingService::class.java).apply {
                 action = AlarmIntents.ACTION_SERVICE_CONFIRM
@@ -443,7 +474,6 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun disarmAlarm() {
-        endLightEvent(LightWakeEvents.END_DISARMED)
         if (alarmId.isNotBlank()) {
             val disarmIntent = Intent(this, AlarmRingingService::class.java).apply {
                 action = AlarmIntents.ACTION_SERVICE_DISARM
@@ -455,13 +485,24 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun stopLightWake() {
-        endLightEvent(LightWakeEvents.END_STOPPED)
-        appContainer().notifications.cancelRingingNotification()
+        appContainer().lightWake.stop(alarmId, LightWakeEvents.END_STOPPED)
+        finish()
+    }
+
+    private fun leaveLightWake() {
+        // 用户主动离开：光唤醒在后台继续，仅关闭页面本身。
+        finish()
+    }
+
+    private fun backToAlarm() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        startActivity(intent)
         finish()
     }
 
     private fun snoozeAlarm() {
-        endLightEvent(LightWakeEvents.END_SNOOZED)
         if (alarmId.isNotBlank()) {
             val snoozeIntent = Intent(this, AlarmRingingService::class.java).apply {
                 action = AlarmIntents.ACTION_SERVICE_SNOOZE
@@ -497,8 +538,6 @@ class RingActivity : ComponentActivity() {
     private fun parseChannel(raw: String?): OutputChannel = OutputChannel.entries.firstOrNull { it.name == raw } ?: OutputChannel.NONE
 
     companion object {
-        private const val MIN_WINDOW_BRIGHTNESS = 0.02f
-        private const val MAX_WINDOW_BRIGHTNESS = 1.0f
         private const val LIGHT_REFRESH_INTERVAL_MILLIS = 100L
     }
 }

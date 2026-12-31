@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、BedtimeStatusCard、BedtimeStatusUi、core 包 Alarm/Mode 与 R.string、ui/theme 语义色与 UiTestSupport
-// [OUTPUT]: 提供状态卡测试：无启用闹钟单条提示、时间（琥珀 40sp）与备注（文字主色）分列、芯片行单行不换行、兜底时刻文字次色、音量芯片无对勾、光唤醒布防芯片、兜底/永不外放芯片、耳机设备名芯片、降级提示为次按钮
+// [OUTPUT]: 提供状态卡测试：无启用闹钟单条提示、时间（琥珀 40sp）与备注（文字主色）分列、芯片行单行不换行、兜底时刻文字次色、音量芯片无对勾、光唤醒布防芯片、光唤醒进行中状态与「回到光唤醒」「停止光唤醒」入口、兜底/永不外放芯片、耳机设备名芯片、降级提示为次按钮
 // [POS]: ui 组件测试。用 Robolectric 加载真实字符串资源断言状态卡的两级时间层级、实时状态芯片与次按钮形态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -336,6 +336,77 @@ class BedtimeStatusCardTest {
         assertTrue("去开启热区不足：$bounds", bounds.height >= minTouch && bounds.width >= minTouch)
         composeRule.onNodeWithText("去开启").performClick()
         assertEquals(1, openCount)
+    }
+
+    @Test
+    fun light_wake_active_shows_remaining_and_open_stop_actions() {
+        val alarm = Alarm(
+            id = "light-active",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+            lightWakeEnabled = true,
+        )
+        var openCount = 0
+        var stopCount = 0
+        composeRule.setContent {
+            OneWakeTheme {
+                BedtimeStatusCard(
+                    status = BedtimeStatusUi(
+                        headphoneConnected = true,
+                        nextAlarm = alarm,
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                        lightWakeActive = LightWakeActiveUi(remainingMillis = 240_000L, progress = 0.4f),
+                    ),
+                    onOpenPermissions = {},
+                    onStartTrial = {},
+                    onOpenLightWake = { openCount++ },
+                    onStopLightWake = { stopCount++ },
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("光唤醒中 · 还有 4 分钟响铃").assertCountEquals(1)
+        composeRule.onAllNodesWithText("光唤醒 · 屏幕需朝上").assertCountEquals(0)
+        composeRule.onNodeWithText("回到光唤醒").performClick()
+        composeRule.onNodeWithText("停止光唤醒").performClick()
+        assertEquals(1, openCount)
+        assertEquals(1, stopCount)
+    }
+
+    @Test
+    fun light_wake_active_shows_imminent_when_full() {
+        val alarm = Alarm(
+            id = "light-imminent",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+            lightWakeEnabled = true,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                BedtimeStatusCard(
+                    status = BedtimeStatusUi(
+                        headphoneConnected = false,
+                        nextAlarm = alarm,
+                        alarmVolumePercent = 80,
+                        exactAlarmDegraded = false,
+                        lightWakeActive = LightWakeActiveUi(remainingMillis = 0L, progress = 1f),
+                    ),
+                    onOpenPermissions = {},
+                    onStartTrial = {},
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("光唤醒中 · 即将响铃").assertCountEquals(1)
     }
 
     private val weekdays = setOf(

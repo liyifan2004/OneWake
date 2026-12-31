@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 android.content.Intent/PendingIntent 与 android.net.Uri
-// [OUTPUT]: 提供闹钟广播/服务/响铃页/光唤醒动作常量、extra 键与各类 Intent/PendingIntent 工厂（含 T_start − L 光唤醒广播入口与全屏/静默通知用 Activity 入口）
+// [OUTPUT]: 提供闹钟广播/服务/响铃页/光唤醒动作常量（含停止光唤醒、光唤醒分钟刷新）、extra 键与各类 Intent/PendingIntent 工厂（含 T_start − L 光唤醒广播入口与全屏/静默通知用 Activity 入口；停止与分钟刷新 PendingIntent 由 LightWakeControlIntents 提供）
 // [POS]: platform 包的 Intent 契约中心。调度器、Receiver、服务与 Activity 共用这些名称，避免散落魔法字符串；光唤醒由 AlarmManager 广播到 AlarmTriggerReceiver 统一判定前台直拉或后台全屏通知。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -24,6 +24,8 @@ object AlarmIntents {
     const val ACTION_RING_STATE_CHANGED = "com.liyifan.onewake.action.RING_STATE_CHANGED"
     const val ACTION_OPEN_RING = "com.liyifan.onewake.action.OPEN_RING"
     const val ACTION_OPEN_LIGHT_WAKE = "com.liyifan.onewake.action.OPEN_LIGHT_WAKE"
+    const val ACTION_STOP_LIGHT_WAKE = "com.liyifan.onewake.action.STOP_LIGHT_WAKE"
+    const val ACTION_LIGHT_WAKE_TICK = "com.liyifan.onewake.action.LIGHT_WAKE_TICK"
 
     const val EXTRA_ALARM_ID = "alarm_id"
     const val EXTRA_CHANNEL = "channel"
@@ -38,6 +40,8 @@ object AlarmIntents {
     const val REQUEST_CODE_DISARM = 4
     const val REQUEST_CODE_LIGHT_WAKE = 5
     const val REQUEST_CODE_LIGHT_ACTIVITY = 6
+    const val REQUEST_CODE_LIGHT_TICK = 7
+    const val REQUEST_CODE_LIGHT_STOP = 8
 
     private const val SCHEME = "onewake"
     private const val HOST = "alarm"

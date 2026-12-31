@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 storage 包的 JsonAlarmRepository/EventLog/WakeSessionStore、platform 包的 AlarmScheduler/RouteDetector/AppForegroundTracker/NotificationHelper/LightWakeNotifier、update 包的 UpdateStore/UpdateFiles/UpdateVerifier/UpdateDownloader/UpdateManager/UpdateWorkScheduler 与 java.io.File
-// [OUTPUT]: 提供 OneWakeApplication 与 Context.appContainer() 扩展，统一持有闹钟仓库、事件记录、会话存储、调度器、路由检测器、前景追踪器、通知助手、光唤醒通知器与自动更新的状态存储、文件、校验器、下载器、管理器；Application 启动时登记 Activity 生命周期追踪与周期检查任务
+// [INPUT]: 依赖 storage 包的 JsonAlarmRepository/EventLog/WakeSessionStore/LightWakeSessionStore、platform 包的 AlarmScheduler/RouteDetector/AppForegroundTracker/NotificationHelper/LightWakeNotifier/LightWakeController、update 包的 UpdateStore/UpdateFiles/UpdateVerifier/UpdateDownloader/UpdateManager/UpdateWorkScheduler 与 java.io.File
+// [OUTPUT]: 提供 OneWakeApplication 与 Context.appContainer() 扩展，统一持有闹钟仓库、事件记录、会话存储、光唤醒会话存储、调度器、路由检测器、前景追踪器、通知助手、光唤醒通知器与光唤醒会话协调器（lightWake）、自动更新的状态存储、文件、校验器、下载器、管理器；Application 启动时登记 Activity 生命周期追踪与周期检查任务
 // [POS]: app 模块的依赖容器。Application 启动时创建单例，Activity、Service、Worker 与 Receiver 通过 appContainer() 取用；前景追踪器记录当前恢复的 Activity 供唤醒呈现决策；调度器通过会话存储跳过正在响铃的闹钟（R13）并保留贪睡顺延的 T_start。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -12,9 +12,11 @@ import androidx.work.Configuration
 import com.liyifan.onewake.core.storage.AlarmRepository
 import com.liyifan.onewake.core.storage.EventLog
 import com.liyifan.onewake.core.storage.JsonAlarmRepository
+import com.liyifan.onewake.core.storage.LightWakeSessionStore
 import com.liyifan.onewake.core.storage.WakeSessionStore
 import com.liyifan.onewake.platform.AlarmScheduler
 import com.liyifan.onewake.platform.AppForegroundTracker
+import com.liyifan.onewake.platform.LightWakeController
 import com.liyifan.onewake.platform.LightWakeNotifier
 import com.liyifan.onewake.platform.NotificationHelper
 import com.liyifan.onewake.platform.RouteDetector
@@ -34,6 +36,7 @@ class AppContainer(context: Context) {
     val alarmRepository: AlarmRepository = JsonAlarmRepository(File(appContext.filesDir, ALARMS_FILE_NAME))
     val eventLog: EventLog = EventLog(File(appContext.filesDir, EVENTS_FILE_NAME))
     val sessionStore: WakeSessionStore = WakeSessionStore(File(appContext.filesDir, SESSION_FILE_NAME))
+    val lightWakeSessionStore: LightWakeSessionStore = LightWakeSessionStore(File(appContext.filesDir, LIGHT_WAKE_SESSION_FILE_NAME))
     val scheduler: AlarmScheduler = AlarmScheduler(
         context = appContext,
         ringingAlarmId = { sessionStore.activeRingingSession()?.alarmId },
@@ -43,6 +46,14 @@ class AppContainer(context: Context) {
     val foregroundTracker: AppForegroundTracker = AppForegroundTracker()
     val notifications: NotificationHelper = NotificationHelper(appContext)
     val lightWakeNotifier: LightWakeNotifier = LightWakeNotifier(appContext)
+    val lightWake: LightWakeController = LightWakeController(
+        context = appContext,
+        sessionStore = sessionStore,
+        lightWakeStore = lightWakeSessionStore,
+        eventLog = eventLog,
+        lightWakeNotifier = lightWakeNotifier,
+        foregroundTracker = foregroundTracker,
+    )
     val updateStore: UpdateStore = UpdateStore(appContext)
     val updateFiles: UpdateFiles = UpdateFiles(appContext.filesDir)
     val updateVerifier: UpdateVerifier = UpdateVerifier(appContext)
@@ -66,6 +77,7 @@ class AppContainer(context: Context) {
         const val ALARMS_FILE_NAME = "alarms.json"
         const val EVENTS_FILE_NAME = "events.log"
         const val SESSION_FILE_NAME = "wake_session.json"
+        const val LIGHT_WAKE_SESSION_FILE_NAME = "light_wake_session.json"
     }
 }
 

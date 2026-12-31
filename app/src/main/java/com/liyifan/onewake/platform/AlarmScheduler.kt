@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 android.app.AlarmManager、core 包 Alarm/AlarmSchedule 与 AlarmIntents
-// [OUTPUT]: 提供 AlarmScheduler：schedule/cancel/cancelDeadline/scheduleAll/onSessionStarted/onDeadlineElapsed/scheduleDisconnectRecheck/cancelDisconnectRecheck 与 canScheduleExactAlarms；启用光唤醒时同时登记 T_start − L 的亮屏入口
-// [POS]: platform 包的调度器。T_start、T_deadline 与光唤醒入口分别登记；常规刷新跳过正在响铃的闹钟（R13）并保留贪睡顺延的触发时刻（不重复登记光唤醒）；无精确闹钟权限时降级为 setWindow 供 UI 提示。
+// [OUTPUT]: 提供 AlarmScheduler：schedule/cancel/cancelDeadline/scheduleAll/onSessionStarted/onDeadlineElapsed/scheduleDisconnectRecheck/cancelDisconnectRecheck 与 canScheduleExactAlarms；启用光唤醒且 T_start − L 仍在未来时登记亮屏入口；提供顶层 scheduleAlarmTrigger 供 LightWakeTickScheduler 复用
+// [POS]: platform 包的调度器。T_start、T_deadline 与光唤醒入口分别登记；光唤醒触发时刻已过去时不再登记，避免每次刷新立即触发重复拉起；常规刷新跳过正在响铃的闹钟（R13）并保留贪睡顺延的触发时刻（不重复登记光唤醒）；无精确闹钟权限时降级为 setWindow 供 UI 提示。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -32,12 +32,12 @@ class AlarmScheduler(
         }
         val pendingSnooze = snoozedStartMillis(alarm.id)?.takeIf { it > nowMillis }
         if (pendingSnooze != null) {
-            scheduleStart(alarm, pendingSnooze, scheduleLight = false)
+            scheduleStart(alarm, pendingSnooze, nowMillis, scheduleLight = false)
             scheduleDeadlineIfAny(alarm, pendingSnooze)
             return
         }
         val nextStart = AlarmSchedule.nextTriggerMillis(alarm, nowMillis)
-        scheduleStart(alarm, nextStart)
+        scheduleStart(alarm, nextStart, nowMillis)
         scheduleDeadlineIfAny(alarm, nextStart)
     }
 
@@ -91,23 +91,26 @@ class AlarmScheduler(
         if (!alarm.enabled || alarm.days.isEmpty()) {
             return
         }
-        scheduleStart(alarm, AlarmSchedule.nextTriggerMillis(alarm, afterMillis))
+        scheduleStart(alarm, AlarmSchedule.nextTriggerMillis(alarm, afterMillis), afterMillis)
     }
 
-    private fun scheduleStart(alarm: Alarm, startAtMillis: Long, scheduleLight: Boolean = true) {
+    private fun scheduleStart(alarm: Alarm, startAtMillis: Long, nowMillis: Long, scheduleLight: Boolean = true) {
         scheduleTrigger(AlarmIntents.startPendingIntent(context, alarm.id), startAtMillis)
         if (scheduleLight) {
-            scheduleLightIfAny(alarm, startAtMillis)
+            scheduleLightIfAny(alarm, startAtMillis, nowMillis)
         }
     }
 
-    private fun scheduleLightIfAny(alarm: Alarm, startAtMillis: Long) {
+    private fun scheduleLightIfAny(alarm: Alarm, startAtMillis: Long, nowMillis: Long) {
         val leadMinutes = alarm.effectiveLightWakeLeadMinutes()
         if (leadMinutes <= 0) {
             return
         }
         val leadMillis = leadMinutes * MILLIS_PER_MINUTE
         val lightAtMillis = startAtMillis - leadMillis
+        if (lightAtMillis <= nowMillis) {
+            return
+        }
         scheduleTrigger(
             AlarmIntents.lightWakePendingIntent(context, alarm.id, lightAtMillis, leadMillis),
             lightAtMillis,
@@ -120,20 +123,29 @@ class AlarmScheduler(
     }
 
     private fun scheduleTrigger(pendingIntent: android.app.PendingIntent, triggerAtMillis: Long) {
-        if (canScheduleExactAlarms()) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
-        } else {
-            alarmManager.setWindow(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
-                DEGRADED_WINDOW_MILLIS,
-                pendingIntent,
-            )
-        }
+        scheduleAlarmTrigger(alarmManager, pendingIntent, triggerAtMillis, canScheduleExactAlarms())
     }
 
     companion object {
         const val DEGRADED_WINDOW_MILLIS = 60_000L
         private const val MILLIS_PER_MINUTE = 60_000L
+    }
+}
+
+internal fun scheduleAlarmTrigger(
+    alarmManager: AlarmManager,
+    pendingIntent: android.app.PendingIntent,
+    triggerAtMillis: Long,
+    exactAllowed: Boolean,
+) {
+    if (exactAllowed) {
+        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+    } else {
+        alarmManager.setWindow(
+            AlarmManager.RTC_WAKEUP,
+            triggerAtMillis,
+            AlarmScheduler.DEGRADED_WINDOW_MILLIS,
+            pendingIntent,
+        )
     }
 }
