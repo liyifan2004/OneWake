@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 storage 包的 WakeSessionStore 与 RingingSession、JUnit 与 TemporaryFolder
-// [OUTPUT]: 提供 R12 响铃会话持久化、光唤醒后台会话持久化与清除、R4 断连已提醒标记与贪睡顺延记录持久化的单元测试
+// [OUTPUT]: 提供 R12 响铃会话持久化、R4 断连已提醒标记与贪睡顺延记录持久化的单元测试
 // [POS]: storage 包会话存储测试。验证跨实例可恢复、清空、损坏文件回退与原子写入。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
@@ -145,32 +145,6 @@ class WakeSessionStoreTest {
 
         assertEquals("a1", session?.alarmId)
         assertNull(session?.activeChannel)
-    }
-
-    @Test
-    fun light_wake_session_persists_and_clears_independently_from_ringing() {
-        val store = WakeSessionStore(file())
-        store.startRingingSession(alarmId = "a1", startAtMillis = 100L)
-        store.startLightWakeSession(alarmId = "a1", lightStartMillis = 500L, lightTotalMillis = 300_000L)
-
-        val reopened = WakeSessionStore(file())
-        assertEquals(LightWakeSession("a1", 500L, 300_000L), reopened.activeLightWakeSession())
-        assertEquals("a1", reopened.activeRingingSession()?.alarmId)
-
-        reopened.clearLightWakeSession(alarmId = "a2")
-        assertEquals(LightWakeSession("a1", 500L, 300_000L), WakeSessionStore(file()).activeLightWakeSession())
-
-        reopened.clearLightWakeSession(alarmId = "a1")
-        assertNull(WakeSessionStore(file()).activeLightWakeSession())
-        assertEquals("a1", WakeSessionStore(file()).activeRingingSession()?.alarmId)
-    }
-
-    @Test
-    fun legacy_file_without_light_session_decodes_with_empty_light_state() {
-        file().writeText("""{"ringing":{"alarmId":"a1","startAtMillis":100}}""")
-
-        assertNull(WakeSessionStore(file()).activeLightWakeSession())
-        assertEquals("a1", WakeSessionStore(file()).activeRingingSession()?.alarmId)
     }
 
     @Test

@@ -24,8 +24,7 @@ object LightRamp {
     }
 
     /** 剩余分钟展示：向上取整且至少 1 分钟。 */
-    fun remainingMinutes(remainingMillis: Long): Int =
-        ((remainingMillis.coerceAtLeast(0L) + MILLIS_PER_MINUTE - 1L) / MILLIS_PER_MINUTE).coerceAtLeast(1L).toInt()
+    fun remainingMinutes(remainingMillis: Long): Int = ((remainingMillis.coerceAtLeast(0L) + MILLIS_PER_MINUTE - 1L) / MILLIS_PER_MINUTE).coerceAtLeast(1L).toInt()
 
     /** 窗口亮度目标：从当前亮度线性渐升到 1.0，入参截断到 0..1。 */
     fun windowBrightness(currentBrightness: Float, progress: Float): Float {

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 kotlinx.serialization.json、writeTextAtomically、java.io.File 与 model 包 OutputChannel
-// [OUTPUT]: 提供 RingingSession、LightWakeSession、SnoozeState 与 WakeSessionStore：持久化 R12 响铃会话（alarmId、T_start、首次外放时间戳与当前输出通道 activeChannel）、光唤醒后台会话（alarmId、lightStartMillis、lightTotalMillis）、R4 断连已提醒时间戳与贪睡顺延记录（alarmId、nextStartMillis、count），读改写互斥串行
+// [OUTPUT]: 提供 RingingSession、SnoozeState 与 WakeSessionStore：持久化 R12 响铃会话（alarmId、T_start、首次外放时间戳与当前输出通道 activeChannel）、R4 断连已提醒时间戳与贪睡顺延记录（alarmId、nextStartMillis、count），读改写互斥串行
 // [POS]: storage 包的会话存储。响铃服务、断连复查、调度器、响铃页与首页共享；activeChannel 是首页「正在外放 / 只震动 / 只在耳机里响」状态色的唯一真源（null 或 NONE 表示未知）。文件缺失或损坏退回空状态，写入失败抛 StorageException。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
@@ -20,13 +20,6 @@ data class RingingSession(
 )
 
 @Serializable
-data class LightWakeSession(
-    val alarmId: String,
-    val lightStartMillis: Long,
-    val lightTotalMillis: Long,
-)
-
-@Serializable
 data class SnoozeState(
     val nextStartMillis: Long,
     val count: Int,
@@ -35,7 +28,6 @@ data class SnoozeState(
 @Serializable
 internal data class WakeSessionSnapshot(
     val ringing: RingingSession? = null,
-    val light: LightWakeSession? = null,
     val disconnectAlertedAt: Map<String, Long> = emptyMap(),
     val snoozes: Map<String, SnoozeState> = emptyMap(),
 )
@@ -86,33 +78,6 @@ class WakeSessionStore(
             if (current.ringing != null) {
                 save(current.copy(ringing = null))
             }
-        }
-    }
-
-    fun activeLightWakeSession(): LightWakeSession? = synchronized(lock) { load().light }
-
-    fun startLightWakeSession(alarmId: String, lightStartMillis: Long, lightTotalMillis: Long) {
-        synchronized(lock) {
-            save(
-                load().copy(
-                    light = LightWakeSession(
-                        alarmId = alarmId,
-                        lightStartMillis = lightStartMillis,
-                        lightTotalMillis = lightTotalMillis,
-                    ),
-                ),
-            )
-        }
-    }
-
-    fun clearLightWakeSession(alarmId: String? = null) {
-        synchronized(lock) {
-            val current = load()
-            val session = current.light ?: return
-            if (alarmId != null && session.alarmId != alarmId) {
-                return
-            }
-            save(current.copy(light = null))
         }
     }
 
