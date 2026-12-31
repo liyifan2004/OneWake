@@ -18,6 +18,7 @@ import com.liyifan.onewake.RingActivity
 import com.liyifan.onewake.appContainer
 import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
+import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.schedule.AlarmSchedule
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -148,6 +149,23 @@ class AlarmRingingServiceTest {
         val startedAt = container.sessionStore.activeRingingSession()?.speakerStartedAtMillis
         assertNotNull(startedAt)
         assertTrue("首次外放时间戳应在服务起算：$startedAt", startedAt == null || startedAt in before..after)
+    }
+
+    @Test
+    fun ringing_session_persists_active_channel_and_fallback_escalation_updates_it() {
+        val alarm = repeatingAlarm("svc-channel")
+        container.alarmRepository.saveAll(listOf(alarm))
+
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_START, alarm.id), 0, 1)
+        val started = container.sessionStore.activeRingingSession()?.activeChannel
+        assertTrue(
+            "起响输出通道应为耳机或震动：$started",
+            started == OutputChannel.HEADPHONE || started == OutputChannel.VIBRATE,
+        )
+
+        service.onStartCommand(serviceIntent(AlarmIntents.ACTION_SERVICE_DEADLINE, alarm.id), 0, 1)
+
+        assertEquals(OutputChannel.SPEAKER, container.sessionStore.activeRingingSession()?.activeChannel)
     }
 
     @Test

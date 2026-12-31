@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
 // [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡、贪睡剩余次数与 Confirm/Snooze/Disarm 服务动作）、闹钟持久化、损坏重置、调度、五项权限状态与必需项缺失计数（不含可选蓝牙）与系统设置跳转、设置页权限/事件直达与 GitHub 来源用系统浏览器 ACTION_VIEW 打开、自动更新前台检查/全局横幅/就绪弹层/返回续装
-// [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；路由与响铃状态广播触发 refreshTick 以刷新睡前状态卡、正在响铃卡、事件记录与权限状态。
+// [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；响铃中与输出通道只读 WakeSessionStore（activeChannel 为唯一真源，缺失按未知保守呈现），首页进入、onResume 与路由/响铃广播仅触发 refreshTick 重新查询。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -77,7 +77,6 @@ import com.liyifan.onewake.update.UpdateSnapshot
 
 class MainActivity : ComponentActivity() {
     private var refreshTick by mutableIntStateOf(0)
-    private var ringingChannel by mutableStateOf<OutputChannel?>(null)
     private var routeReceiverRegistered = false
     private val store: OneWakeViewModel by lazy {
         val factory = object : ViewModelProvider.Factory {
@@ -89,9 +88,7 @@ class MainActivity : ComponentActivity() {
 
     private val routeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == AlarmIntents.ACTION_RING_STATE_CHANGED) {
-                ringingChannel = parseRingChannel(intent.getStringExtra(AlarmIntents.EXTRA_CHANNEL)) ?: ringingChannel
-            }
+            // 广播只作为刷新触发器；当前响铃与输出通道以 WakeSessionStore 为唯一真源。
             refreshTick++
         }
     }
@@ -117,12 +114,12 @@ class MainActivity : ComponentActivity() {
                     container = appContainer(),
                     store = store,
                     refreshTick = refreshTick,
-                    ringingChannel = ringingChannel,
                     callbacks = AppCallbacks(
                         permission = permissionCallbacks,
                         ringing = ringingCallbacks,
                         onOpenSource = ::openSourceRepository,
                     ),
+                    onRefresh = { refreshTick++ },
                 )
             }
         }
@@ -417,17 +414,17 @@ private fun rememberHomeUi(
     container: AppContainer,
     store: OneWakeViewModel,
     refreshTick: Int,
-    broadcastRingingChannel: OutputChannel?,
 ): HomeUi {
     val context = LocalContext.current
     val nextAlarm = remember(store.alarms, refreshTick) { nextEnabledAlarm(store.alarms) }
-    val ringingAlarm = remember(store.alarms, refreshTick) {
-        val ringingId = container.sessionStore.activeRingingSession()?.alarmId
-        store.alarms.firstOrNull { it.id == ringingId }
+    val ringingSession = remember(store.alarms, refreshTick) {
+        container.sessionStore.activeRingingSession()
     }
-    val ringingSnoozeRemaining = remember(store.alarms, refreshTick) {
-        val ringingId = container.sessionStore.activeRingingSession()?.alarmId
-        val alarm = store.alarms.firstOrNull { it.id == ringingId }
+    val ringingAlarm = remember(store.alarms, ringingSession) {
+        store.alarms.firstOrNull { it.id == ringingSession?.alarmId }
+    }
+    val ringingSnoozeRemaining = remember(refreshTick, ringingAlarm) {
+        val alarm = ringingAlarm
         if (alarm == null) {
             0
         } else {
@@ -442,14 +439,11 @@ private fun rememberHomeUi(
     val headphoneDeviceName = remember(refreshTick, bluetoothAsSpeaker) {
         container.routeDetector.currentHeadphoneDeviceName(bluetoothAsSpeaker)
     }
-    val ringingChannel = remember(refreshTick, ringingAlarm, broadcastRingingChannel) {
-        val reported = broadcastRingingChannel?.takeIf { it != OutputChannel.NONE }
-        when {
-            ringingAlarm == null -> OutputChannel.NONE
-            reported != null -> reported
-            container.routeDetector.currentRoute(ringingAlarm.bluetoothDevicesAreSpeakers) == RouteState.HEADPHONE ->
-                OutputChannel.HEADPHONE
-            else -> OutputChannel.VIBRATE
+    val ringingChannel = remember(ringingAlarm, ringingSession) {
+        if (ringingAlarm == null) {
+            OutputChannel.NONE
+        } else {
+            ringingSession?.activeChannel ?: OutputChannel.NONE
         }
     }
     val volumePercent = remember(refreshTick) { currentAlarmVolumePercent(context) }
@@ -497,13 +491,18 @@ private fun OneWakeRoot(
     container: AppContainer,
     store: OneWakeViewModel,
     refreshTick: Int,
-    ringingChannel: OutputChannel?,
     callbacks: AppCallbacks,
+    onRefresh: () -> Unit,
 ) {
     val context = LocalContext.current
-    val home = rememberHomeUi(container, store, refreshTick, ringingChannel)
+    val home = rememberHomeUi(container, store, refreshTick)
     val updateUi = rememberUpdateOverlayState(container, refreshTick, isRinging = home.ringingAlarm != null)
     LaunchedEffect(refreshTick) { store.loadAndReschedule() }
+    LaunchedEffect(store.screen) {
+        if (store.screen == AppScreen.Home) {
+            onRefresh()
+        }
+    }
     val screenUi = ScreenHostUi(
         container = container,
         store = store,
@@ -702,8 +701,6 @@ private fun loadEvents(container: AppContainer): EventLogLoad = try {
 } catch (_: StorageException) {
     EventLogLoad(events = emptyList(), failed = true)
 }
-
-private fun parseRingChannel(name: String?): OutputChannel? = OutputChannel.entries.firstOrNull { it.name == name }
 
 private fun currentAlarmVolumePercent(context: Context): Int {
     val audioManager = context.getSystemService(AudioManager::class.java)

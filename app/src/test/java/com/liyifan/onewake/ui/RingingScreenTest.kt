@@ -185,7 +185,7 @@ class RingingScreenTest {
 
         composeRule.onNodeWithText("停用这个闹钟").performClick()
         assertEquals(0, disarmCount)
-        composeRule.onNodeWithText("停用后以后不再响。").assertIsDisplayed()
+        composeRule.onNodeWithText("停用后以后不再响").assertIsDisplayed()
         composeRule.onNodeWithText("停用").performClick()
         assertEquals(1, disarmCount)
     }

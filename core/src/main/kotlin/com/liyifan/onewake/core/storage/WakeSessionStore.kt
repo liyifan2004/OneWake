@@ -1,9 +1,10 @@
-// [INPUT]: 依赖 kotlinx.serialization.json、writeTextAtomically 与 java.io.File
-// [OUTPUT]: 提供 RingingSession、SnoozeState 与 WakeSessionStore：持久化 R12 响铃会话（alarmId、T_start 与首次外放时间戳）、R4 断连已提醒时间戳与贪睡顺延记录（alarmId、nextStartMillis、count），读改写互斥串行
-// [POS]: storage 包的会话存储。响铃服务、断连复查、调度器与响铃页共享；文件缺失或损坏退回空状态，写入失败抛 StorageException。
+// [INPUT]: 依赖 kotlinx.serialization.json、writeTextAtomically、java.io.File 与 model 包 OutputChannel
+// [OUTPUT]: 提供 RingingSession、SnoozeState 与 WakeSessionStore：持久化 R12 响铃会话（alarmId、T_start、首次外放时间戳与当前输出通道 activeChannel）、R4 断连已提醒时间戳与贪睡顺延记录（alarmId、nextStartMillis、count），读改写互斥串行
+// [POS]: storage 包的会话存储。响铃服务、断连复查、调度器、响铃页与首页共享；activeChannel 是首页「正在外放 / 只震动 / 只在耳机里响」状态色的唯一真源（null 或 NONE 表示未知）。文件缺失或损坏退回空状态，写入失败抛 StorageException。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
 
+import com.liyifan.onewake.core.model.OutputChannel
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -15,6 +16,7 @@ data class RingingSession(
     val alarmId: String,
     val startAtMillis: Long,
     val speakerStartedAtMillis: Long? = null,
+    val activeChannel: OutputChannel? = null,
 )
 
 @Serializable
@@ -38,9 +40,24 @@ class WakeSessionStore(
 
     fun activeRingingSession(): RingingSession? = synchronized(lock) { load().ringing }
 
-    fun startRingingSession(alarmId: String, startAtMillis: Long) {
+    fun startRingingSession(
+        alarmId: String,
+        startAtMillis: Long,
+        activeChannel: OutputChannel? = null,
+    ) {
         synchronized(lock) {
-            save(load().copy(ringing = RingingSession(alarmId, startAtMillis)))
+            save(load().copy(ringing = RingingSession(alarmId, startAtMillis, activeChannel = activeChannel)))
+        }
+    }
+
+    fun recordActiveChannel(alarmId: String, channel: OutputChannel) {
+        synchronized(lock) {
+            val current = load()
+            val ringing = current.ringing
+            if (ringing == null || ringing.alarmId != alarmId || ringing.activeChannel == channel) {
+                return
+            }
+            save(current.copy(ringing = ringing.copy(activeChannel = channel)))
         }
     }
 

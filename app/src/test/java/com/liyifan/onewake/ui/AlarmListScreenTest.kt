@@ -115,6 +115,46 @@ class AlarmListScreenTest {
         assertEquals(colors.safe, ringingStatusColor(OutputChannel.HEADPHONE))
         assertEquals(colors.textPrimary, ringingStatusColor(OutputChannel.VIBRATE))
         assertEquals(colors.warning, ringingStatusColor(OutputChannel.SPEAKER))
+        assertEquals(colors.warning, ringingStatusColor(OutputChannel.NONE))
+    }
+
+    @Test
+    fun ringing_card_unknown_channel_uses_warning_and_honest_unknown_status() {
+        val ringingAlarm = Alarm(
+            id = "a1",
+            hour = 7,
+            minute = 30,
+            days = emptySet(),
+            enabled = true,
+            label = "起床",
+            mode = Mode.FALLBACK,
+        )
+        composeRule.setContent {
+            OneWakeTheme {
+                AlarmListScreen(
+                    alarms = listOf(ringingAlarm),
+                    status = BedtimeStatusUi(
+                        headphoneConnected = false,
+                        nextAlarm = ringingAlarm,
+                        alarmVolumePercent = 60,
+                        exactAlarmDegraded = false,
+                    ),
+                    actions = noOpActions(),
+                    ringingAlarm = ringingAlarm,
+                    onConfirmRinging = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("无法确认是否外放").assertIsDisplayed()
+        composeRule.onAllNodesWithText("只震动，不出声").assertCountEquals(0)
+        composeRule.onAllNodesWithText("只在耳机里响").assertCountEquals(0)
+        val titleColor = composeRule.onNodeWithText("正在响铃").fetchSemanticsNode()
+            .textLayoutResult().layoutInput.style.color
+        val unknownColor = composeRule.onNodeWithText("无法确认是否外放").fetchSemanticsNode()
+            .textLayoutResult().layoutInput.style.color
+        assertEquals(OneWakeDefaultColors.warning, titleColor)
+        assertEquals(OneWakeDefaultColors.warning, unknownColor)
     }
 
     @Test
@@ -358,7 +398,7 @@ class AlarmListScreenTest {
 
         composeRule.onNodeWithText("停用这个闹钟").performClick()
         assertEquals(0, disarmCount)
-        composeRule.onNodeWithText("停用后以后不再响。").assertIsDisplayed()
+        composeRule.onNodeWithText("停用后以后不再响").assertIsDisplayed()
         composeRule.onNodeWithText("停用").performClick()
         assertEquals(1, disarmCount)
     }

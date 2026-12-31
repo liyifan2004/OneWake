@@ -157,6 +157,29 @@ class StringsTest {
         assertTrue(newTexts.all { copyLength(it) <= MAX_SHORT_COPY_LENGTH })
     }
 
+    @Test
+    fun destructive_confirm_texts_share_no_terminal_punctuation_rule() {
+        val expected = mapOf(
+            R.string.edit_delete_confirm_text to "删除后无法恢复",
+            R.string.ring_disarm_confirm_text to "停用后以后不再响",
+            R.string.events_clear_confirm_text to "清空后无法恢复",
+            R.string.home_storage_reset_confirm_text to "闹钟数据将被清空",
+        )
+        expected.forEach { (resId, text) ->
+            val actual = context.getString(resId)
+            assertEquals(text, actual)
+            assertFalse("确认弹窗后果说明句末不得带标点：$actual", actual.last() in "。.!！?？")
+        }
+        listOf(
+            R.string.edit_delete_confirm_title,
+            R.string.ring_disarm_confirm_title,
+            R.string.events_clear_confirm_title,
+            R.string.home_storage_reset_confirm_title,
+        ).forEach { resId ->
+            assertTrue(context.getString(resId).endsWith("？"))
+        }
+    }
+
     private fun copyLength(text: String): Int = text.count { it.isLetterOrDigit() }
 
     private companion object {

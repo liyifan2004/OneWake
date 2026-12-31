@@ -64,7 +64,7 @@ private fun OverviewButtonsCard() {
             text = "删除闹钟",
             confirm = OneWakeDangerConfirm(
                 title = "删除闹钟？",
-                text = "删除后无法恢复。",
+                text = "删除后无法恢复",
                 confirmLabel = "删除",
                 dismissLabel = "取消",
             ),

@@ -21,10 +21,11 @@
     <string name="ring_text_speaker">正在外放</string>
     <string name="ring_text_speaker_elapsed">已外放 %1$d 秒</string>
     <string name="ring_text_none">闹钟响铃中</string>
+    <string name="ring_text_unknown">无法确认是否外放</string>
     <string name="action_confirm">我醒了</string>
     <string name="action_disarm_and_disable">停用这个闹钟</string>
     <string name="ring_disarm_confirm_title">停用这个闹钟？</string>
-    <string name="ring_disarm_confirm_text">停用后以后不再响。</string>
+    <string name="ring_disarm_confirm_text">停用后以后不再响</string>
     <string name="ring_disarm_confirm_ok">停用</string>
     <string name="ring_disarm_confirm_cancel">取消</string>
     <string name="ring_snooze_button">再睡 %1$d 分钟（剩 %2$d 次）</string>
@@ -183,7 +184,7 @@
     <string name="events_error">读取事件记录失败</string>
     <string name="events_clear">清空记录</string>
     <string name="events_clear_confirm_title">清空事件记录？</string>
-    <string name="events_clear_confirm_text">清空后无法恢复。</string>
+    <string name="events_clear_confirm_text">清空后无法恢复</string>
     <string name="events_clear_confirm">清空</string>
     <string name="events_cancel">取消</string>
     <string name="events_clear_failed">清空事件记录失败</string>

@@ -4,6 +4,7 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
 
+import com.liyifan.onewake.core.model.OutputChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -118,6 +119,32 @@ class WakeSessionStoreTest {
         store.startRingingSession(alarmId = "a1", startAtMillis = 300L)
 
         assertNull(WakeSessionStore(file()).activeRingingSession()?.speakerStartedAtMillis)
+    }
+
+    @Test
+    fun active_channel_is_persisted_and_updated_for_active_alarm_across_reopen() {
+        val store = WakeSessionStore(file())
+        store.startRingingSession(alarmId = "a1", startAtMillis = 100L, activeChannel = OutputChannel.VIBRATE)
+        assertEquals(OutputChannel.VIBRATE, WakeSessionStore(file()).activeRingingSession()?.activeChannel)
+
+        store.recordActiveChannel(alarmId = "a1", channel = OutputChannel.SPEAKER)
+        assertEquals(OutputChannel.SPEAKER, WakeSessionStore(file()).activeRingingSession()?.activeChannel)
+
+        store.recordActiveChannel(alarmId = "a2", channel = OutputChannel.HEADPHONE)
+        assertEquals(OutputChannel.SPEAKER, WakeSessionStore(file()).activeRingingSession()?.activeChannel)
+
+        store.recordActiveChannel(alarmId = "a1", channel = OutputChannel.HEADPHONE)
+        assertEquals(OutputChannel.HEADPHONE, WakeSessionStore(file()).activeRingingSession()?.activeChannel)
+    }
+
+    @Test
+    fun legacy_ringing_session_without_active_channel_decodes_as_unknown() {
+        file().writeText("""{"ringing":{"alarmId":"a1","startAtMillis":100}}""")
+
+        val session = WakeSessionStore(file()).activeRingingSession()
+
+        assertEquals("a1", session?.alarmId)
+        assertNull(session?.activeChannel)
     }
 
     @Test

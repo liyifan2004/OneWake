@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmRepository/SnoozePolicy/SnoozePlan、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakePresentationPolicy/AppForegroundTracker、WakeSessionStore、EventLog、AlarmIntents 与 RingActivity
-// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）与贪睡计数、在首次开始外放时记录首次外放时间戳、按屏幕亮灭 × 前台后台 × 锁屏切换静默通知与直接拉起或全屏通知、处理路由广播并在确认/贪睡/关闭后收尾
-// [POS]: platform 包的响铃执行中心。首次开始外放时把首次外放时间戳写入 WakeSessionStore 的响铃会话，供 RingActivity 计时。所有路径先 startForeground 再停止；前台点亮直接 startActivity 拉起 RingActivity 且通知为 ongoing 静默无动作；后台点亮保留 heads-up 兜底全屏通知（直拉由闹钟广播入口负责）；熄屏或锁屏保留 full-screen intent 与「我醒了」动作，首条占位通知也携带 full-screen intent 以免更新通知被系统忽略；无通知权限时直接拉起（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；R9 兜底阶段耳机重连/再断开通过引擎效果的 StopOutput/StartOutput 切换输出并记录 HEADPHONE_RESUMED/DEADLINE_ESCALATED；Start 时持久化会话并登记下一次重复（R13）；贪睡时立即停输出、取消兜底、记录 SNOOZED 并登记顺延后的 T_start/T_deadline；确认或关闭后清空贪睡计数。
+// [OUTPUT]: 提供 AlarmRingingService 前台服务：驱动唤醒引擎、逐条落地 EngineEffect、持久化响铃会话（R12）与当前输出通道 activeChannel 与贪睡计数、在首次开始外放时记录首次外放时间戳、按屏幕亮灭 × 前台后台 × 锁屏切换静默通知与直接拉起或全屏通知、处理路由广播并在确认/贪睡/关闭后收尾
+// [POS]: platform 包的响铃执行中心。响铃会话落盘时写入引擎当前 activeChannel，每次 RINGING 状态变化先持久化通道再发广播，作为首页状态色的唯一真源；首次开始外放时把首次外放时间戳写入 WakeSessionStore 的响铃会话，供 RingActivity 计时。所有路径先 startForeground 再停止；前台点亮直接 startActivity 拉起 RingActivity 且通知为 ongoing 静默无动作；后台点亮保留 heads-up 兜底全屏通知（直拉由闹钟广播入口负责）；熄屏或锁屏保留 full-screen intent 与「我醒了」动作，首条占位通知也携带 full-screen intent 以免更新通知被系统忽略；无通知权限时直接拉起（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；R9 兜底阶段耳机重连/再断开通过引擎效果的 StopOutput/StartOutput 切换输出并记录 HEADPHONE_RESUMED/DEADLINE_ESCALATED；Start 时持久化会话并登记下一次重复（R13）；贪睡时立即停输出、取消兜底、记录 SNOOZED 并登记顺延后的 T_start/T_deadline；确认或关闭后清空贪睡计数。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
@@ -167,8 +167,9 @@ class AlarmRingingService : Service() {
         if (engineState.phase != SessionPhase.RINGING) {
             return
         }
-        container.sessionStore.startRingingSession(alarm.id, sessionStartAtMillis)
+        container.sessionStore.startRingingSession(alarm.id, sessionStartAtMillis, engineState.activeChannel)
         container.scheduler.onSessionStarted(alarm, sessionStartAtMillis)
+        broadcastRingState(ringing = true)
     }
 
     private fun handleDeadline(alarmId: String) {
@@ -335,12 +336,21 @@ class AlarmRingingService : Service() {
     private fun syncNotificationAndBroadcast() {
         val alarm = currentAlarm ?: return
         if (engineState.phase == SessionPhase.RINGING) {
+            persistActiveChannel(alarm)
             container.notifications.updateRingingNotification(
                 alarm,
                 engineState.activeChannel,
                 currentPresentationMode(),
             )
             broadcastRingState(ringing = true)
+        }
+    }
+
+    private fun persistActiveChannel(alarm: Alarm) {
+        try {
+            container.sessionStore.recordActiveChannel(alarm.id, engineState.activeChannel)
+        } catch (error: StorageException) {
+            container.eventLog.record("STORAGE_ERROR", alarm.id, error.message.orEmpty())
         }
     }
 

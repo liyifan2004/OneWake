@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Foundation/Material3、R.string、R.drawable 通道图标、core 包 Alarm/OutputChannel、WakeConfirmButton、ui/components 的 OneWakeCard/OneWakeSecondaryButton/OneWakeDangerButton/OneWakeDangerConfirm 与 ui/theme 语义色
-// [OUTPUT]: 提供 RingingNowCard：首页「正在响铃」卡（状态词颜色随输出通道分级：耳机安全色、只震动文字主色、只有兜底外放用警戒色；通道状态行自带「正在外放」等不依赖通知的可见信息；时间与备注、长按 1 秒「我醒了」主控件、次按钮「再睡 N 分钟（剩 M 次）」、危险「停用这个闹钟」二次确认），动作区上下间距 16dp；导出 ringingStatusColor 纯函数
-// [POS]: ui 包的首页正在响铃提示卡。AlarmListScreen 在响铃态把它作为滚动列表首项渲染并隐藏同 id 闹钟行；门槛与响铃页共用 WakeConfirmButton，不提供绕过路径。
+// [OUTPUT]: 提供 RingingNowCard：首页「正在响铃」卡（状态词颜色随输出通道分级：耳机安全色、只震动文字主色、兜底外放与未知通道警戒色；通道状态行自带「正在外放」「无法确认是否外放」等不依赖通知的可见信息；时间与备注、长按 1 秒「我醒了」主控件、次按钮「再睡 N 分钟（剩 M 次）」、危险「停用这个闹钟」二次确认），动作区上下间距 16dp；导出 ringingStatusColor 纯函数
+// [POS]: ui 包的首页正在响铃提示卡。AlarmListScreen 在响铃态把它作为滚动列表首项渲染并隐藏同 id 闹钟行；OutputChannel.NONE 表示输出通道未知，按警戒色与「无法确认是否外放」保守呈现；门槛与响铃页共用 WakeConfirmButton，不提供绕过路径。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -100,14 +100,14 @@ internal fun ringingStatusColor(
     colors: OneWakeColors = OneWakeDefaultColors,
 ): Color = when (channel) {
     OutputChannel.HEADPHONE -> colors.safe
-    OutputChannel.VIBRATE, OutputChannel.NONE -> colors.textPrimary
-    OutputChannel.SPEAKER -> colors.warning
+    OutputChannel.VIBRATE -> colors.textPrimary
+    OutputChannel.SPEAKER, OutputChannel.NONE -> colors.warning
 }
 
 @Composable
 private fun RingingChannelStatus(channel: OutputChannel) {
     val colors = OneWakeTheme.colors
-    val iconRes: Int
+    val iconRes: Int?
     val textRes: Int
     val color: Color
     when (channel) {
@@ -126,18 +126,24 @@ private fun RingingChannelStatus(channel: OutputChannel) {
             textRes = R.string.ring_text_speaker
             color = colors.warning
         }
-        OutputChannel.NONE -> return
+        OutputChannel.NONE -> {
+            iconRes = null
+            textRes = R.string.ring_text_unknown
+            color = colors.warning
+        }
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(RINGING_STATUS_ICON_SIZE),
-        )
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(RINGING_STATUS_ICON_SIZE),
+            )
+        }
         Text(
             text = stringResource(textRes),
             color = color,
