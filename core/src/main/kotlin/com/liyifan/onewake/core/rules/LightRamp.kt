@@ -1,5 +1,5 @@
 // [INPUT]: 无外部依赖（纯 Kotlin）
-// [OUTPUT]: 提供 LightRamp.progress(elapsedMillis, totalMillis)：光唤醒亮度进度 0..1
+// [OUTPUT]: 提供 LightRamp.progress(elapsedMillis, totalMillis)（光唤醒亮度进度 0..1）、remainingMinutes(remainingMillis)（向上取整至少 1 分钟）与 windowBrightness(currentBrightness, progress)（从当前窗口亮度渐升到 1.0）
 // [POS]: rules 包的纯曲线规则。RingActivity 用它驱动背景渐变与窗口亮度；平台层只负责把结果映射成颜色和亮度。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.rules
@@ -7,6 +7,8 @@ package com.liyifan.onewake.core.rules
 object LightRamp {
     const val FIRST_PHASE_MILLIS = 3_000L
     const val FIRST_PHASE_LEVEL = 0.08f
+    private const val MILLIS_PER_MINUTE = 60_000L
+    private const val MAX_WINDOW_BRIGHTNESS = 1f
 
     /**
      * 计算光唤醒进度：前 3 秒线性升到 8%，之后按二次缓入到 totalMillis 时 100%。
@@ -19,6 +21,17 @@ object LightRamp {
         totalMillis <= FIRST_PHASE_MILLIS -> elapsedMillis.toFloat() / totalMillis.toFloat()
         elapsedMillis <= FIRST_PHASE_MILLIS -> FIRST_PHASE_LEVEL * elapsedMillis.toFloat() / FIRST_PHASE_MILLIS.toFloat()
         else -> phaseTwoProgress(elapsedMillis, totalMillis)
+    }
+
+    /** 剩余分钟展示：向上取整且至少 1 分钟。 */
+    fun remainingMinutes(remainingMillis: Long): Int =
+        ((remainingMillis.coerceAtLeast(0L) + MILLIS_PER_MINUTE - 1L) / MILLIS_PER_MINUTE).coerceAtLeast(1L).toInt()
+
+    /** 窗口亮度目标：从当前亮度线性渐升到 1.0，入参截断到 0..1。 */
+    fun windowBrightness(currentBrightness: Float, progress: Float): Float {
+        val base = currentBrightness.coerceIn(0f, 1f)
+        val level = progress.coerceIn(0f, 1f)
+        return base + (MAX_WINDOW_BRIGHTNESS - base) * level
     }
 
     private fun phaseTwoProgress(elapsedMillis: Long, totalMillis: Long): Float {
