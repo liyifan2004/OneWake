@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Foundation/Material3、ui.semantics、ui.graphics.Color/luminance、R.string、R.drawable 图标、core 包 Alarm/OutputChannel/ConfirmPolicy、LightWakeScreen 的配色函数、OneWakeHoldPress 长按时序、OneWakeButtons、AlarmSummaryText.repeatSummary 与 ui/theme 语义色
-// [OUTPUT]: 提供 RingingScreen（安全状态三级同位置同字号：耳机安全色+耳机图标、震动文字次色+震动图标、兜底警戒色+喇叭图标+已外放秒数，兜底时状态呼吸）、WakeConfirmButton（实心琥珀圆+深色字，圆形边界对页底 ≥3:1，长按 1 秒线性进度环，语义与触摸共用门槛）、动作区三档（主「我醒了」、次「再睡 N 分钟（剩 M 次）」、危险「停用这个闹钟」二次确认）、备注与重复规则上下文，亮暗共享同一信息结构
-// [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；ringingPalette 是暗/亮两套配色的唯一来源，供主题对比度测试引用；光唤醒开启时以 lightProgress 延续浅色渐亮背景；不能绕过 R6 长按门槛；兜底外放呼吸只在该通道循环。
+// [OUTPUT]: 提供 RingingScreen（安全状态三级同位置同字号：耳机安全色+耳机图标、震动文字次色+震动图标、兜底警戒色+喇叭图标+已外放秒数，兜底时状态呼吸；多闹钟同时响铃时合并列出附加闹钟与长按 1 秒「全部确认」）、RingingAlarmSummary、WakeConfirmButton（实心琥珀圆+深色字，圆形边界对页底 ≥3:1，长按 1 秒线性进度环，语义与触摸共用门槛）、动作区三档（主「我醒了」、次「再睡 N 分钟（剩 M 次）」、危险「停用这个闹钟」二次确认）、备注与重复规则上下文，亮暗共享同一信息结构
+// [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；ringingPalette 是暗/亮两套配色的唯一来源，供主题对比度测试引用；光唤醒开启时以 lightProgress 延续浅色渐亮背景；不能绕过 R6 长按门槛；兜底外放呼吸只在该通道循环；多闹钟合并展示以最早开始的会话为主闹钟。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -52,6 +52,7 @@ import com.liyifan.onewake.core.rules.ConfirmPolicy
 import com.liyifan.onewake.ui.components.HoldPressTimerEffect
 import com.liyifan.onewake.ui.components.OneWakeDangerButton
 import com.liyifan.onewake.ui.components.OneWakeDangerConfirm
+import com.liyifan.onewake.ui.components.OneWakeHoldButton
 import com.liyifan.onewake.ui.components.OneWakeSecondaryButton
 import com.liyifan.onewake.ui.components.holdPressGesture
 import com.liyifan.onewake.ui.components.rememberHoldPressState
@@ -59,6 +60,11 @@ import com.liyifan.onewake.ui.theme.OneWakeDefaultColors
 import com.liyifan.onewake.ui.theme.OneWakeTheme
 import com.liyifan.onewake.ui.theme.rememberFallbackBreathAlpha
 import com.liyifan.onewake.ui.theme.rememberReducedMotion
+
+data class RingingAlarmSummary(
+    val alarm: Alarm,
+    val channel: OutputChannel,
+)
 
 @Composable
 fun RingingScreen(
@@ -74,6 +80,8 @@ fun RingingScreen(
     canSnooze: Boolean = false,
     onSnooze: (() -> Unit)? = null,
     speakerElapsedSeconds: Int = 0,
+    additionalAlarms: List<RingingAlarmSummary> = emptyList(),
+    onConfirmedAll: (() -> Unit)? = null,
 ) {
     val palette = ringingPalette(lightProgress)
     val status = ringingStatus(channel, palette)
@@ -119,9 +127,24 @@ fun RingingScreen(
                 onConfirmed = onConfirmed,
                 onDisarm = onDisarm,
                 snoozeUi = snoozeUi,
+                additionalUi = AdditionalRingingUi(additionalAlarms, onConfirmedAll),
             )
         }
     }
+}
+
+@Composable
+internal fun ringingAlarmSummaryLine(summary: RingingAlarmSummary): String {
+    val time = formatAlarmTime(summary.alarm.hour, summary.alarm.minute)
+    val label = summary.alarm.label.takeIf { it.isNotBlank() } ?: stringResource(R.string.ring_label_default)
+    return "$time · $label · ${stringResource(ringingChannelTextRes(summary.channel))}"
+}
+
+private fun ringingChannelTextRes(channel: OutputChannel): Int = when (channel) {
+    OutputChannel.HEADPHONE -> R.string.ring_text_headphone
+    OutputChannel.VIBRATE -> R.string.ring_text_vibrate
+    OutputChannel.SPEAKER -> R.string.ring_text_speaker
+    OutputChannel.NONE -> R.string.ring_text_unknown
 }
 
 private data class RingingSnoozeUi(
@@ -154,35 +177,27 @@ private fun RingingHeaderSection(alarm: Alarm?, palette: RingingPalette) {
     }
 }
 
+private data class AdditionalRingingUi(
+    val alarms: List<RingingAlarmSummary>,
+    val onConfirmedAll: (() -> Unit)?,
+)
+
 @Composable
 private fun RingingActionsSection(
     palette: RingingPalette,
     onConfirmed: () -> Unit,
     onDisarm: () -> Unit,
     snoozeUi: RingingSnoozeUi,
+    additionalUi: AdditionalRingingUi,
 ) {
     val snoozeAction = snoozeUi.onSnooze
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            WakeConfirmButton(
-                onConfirmed = onConfirmed,
-                fillColor = palette.confirmFill,
-                textColor = palette.confirmText,
-                boundaryColor = palette.confirmBoundary,
-                ringTrackColor = palette.ringTrack,
-                ringProgressColor = palette.ringProgress,
-            )
-            Text(
-                text = stringResource(R.string.ring_confirm_hint),
-                color = palette.secondary,
-                style = MaterialTheme.typography.bodyLarge,
-            )
+        RingingConfirmControl(palette = palette, onConfirmed = onConfirmed)
+        if (additionalUi.alarms.isNotEmpty()) {
+            AdditionalRingingSection(palette = palette, additionalUi = additionalUi)
         }
         if (snoozeUi.canSnooze && snoozeAction != null && snoozeUi.minutes > 0) {
             OneWakeSecondaryButton(
@@ -203,6 +218,59 @@ private fun RingingActionsSection(
             onConfirmed = onDisarm,
             buttonColor = palette.dangerButton,
         )
+    }
+}
+
+@Composable
+private fun RingingConfirmControl(palette: RingingPalette, onConfirmed: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WakeConfirmButton(
+            onConfirmed = onConfirmed,
+            fillColor = palette.confirmFill,
+            textColor = palette.confirmText,
+            boundaryColor = palette.confirmBoundary,
+            ringTrackColor = palette.ringTrack,
+            ringProgressColor = palette.ringProgress,
+        )
+        Text(
+            text = stringResource(R.string.ring_confirm_hint),
+            color = palette.secondary,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+}
+
+@Composable
+private fun AdditionalRingingSection(palette: RingingPalette, additionalUi: AdditionalRingingUi) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.ring_also_ringing_title, additionalUi.alarms.size),
+            color = palette.onBackground,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+        )
+        additionalUi.alarms.forEach { summary ->
+            Text(
+                text = ringingAlarmSummaryLine(summary),
+                color = palette.secondary,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (additionalUi.onConfirmedAll != null) {
+            OneWakeHoldButton(
+                text = stringResource(R.string.action_confirm_all),
+                onConfirmed = additionalUi.onConfirmedAll,
+                contentColor = palette.onBackground,
+                borderColor = palette.secondaryButtonBorder,
+            )
+        }
     }
 }
 

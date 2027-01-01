@@ -11,7 +11,7 @@
 | `design/icons/` | 图标源文件：候选 A/A-min/C、最终图标 `final/`（SVG 源与各尺寸渲染预览） |
 | `core/` | 纯 Kotlin JVM：数据模型、唤醒引擎（纯函数 reducer）、闹钟仓库 |
 | `app/` | Android：调度、路由检测、响铃服务、自动更新（`update/` 包）、Compose UI、自适应图标资源 |
-| `scripts/gate.sh` | 一条命令跑完门禁 |
+| `scripts/gate.sh` | 一条命令跑完门禁（core 测试 → app 单测 → 截图基线回归 verifyRoborazziDebug → detekt/ktlint → assembleDebug → lintVitalRelease → 依赖方向与禁网） |
 | `scripts/check-deps.sh` | 依赖方向与联网边界检查：联网调用仅允许在 `app/src/main/java/com/liyifan/onewake/update/` 包内 |
 | `scripts/release.sh` | 本地发版：门禁 → assembleRelease → apksigner 校验，输出 APK 路径、SHA-256 与签名主体，并向根 `CHANGELOG.md` 前置版本条目 |
 | `CHANGELOG.md` | 发版记录（最新在最上方），由 `scripts/release.sh` 前置 |
@@ -30,8 +30,9 @@ Gradle 8.14.9 / AGP 8.13.2 / Kotlin 2.4.21 / Compose BOM 2026.06.00；compileSdk
 ## 常用命令
 
 ```bash
-./scripts/gate.sh                 # 门禁：core 测试 → app 单测 → detekt/ktlint → assembleDebug → lintVitalRelease → 依赖方向
+./scripts/gate.sh                 # 门禁：core 测试 → app 单测 → 截图基线回归 verifyRoborazziDebug → detekt/ktlint → assembleDebug → lintVitalRelease → 依赖方向与禁网
 ./gradlew :core:test              # 只跑引擎单测
+./gradlew :app:verifyRoborazziDebug  # 只跑截图基线回归
 ./gradlew :app:assembleDebug      # 出 debug APK
 ```
 

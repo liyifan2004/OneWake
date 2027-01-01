@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 storage 包的 WakeSessionStore 与 RingingSession、JUnit 与 TemporaryFolder
-// [OUTPUT]: 提供 R12 响铃会话持久化、R4 断连已提醒标记与贪睡顺延记录持久化的单元测试
-// [POS]: storage 包会话存储测试。验证跨实例可恢复、清空、损坏文件回退与原子写入。
+// [OUTPUT]: 提供 R12 单条/多条响铃会话持久化（按 alarmId 独立增删、开始时间排序、旧版 ringing 字段迁移）、R4 断连已提醒标记与贪睡顺延记录持久化的单元测试
+// [POS]: storage 包会话存储测试。验证跨实例可恢复、按 alarmId 清空、损坏文件回退与原子写入。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
 
@@ -154,5 +154,54 @@ class WakeSessionStoreTest {
 
         assertTrue(target.exists())
         assertFalse(File(target.parentFile, "${target.name}.tmp").exists())
+    }
+
+    @Test
+    fun multiple_ringing_sessions_persist_ordered_and_clear_independently() {
+        val store = WakeSessionStore(file())
+        store.startRingingSession(alarmId = "b", startAtMillis = 200L, activeChannel = OutputChannel.VIBRATE)
+        store.startRingingSession(alarmId = "a", startAtMillis = 100L, activeChannel = OutputChannel.SPEAKER)
+        store.recordSpeakerStarted(alarmId = "a", atMillis = 150L)
+        store.recordActiveChannel(alarmId = "b", channel = OutputChannel.SPEAKER)
+
+        val reopened = WakeSessionStore(file())
+        assertEquals(listOf("a", "b"), reopened.activeRingingSessions().map { it.alarmId })
+        assertEquals(OutputChannel.SPEAKER, reopened.activeRingingSessions().firstOrNull { it.alarmId == "a" }?.activeChannel)
+        assertEquals(150L, reopened.activeRingingSessions().firstOrNull { it.alarmId == "a" }?.speakerStartedAtMillis)
+        assertEquals("a", reopened.activeRingingSession()?.alarmId)
+
+        reopened.clearRingingSession("a")
+        val afterClear = WakeSessionStore(file())
+        assertNull(afterClear.activeRingingSessions().firstOrNull { it.alarmId == "a" })
+        assertEquals(OutputChannel.SPEAKER, afterClear.activeRingingSessions().firstOrNull { it.alarmId == "b" }?.activeChannel)
+        assertEquals(listOf("b"), afterClear.activeRingingSessions().map { it.alarmId })
+    }
+
+    @Test
+    fun legacy_single_ringing_session_participates_in_multi_session_api() {
+        file().writeText("""{"ringing":{"alarmId":"legacy","startAtMillis":100,"activeChannel":"VIBRATE"}}""")
+        val store = WakeSessionStore(file())
+
+        assertEquals(listOf("legacy"), store.activeRingingSessions().map { it.alarmId })
+        assertEquals(OutputChannel.VIBRATE, store.activeRingingSessions().firstOrNull { it.alarmId == "legacy" }?.activeChannel)
+
+        store.startRingingSession(alarmId = "new", startAtMillis = 200L)
+        val reopened = WakeSessionStore(file())
+        assertEquals(listOf("legacy", "new"), reopened.activeRingingSessions().map { it.alarmId })
+    }
+
+    @Test
+    fun restarting_same_alarm_keeps_other_sessions() {
+        val store = WakeSessionStore(file())
+        store.startRingingSession(alarmId = "a", startAtMillis = 100L)
+        store.startRingingSession(alarmId = "b", startAtMillis = 200L)
+        store.recordSpeakerStarted(alarmId = "a", atMillis = 150L)
+
+        store.startRingingSession(alarmId = "a", startAtMillis = 300L)
+
+        val reopened = WakeSessionStore(file())
+        assertNull(reopened.activeRingingSessions().firstOrNull { it.alarmId == "a" }?.speakerStartedAtMillis)
+        assertEquals(300L, reopened.activeRingingSessions().firstOrNull { it.alarmId == "a" }?.startAtMillis)
+        assertEquals(200L, reopened.activeRingingSessions().firstOrNull { it.alarmId == "b" }?.startAtMillis)
     }
 }

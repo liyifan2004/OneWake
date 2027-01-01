@@ -1,11 +1,12 @@
-// [INPUT]: 依赖 android.content.Context、core 包 Alarm/AlarmSchedule/LightWakeSession/LightWakeSessionStore/WakeSessionStore/EventLog/StorageException、LightWakeNotifier、LightWakeTickScheduler、AppForegroundTracker 与 WakePresentationPolicy、kotlinx.coroutines.flow StateFlow
-// [OUTPUT]: 提供 LightWakeController：光唤醒后台会话真源（session: StateFlow<LightWakeSession?>），start 触发并写 LIGHT_WAKE_STARTED（同一闹钟同一开始时刻重复触发返回 false 不重复拉起）、stop/endForRinging 清会话写 LIGHT_WAKE_ENDED、onAlarmSaved 在关闭闹钟/关闭光唤醒时立即停止并在改时间时按新时间重算、onAlarmRemoved、reconcile 与分钟刷新通知
-// [POS]: platform 包的光唤醒会话协调器。AlarmTriggerReceiver、AlarmRingingService、MainActivity 与 RingActivity 共用；会话独立落盘于 LightWakeSessionStore，唤醒页面离开或销毁不结束会话，光唤醒在后台继续并按剩余时间更新通知与首页状态；任何结束都只经此处写一次事件。
+// [INPUT]: 依赖 android.content.Context、core 包 Alarm/AlarmSchedule/LightRamp/LightWakeSession/LightWakeSessionStore/WakeSessionStore/EventLog/StorageException、LightWakeNotifier、LightWakeTickScheduler、AppForegroundTracker 与 WakePresentationPolicy、kotlinx.coroutines.flow StateFlow
+// [OUTPUT]: 提供 LightWakeController：光唤醒后台会话真源（session: StateFlow<LightWakeSession?>），start 触发并写 LIGHT_WAKE_STARTED（同一闹钟同一开始时刻重复触发返回 false 不重复拉起）、stop/endForRinging 清会话写 LIGHT_WAKE_ENDED、onAlarmSaved 在关闭闹钟/关闭光唤醒时立即停止并在改时间时按新时间重算、onAlarmRemoved、reconcile 与分钟刷新通知；分钟刷新在 T_start 后改排宽限期终点兜底广播，reconcile 在宽限期满仍未响铃时写 END_TIMEOUT 超时结束
+// [POS]: platform 包的光唤醒会话协调器。AlarmTriggerReceiver、AlarmRingingService、MainActivity 与 RingActivity 共用；会话独立落盘于 LightWakeSessionStore，唤醒页面离开或销毁不结束会话，光唤醒在后台继续并按剩余时间更新通知与首页状态；任何结束都只经此处写一次事件；宽限期终点广播是 Activity 不在时的服务侧兜底。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
 
 import android.content.Context
 import com.liyifan.onewake.core.model.Alarm
+import com.liyifan.onewake.core.rules.LightRamp
 import com.liyifan.onewake.core.schedule.AlarmSchedule
 import com.liyifan.onewake.core.storage.EventLog
 import com.liyifan.onewake.core.storage.LightWakeSession
@@ -131,8 +132,14 @@ class LightWakeController(
             return
         }
         if (nowMillis >= current.lightStartMillis + current.lightTotalMillis) {
-            val ringingSameAlarm = sessionStore.activeRingingSession()?.alarmId == current.alarmId
-            stop(current.alarmId, LightWakeEvents.END_RINGING, cancelNotification = !ringingSameAlarm)
+            val ringingSameAlarm = sessionStore.activeRingingSessions().any { it.alarmId == current.alarmId }
+            if (ringingSameAlarm) {
+                stop(current.alarmId, LightWakeEvents.END_RINGING, cancelNotification = false)
+                return
+            }
+            if (LightRamp.isRingTimedOut(nowMillis, current.lightStartMillis, current.lightTotalMillis)) {
+                stop(current.alarmId, LightWakeEvents.END_TIMEOUT)
+            }
         }
     }
 
@@ -165,10 +172,11 @@ class LightWakeController(
         val elapsed = (nowMillis - session.lightStartMillis).coerceAtLeast(0L)
         val nextTickAt = session.lightStartMillis + (elapsed / MILLIS_PER_MINUTE + 1L) * MILLIS_PER_MINUTE
         val endAt = session.lightStartMillis + session.lightTotalMillis
+        val timeoutAt = LightRamp.ringTimeoutAtMillis(session.lightStartMillis, session.lightTotalMillis)
         if (nextTickAt < endAt) {
             tickScheduler.schedule(session.alarmId, nextTickAt)
         } else {
-            tickScheduler.cancel(session.alarmId)
+            tickScheduler.schedule(session.alarmId, timeoutAt)
         }
     }
 

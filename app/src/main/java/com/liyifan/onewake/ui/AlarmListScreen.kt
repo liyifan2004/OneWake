@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/OutputChannel、AlarmSummaryText、BedtimeStatusCard、ui/components 的 OneWakeCard/OneWakePrimaryButton/OneWakeDangerButton/OneWakeDangerConfirm/OneWakeSwitch/OneWakeTopBar/OneWakeTopBarAction 与 ui/theme 语义色
-// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶栏只留标题「独醒」与设置图标按钮（响铃中保持可点）；非响铃态状态卡展示光唤醒进行中状态与「回到光唤醒」「停止光唤醒」入口，并透传通知不可用告警的修复入口；响铃态只保留滚动列表首项「正在响铃」卡（状态词颜色随通道分级、通道状态含兜底外放「正在外放」、含贪睡与危险操作）、该响铃闹钟不再在下方列表重复出现、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态无启用闹钟时隐藏状态卡，空列表只留「新建闹钟」主按钮（无 FAB），存储错误由错误卡接管页面（隐藏状态卡、空状态、列表与新建入口，唯一动作是危险「重置数据」+ 二次确认），否则显示状态卡（时间 40sp 琥珀 + 备注）、三行闹钟列表（时间 24sp 文字主色、备注文字主色、第三行重复 · 模式；关闭态整卡 50% 不透明度、底部留白 104dp 清开右下新建按钮）；参数 bottomContentInset 追加到列表末尾内边距（横幅可见时等于横幅高度，响铃列表同时补 88dp）
+// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶栏只留标题「独醒」与设置图标按钮（响铃中保持可点）；非响铃态状态卡展示光唤醒进行中状态与「回到光唤醒」「停止光唤醒」入口，并透传通知不可用告警的修复入口；响铃态只保留滚动列表首项「正在响铃」卡（状态词颜色随通道分级、通道状态含兜底外放「正在外放」、多闹钟时合并列出附加响铃闹钟与「全部确认」、含贪睡与危险操作）、全部响铃闹钟不再在下方列表重复出现、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态无启用闹钟时隐藏状态卡，空列表只留「新建闹钟」主按钮（无 FAB），存储错误由错误卡接管页面（隐藏状态卡、空状态、列表与新建入口，唯一动作是危险「重置数据」+ 二次确认），否则显示状态卡（时间 40sp 琥珀 + 备注）、三行闹钟列表（时间 24sp 文字主色、备注文字主色、第三行重复 · 模式；关闭态整卡 50% 不透明度、底部留白 104dp 清开右下新建按钮）；参数 bottomContentInset 追加到列表末尾内边距（横幅可见时等于横幅高度，响铃列表同时补 88dp）
 // [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；事件记录与权限入口位于设置页，仅权限降级提示保留直达回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -64,6 +64,8 @@ fun AlarmListScreen(
     onSnoozeRinging: () -> Unit = {},
     onDisarmRinging: () -> Unit = {},
     bottomContentInset: Dp = 0.dp,
+    ringingAdditionalAlarms: List<RingingAlarmSummary> = emptyList(),
+    onConfirmAllRinging: (() -> Unit)? = null,
 ) {
     val ringingHome = ringingAlarm?.let { alarm ->
         RingingHomeUi(
@@ -73,6 +75,8 @@ fun AlarmListScreen(
             onConfirm = onConfirmRinging,
             onSnooze = onSnoozeRinging,
             onDisarm = onDisarmRinging,
+            additionalAlarms = ringingAdditionalAlarms,
+            onConfirmAll = onConfirmAllRinging,
         )
     }
     Scaffold(
@@ -124,7 +128,10 @@ private fun HomeContent(
                     StorageErrorCard(storageError = storageError, onReset = actions.onResetStorage)
                 }
                 RingingHomeList(
-                    alarms = alarms.filterNot { it.id == ringingHome.alarm.id },
+                    alarms = alarms.filterNot { alarm ->
+                        alarm.id == ringingHome.alarm.id ||
+                            ringingHome.additionalAlarms.any { summary -> summary.alarm.id == alarm.id }
+                    },
                     actions = actions,
                     ringingHome = ringingHome,
                     bottomContentInset = bottomContentInset,
@@ -170,6 +177,8 @@ private data class RingingHomeUi(
     val onConfirm: () -> Unit,
     val onSnooze: () -> Unit,
     val onDisarm: () -> Unit,
+    val additionalAlarms: List<RingingAlarmSummary> = emptyList(),
+    val onConfirmAll: (() -> Unit)? = null,
 )
 
 @Composable
@@ -210,6 +219,8 @@ private fun RingingHomeList(
                     canSnooze = ringingHome.snoozeRemaining > 0,
                     onSnooze = ringingHome.onSnooze,
                     onDisarm = ringingHome.onDisarm,
+                    additionalAlarms = ringingHome.additionalAlarms,
+                    onConfirmAll = ringingHome.onConfirmAll,
                 )
             }
             items(items = alarms, key = { it.id }) { alarm ->

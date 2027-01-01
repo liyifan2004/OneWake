@@ -20,6 +20,7 @@ import com.liyifan.onewake.core.model.Alarm
 import com.liyifan.onewake.core.model.Mode
 import com.liyifan.onewake.core.model.OutputChannel
 import com.liyifan.onewake.core.schedule.AlarmSchedule
+import com.liyifan.onewake.core.storage.activeRingingSession
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
