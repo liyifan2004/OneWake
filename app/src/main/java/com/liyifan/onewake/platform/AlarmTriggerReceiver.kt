@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 AlarmIntents、appContainer()、AlarmRingingService、WakePresentationPolicy、LightWakeEvents、LightRamp、NotificationHelper、OutputChannel 与 StorageException
-// [OUTPUT]: 提供 AlarmTriggerReceiver：收到 T_start / T_deadline 广播后结束同闹钟光唤醒会话并启动响铃前台服务，后台点亮时在广播临时白名单内 best-effort 直接拉起全屏页；收到光唤醒广播后校验时段与闹钟状态、经 LightWakeController 写 LIGHT_WAKE_STARTED 或 LIGHT_WAKE_SKIPPED 事件，同一闹钟同一开始时刻重复广播不重复拉起，按前台点亮直拉 / 后台点亮直拉加横幅兜底 / 熄屏或锁屏全屏通知分支呈现光唤醒；处理通知「停止光唤醒」动作与分钟刷新广播，并在宽限期终点广播兜底写 END_TIMEOUT 超时结束（已响铃写 END_RINGING）
+// [OUTPUT]: 提供 AlarmTriggerReceiver：收到 T_start / T_deadline 广播后启动响铃前台服务（光唤醒会话由响铃服务在建立响铃会话前统一结束，不在广播入口提前清空），后台点亮时在广播临时白名单内 best-effort 直接拉起全屏页；收到光唤醒广播后校验时段与闹钟状态、经 LightWakeController 写 LIGHT_WAKE_STARTED 或 LIGHT_WAKE_SKIPPED 事件，同一闹钟同一开始时刻重复广播不重复拉起，按前台点亮直拉 / 后台点亮直拉加横幅兜底 / 熄屏或锁屏全屏通知分支呈现光唤醒；处理通知「停止光唤醒」动作与分钟刷新广播，并在宽限期终点广播兜底写 END_TIMEOUT 超时结束（已响铃写 END_RINGING）
 // [POS]: platform 包的闹钟触发入口。由 AlarmScheduler 的显式 PendingIntent 触发，exported=false；光唤醒触发、分钟刷新、宽限超时兜底、通知停止动作与响铃后台点亮直拉由广播进入本入口统一判定；光唤醒页面离开后不再经此入口自动拉起。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -37,7 +37,6 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
             AlarmIntents.ACTION_ALARM_DEADLINE -> AlarmIntents.ACTION_SERVICE_DEADLINE
             else -> return
         }
-        container.lightWake.endForRinging(alarmId)
         val serviceIntent = Intent(context, AlarmRingingService::class.java).apply {
             action = serviceAction
             putExtra(AlarmIntents.EXTRA_ALARM_ID, alarmId)

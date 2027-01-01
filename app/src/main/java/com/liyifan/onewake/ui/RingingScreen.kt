@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Foundation/Material3、ui.semantics、ui.graphics.Color/luminance、R.string、R.drawable 图标、core 包 Alarm/OutputChannel/ConfirmPolicy、LightWakeScreen 的配色函数、OneWakeHoldPress 长按时序、OneWakeButtons、AlarmSummaryText.repeatSummary 与 ui/theme 语义色
-// [OUTPUT]: 提供 RingingScreen（安全状态三级同位置同字号：耳机安全色+耳机图标、震动文字次色+震动图标、兜底警戒色+喇叭图标+已外放秒数，兜底时状态呼吸；多闹钟同时响铃时合并列出附加闹钟与长按 1 秒「全部确认」）、RingingAlarmSummary、WakeConfirmButton（实心琥珀圆+深色字，圆形边界对页底 ≥3:1，长按 1 秒线性进度环，语义与触摸共用门槛）、动作区三档（主「我醒了」、次「再睡 N 分钟（剩 M 次）」、危险「停用这个闹钟」二次确认）、备注与重复规则上下文，亮暗共享同一信息结构
+// [OUTPUT]: 提供 RingingScreen（安全状态三级同位置同字号：耳机安全色+耳机图标、震动文字次色+震动图标、兜底警戒色+喇叭图标+已外放秒数，兜底时状态呼吸；多闹钟同时响铃时合并列出附加闹钟与长按 1 秒「全部确认」）、RingingScreenBackground 与 ringingBackdropColor（独立背景层不参与转场淡入）、RingingAlarmSummary、WakeConfirmButton（实心琥珀圆+深色字，圆形边界对页底 ≥3:1，长按 1 秒线性进度环，语义与触摸共用门槛）、动作区三档（主「我醒了」、次「再睡 N 分钟（剩 M 次）」、危险「停用这个闹钟」二次确认）、备注与重复规则上下文，亮暗共享同一信息结构
 // [POS]: ui 包的响铃页纯展示组件。RingActivity 渲染它；ringingPalette 是暗/亮两套配色的唯一来源，供主题对比度测试引用；光唤醒开启时以 lightProgress 延续浅色渐亮背景；不能绕过 R6 长按门槛；兜底外放呼吸只在该通道循环；多闹钟合并展示以最早开始的会话为主闹钟。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -65,6 +65,18 @@ data class RingingAlarmSummary(
     val alarm: Alarm,
     val channel: OutputChannel,
 )
+
+/** 响铃页背景层：亮色光唤醒背景或深色响铃底色，不参与转场透明度动画。 */
+@Composable
+fun RingingScreenBackground(
+    lightProgress: Float?,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxSize().background(ringingPalette(lightProgress).background))
+}
+
+/** 响铃页背景色单一来源：光唤醒转场时背景层常驻并保持亮色。 */
+fun ringingBackdropColor(lightProgress: Float?): Color = ringingPalette(lightProgress).background
 
 @Composable
 fun RingingScreen(
