@@ -5,6 +5,7 @@
 package com.liyifan.onewake.core.rules
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -84,6 +85,18 @@ class LightRampTest {
         assertEquals(0f, LightRamp.windowBrightness(-1f, 0f), DELTA)
         assertEquals(1f, LightRamp.windowBrightness(5f, 0f), DELTA)
         assertEquals(1f, LightRamp.windowBrightness(base, 2f), DELTA)
+    }
+
+    @Test
+    fun ring_timeout_is_total_plus_grace_and_inclusive_at_boundary() {
+        val start = 1_000_000L
+        val total = tenMinutesMillis
+        val timeoutAt = LightRamp.ringTimeoutAtMillis(start, total)
+        assertEquals(start + total + LightRamp.RING_GRACE_MILLIS, timeoutAt)
+        assertFalse(LightRamp.isRingTimedOut(timeoutAt - 1L, start, total))
+        assertTrue(LightRamp.isRingTimedOut(timeoutAt, start, total))
+        assertTrue(LightRamp.isRingTimedOut(timeoutAt + 1L, start, total))
+        assertEquals(start + LightRamp.RING_GRACE_MILLIS, LightRamp.ringTimeoutAtMillis(start, -1L))
     }
 
     private companion object {

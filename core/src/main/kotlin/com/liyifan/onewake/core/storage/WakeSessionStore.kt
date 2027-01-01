@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 kotlinx.serialization.json、writeTextAtomically、java.io.File 与 model 包 OutputChannel
-// [OUTPUT]: 提供 RingingSession、SnoozeState 与 WakeSessionStore：持久化 R12 响铃会话（alarmId、T_start、首次外放时间戳与当前输出通道 activeChannel）、R4 断连已提醒时间戳与贪睡顺延记录（alarmId、nextStartMillis、count），读改写互斥串行
-// [POS]: storage 包的会话存储。响铃服务、断连复查、调度器、响铃页与首页共享；activeChannel 是首页「正在外放 / 只震动 / 只在耳机里响」状态色的唯一真源（null 或 NONE 表示未知）。文件缺失或损坏退回空状态，写入失败抛 StorageException。
+// [OUTPUT]: 提供 RingingSession、SnoozeState 与 WakeSessionStore：按 alarmId 持久化多条 R12 响铃会话（alarmId、T_start、首次外放时间戳与当前输出通道 activeChannel，兼容旧版单会话 ringing 字段）、R4 断连已提醒时间戳与贪睡顺延记录（alarmId、nextStartMillis、count），读改写互斥串行
+// [POS]: storage 包的会话存储。响铃服务、断连复查、调度器、响铃页与首页共享；activeChannel 是首页「正在外放 / 只震动 / 只在耳机里响」状态色的唯一真源（null 或 NONE 表示未知）；activeRingingSessions 按开始时间升序返回全部并发响铃会话，activeRingingSession 返回最早一条供兼容调用。文件缺失或损坏退回空状态，写入失败抛 StorageException。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
 
@@ -28,6 +28,7 @@ data class SnoozeState(
 @Serializable
 internal data class WakeSessionSnapshot(
     val ringing: RingingSession? = null,
+    val ringingSessions: List<RingingSession> = emptyList(),
     val disconnectAlertedAt: Map<String, Long> = emptyMap(),
     val snoozes: Map<String, SnoozeState> = emptyMap(),
 )
@@ -38,7 +39,13 @@ class WakeSessionStore(
 ) {
     private val lock = Any()
 
-    fun activeRingingSession(): RingingSession? = synchronized(lock) { load().ringing }
+    fun activeRingingSessions(): List<RingingSession> = synchronized(lock) { load().ringingSessions }
+
+    fun activeRingingSession(): RingingSession? = synchronized(lock) { load().ringingSessions.firstOrNull() }
+
+    fun ringingSession(alarmId: String): RingingSession? = synchronized(lock) {
+        load().ringingSessions.firstOrNull { it.alarmId == alarmId }
+    }
 
     fun startRingingSession(
         alarmId: String,
@@ -46,38 +53,65 @@ class WakeSessionStore(
         activeChannel: OutputChannel? = null,
     ) {
         synchronized(lock) {
-            save(load().copy(ringing = RingingSession(alarmId, startAtMillis, activeChannel = activeChannel)))
+            val current = load()
+            val replacement = RingingSession(alarmId, startAtMillis, activeChannel = activeChannel)
+            val updated = if (current.ringingSessions.any { it.alarmId == alarmId }) {
+                current.ringingSessions.map { if (it.alarmId == alarmId) replacement else it }
+            } else {
+                current.ringingSessions + replacement
+            }
+            save(current.copy(ringing = null, ringingSessions = updated))
         }
     }
 
     fun recordActiveChannel(alarmId: String, channel: OutputChannel) {
         synchronized(lock) {
             val current = load()
-            val ringing = current.ringing
-            if (ringing == null || ringing.alarmId != alarmId || ringing.activeChannel == channel) {
+            val index = current.ringingSessions.indexOfFirst { it.alarmId == alarmId }
+            if (index < 0) {
                 return
             }
-            save(current.copy(ringing = ringing.copy(activeChannel = channel)))
+            val session = current.ringingSessions[index]
+            if (session.activeChannel == channel) {
+                return
+            }
+            val updated = current.ringingSessions.toMutableList().apply {
+                this[index] = session.copy(activeChannel = channel)
+            }
+            save(current.copy(ringing = null, ringingSessions = updated))
         }
     }
 
     fun recordSpeakerStarted(alarmId: String, atMillis: Long) {
         synchronized(lock) {
             val current = load()
-            val ringing = current.ringing
-            if (ringing == null || ringing.alarmId != alarmId || ringing.speakerStartedAtMillis != null) {
+            val index = current.ringingSessions.indexOfFirst { it.alarmId == alarmId }
+            if (index < 0) {
                 return
             }
-            save(current.copy(ringing = ringing.copy(speakerStartedAtMillis = atMillis)))
+            val session = current.ringingSessions[index]
+            if (session.speakerStartedAtMillis != null) {
+                return
+            }
+            val updated = current.ringingSessions.toMutableList().apply {
+                this[index] = session.copy(speakerStartedAtMillis = atMillis)
+            }
+            save(current.copy(ringing = null, ringingSessions = updated))
         }
     }
 
-    fun clearRingingSession() {
+    fun clearRingingSession(alarmId: String? = null) {
         synchronized(lock) {
             val current = load()
-            if (current.ringing != null) {
-                save(current.copy(ringing = null))
+            val updated = if (alarmId == null) {
+                emptyList()
+            } else {
+                current.ringingSessions.filterNot { it.alarmId == alarmId }
             }
+            if (updated.size == current.ringingSessions.size) {
+                return
+            }
+            save(current.copy(ringing = null, ringingSessions = updated))
         }
     }
 
@@ -117,7 +151,7 @@ class WakeSessionStore(
             if (text.isBlank()) {
                 WakeSessionSnapshot()
             } else {
-                json.decodeFromString(WakeSessionSnapshot.serializer(), text)
+                normalize(json.decodeFromString(WakeSessionSnapshot.serializer(), text))
             }
         } catch (_: SerializationException) {
             WakeSessionSnapshot()
@@ -126,6 +160,14 @@ class WakeSessionStore(
         } catch (_: IOException) {
             WakeSessionSnapshot()
         }
+    }
+
+    private fun normalize(snapshot: WakeSessionSnapshot): WakeSessionSnapshot {
+        val merged = LinkedHashMap<String, RingingSession>()
+        snapshot.ringing?.let { legacy -> merged[legacy.alarmId] = legacy }
+        snapshot.ringingSessions.forEach { session -> merged[session.alarmId] = session }
+        val ordered = merged.values.sortedBy { it.startAtMillis }
+        return snapshot.copy(ringing = null, ringingSessions = ordered)
     }
 
     private fun save(snapshot: WakeSessionSnapshot) {

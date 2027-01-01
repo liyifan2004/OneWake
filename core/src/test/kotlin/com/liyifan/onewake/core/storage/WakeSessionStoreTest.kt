@@ -155,4 +155,53 @@ class WakeSessionStoreTest {
         assertTrue(target.exists())
         assertFalse(File(target.parentFile, "${target.name}.tmp").exists())
     }
+
+    @Test
+    fun multiple_ringing_sessions_persist_ordered_and_clear_independently() {
+        val store = WakeSessionStore(file())
+        store.startRingingSession(alarmId = "b", startAtMillis = 200L, activeChannel = OutputChannel.VIBRATE)
+        store.startRingingSession(alarmId = "a", startAtMillis = 100L, activeChannel = OutputChannel.SPEAKER)
+        store.recordSpeakerStarted(alarmId = "a", atMillis = 150L)
+        store.recordActiveChannel(alarmId = "b", channel = OutputChannel.SPEAKER)
+
+        val reopened = WakeSessionStore(file())
+        assertEquals(listOf("a", "b"), reopened.activeRingingSessions().map { it.alarmId })
+        assertEquals(OutputChannel.SPEAKER, reopened.ringingSession("a")?.activeChannel)
+        assertEquals(150L, reopened.ringingSession("a")?.speakerStartedAtMillis)
+        assertEquals("a", reopened.activeRingingSession()?.alarmId)
+
+        reopened.clearRingingSession("a")
+        val afterClear = WakeSessionStore(file())
+        assertNull(afterClear.ringingSession("a"))
+        assertEquals(OutputChannel.SPEAKER, afterClear.ringingSession("b")?.activeChannel)
+        assertEquals(listOf("b"), afterClear.activeRingingSessions().map { it.alarmId })
+    }
+
+    @Test
+    fun legacy_single_ringing_session_participates_in_multi_session_api() {
+        file().writeText("""{"ringing":{"alarmId":"legacy","startAtMillis":100,"activeChannel":"VIBRATE"}}""")
+        val store = WakeSessionStore(file())
+
+        assertEquals(listOf("legacy"), store.activeRingingSessions().map { it.alarmId })
+        assertEquals(OutputChannel.VIBRATE, store.ringingSession("legacy")?.activeChannel)
+
+        store.startRingingSession(alarmId = "new", startAtMillis = 200L)
+        val reopened = WakeSessionStore(file())
+        assertEquals(listOf("legacy", "new"), reopened.activeRingingSessions().map { it.alarmId })
+    }
+
+    @Test
+    fun restarting_same_alarm_keeps_other_sessions() {
+        val store = WakeSessionStore(file())
+        store.startRingingSession(alarmId = "a", startAtMillis = 100L)
+        store.startRingingSession(alarmId = "b", startAtMillis = 200L)
+        store.recordSpeakerStarted(alarmId = "a", atMillis = 150L)
+
+        store.startRingingSession(alarmId = "a", startAtMillis = 300L)
+
+        val reopened = WakeSessionStore(file())
+        assertNull(reopened.ringingSession("a")?.speakerStartedAtMillis)
+        assertEquals(300L, reopened.ringingSession("a")?.startAtMillis)
+        assertEquals(200L, reopened.ringingSession("b")?.startAtMillis)
+    }
 }
