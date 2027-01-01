@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、BottomOverlayHost、LightWakeStatusBar、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、LightWakeController/LightWakeEvents/LightWakeBrightness、NotificationPermissionState 的 readNotificationPermissionStatus/PermissionRequestMemory/notificationSettingsIntent/appDetailsIntent、core 规则 LightRamp、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；底部浮层队列 BottomOverlayHost 承载更新横幅 250ms 上滑淡入淡出与设置/编辑页光唤醒页内状态条，首页为右下新建按钮预留 88dp 底部避让且浮层不引起页面重排），负责实时路由与响铃状态刷新（首页正在响铃卡、光唤醒进行中状态卡与「回到光唤醒」「停止光唤醒」入口）、按光唤醒会话在 MainActivity 窗口持续渐升亮度（离开光唤醒页后仍继续）与恢复、闹钟增删改时通知 LightWakeController 停止或重算光唤醒、闹钟持久化、损坏重置、调度、五项权限状态与必需项缺失计数（不含可选蓝牙；通知同时检查运行时权限、系统通知总开关与闹钟响铃渠道，系统关闭时权限页文案为「系统通知已关闭」、首页显示告警与修复入口）、去设置回退（通知不可运行时请求或永久拒绝直达应用通知设置，运行时被拒回调立即打开通知设置，蓝牙永久拒绝回退应用详情）、设置页权限/事件直达与 GitHub 来源用系统浏览器 ACTION_VIEW 打开、自动更新前台检查/底部队列横幅（含 AVAILABLE 稍后/忽略）/就绪弹层/返回续装
+// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；底部浮层队列 BottomOverlayHost 承载更新横幅 250ms 上滑淡入淡出与设置/编辑/权限/事件页光唤醒页内状态条，测量横幅高度作为首页/编辑/设置/权限/事件页滚动内容的 bottomContentInset（仅追加末尾内边距，不重排可见内容），首页为右下新建按钮预留 88dp 底部避让且浮层不引起页面重排），负责实时路由与响铃状态刷新（首页正在响铃卡、光唤醒进行中状态卡与「回到光唤醒」「停止光唤醒」入口）、按光唤醒会话在 MainActivity 窗口持续渐升亮度（离开光唤醒页后仍继续）与恢复、闹钟增删改时通知 LightWakeController 停止或重算光唤醒、闹钟持久化、损坏重置、调度、五项权限状态与必需项缺失计数（不含可选蓝牙；通知同时检查运行时权限、系统通知总开关与闹钟响铃渠道，系统关闭时权限页文案为「系统通知已关闭」、首页显示告警与修复入口）、去设置回退（通知不可运行时请求或永久拒绝直达应用通知设置，运行时被拒回调立即打开通知设置，蓝牙永久拒绝回退应用详情）、设置页权限/事件直达与 GitHub 来源用系统浏览器 ACTION_VIEW 打开、自动更新前台检查/底部队列横幅（含 AVAILABLE 稍后/忽略）/就绪弹层/返回续装
 // [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；响铃中与输出通道只读 WakeSessionStore（activeChannel 为唯一真源，缺失按未知保守呈现）；光唤醒会话由 LightWakeController 的 StateFlow 驱动，首页、设置、编辑均不触发重新拉起；首页进入、onResume 与路由/响铃广播仅触发 refreshTick 重新查询并重排调度。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -37,7 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -347,6 +349,11 @@ private fun AppScreen.backTarget(): AppScreen = when (this) {
     else -> AppScreen.Home
 }
 
+private fun AppScreen.showsLightWakeStatusBar(): Boolean = when (this) {
+    AppScreen.Settings, is AppScreen.Edit, is AppScreen.Permissions, is AppScreen.Events -> true
+    else -> false
+}
+
 private class OneWakeViewModel(
     private val container: AppContainer,
     private val context: Context,
@@ -584,6 +591,7 @@ private fun OneWakeRoot(
     LightWakeWindowBrightnessEffect(lightWakeSession = lightWakeSession, context = context)
     val home = rememberHomeUi(container, store, refreshTick, lightWakeSession, nowMillis)
     val updateUi = rememberUpdateOverlayState(container, refreshTick, isRinging = home.ringingAlarm != null)
+    val updateBannerInset = rememberUpdateBannerInset(updateUi.decision.showBanner)
     LaunchedEffect(refreshTick) { store.loadAndReschedule() }
     LaunchedEffect(store.screen) {
         if (store.screen == AppScreen.Home) {
@@ -600,11 +608,10 @@ private fun OneWakeRoot(
         ringingCallbacks = callbacks.ringing,
         onOpenSource = callbacks.onOpenSource,
         context = context,
+        bottomContentInset = updateBannerInset.inset,
     )
 
-    val lightWakeBarActive = home.lightWake?.takeIf {
-        store.screen == AppScreen.Settings || store.screen is AppScreen.Edit
-    }
+    val lightWakeBarActive = home.lightWake?.takeIf { store.screen.showsLightWakeStatusBar() }
     val bottomClearance = if (store.screen == AppScreen.Home) HOME_FAB_CLEARANCE else 0.dp
     Box(modifier = Modifier.fillMaxSize()) {
         OneWakePageTransition(
@@ -623,8 +630,23 @@ private fun OneWakeRoot(
             lightWakeSession = home.lightWakeSession,
             bottomClearance = bottomClearance,
             onEnableNotifications = callbacks.permission.requestNotification,
+            onBannerHeightChanged = updateBannerInset.onHeightChanged,
         )
     }
+}
+
+private data class UpdateBannerInset(
+    val inset: Dp,
+    val onHeightChanged: (Int) -> Unit,
+)
+
+@Composable
+private fun rememberUpdateBannerInset(showBanner: Boolean): UpdateBannerInset {
+    var heightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val inset = if (showBanner && heightPx > 0) with(density) { heightPx.toDp() } else 0.dp
+    val onHeightChanged: (Int) -> Unit = { height -> if (height != heightPx) heightPx = height }
+    return UpdateBannerInset(inset = inset, onHeightChanged = onHeightChanged)
 }
 
 @Composable
@@ -635,6 +657,7 @@ private fun BoxScope.AppOverlays(
     lightWakeSession: LightWakeSession?,
     bottomClearance: Dp = 0.dp,
     onEnableNotifications: () -> Unit,
+    onBannerHeightChanged: (Int) -> Unit = {},
 ) {
     BottomOverlayHost(
         modifier = Modifier.align(Alignment.BottomCenter),
@@ -654,6 +677,7 @@ private fun BoxScope.AppOverlays(
             container = container,
             updateUi = updateUi,
             onEnableNotifications = onEnableNotifications,
+            onBannerHeightChanged = onBannerHeightChanged,
         )
     }
     UpdateReadyDialogHost(container = container, updateUi = updateUi)
@@ -689,6 +713,7 @@ private data class ScreenHostUi(
     val ringingCallbacks: RingingCallbacks,
     val onOpenSource: () -> Unit,
     val context: Context,
+    val bottomContentInset: Dp,
 )
 
 @Composable
@@ -715,12 +740,14 @@ private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
             onSnoozeRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onSnooze) },
             onDisarmRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onDisarm) },
             actions = homeActions(ui.container, store, home, ui.context),
+            bottomContentInset = ui.bottomContentInset,
         )
         is AppScreen.Edit -> AlarmEditScreen(
             initialAlarm = screen.alarm,
             onBack = { store.navigate(AppScreen.Home) },
             onSave = store::save,
             onDelete = store::delete,
+            bottomContentInset = ui.bottomContentInset,
         )
         is AppScreen.Permissions -> {
             val permissionState = rememberPermissionState(ui.container, ui.context, ui.refreshTick)
@@ -728,6 +755,7 @@ private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
                 items = buildPermissionItems(permissionState),
                 onBack = { store.navigate(screen.backTarget()) },
                 onAction = { index -> handlePermissionAction(index, ui.permissionCallbacks) },
+                bottomContentInset = ui.bottomContentInset,
             )
         }
         is AppScreen.Trial -> TrialRoute(alarm = screen.alarm, onExit = { store.navigate(AppScreen.Home) })
@@ -735,6 +763,7 @@ private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
             container = ui.container,
             alarms = store.alarms,
             onBack = { store.navigate(screen.backTarget()) },
+            bottomContentInset = ui.bottomContentInset,
         )
         AppScreen.Settings -> SettingsDestination(ui = ui, store = store)
     }
@@ -759,6 +788,7 @@ private fun SettingsDestination(ui: ScreenHostUi, store: OneWakeViewModel) {
         onRetry = { ui.container.updateManager.retryCurrent() },
         onInstall = { ui.container.updateManager.startInstall() },
         onOpenSource = ui.onOpenSource,
+        bottomContentInset = ui.bottomContentInset,
     )
 }
 
@@ -801,6 +831,7 @@ private fun UpdateBannerHost(
     updateUi: UpdateOverlayState,
     onEnableNotifications: () -> Unit,
     modifier: Modifier = Modifier,
+    onBannerHeightChanged: (Int) -> Unit = {},
 ) {
     val reducedMotion = rememberReducedMotion()
     AnimatedVisibility(
@@ -813,6 +844,7 @@ private fun UpdateBannerHost(
             snapshot = updateUi.snapshot,
             showNotificationGuide = updateUi.decision.showNotificationGuidance,
             canInstall = updateUi.canInstall,
+            modifier = Modifier.onSizeChanged { onBannerHeightChanged(it.height) },
             onDownload = { container.updateManager.retryCurrent() },
             onCancelDownload = { container.updateManager.cancelDownload() },
             onRetry = { container.updateManager.retryCurrent() },
@@ -852,7 +884,7 @@ private fun openNotificationSettingsSafely(context: Context) {
 }
 
 @Composable
-private fun EventLogRoute(container: AppContainer, alarms: List<Alarm>, onBack: () -> Unit) {
+private fun EventLogRoute(container: AppContainer, alarms: List<Alarm>, onBack: () -> Unit, bottomContentInset: Dp) {
     var refreshKey by remember { mutableIntStateOf(0) }
     var clearFailed by remember { mutableStateOf(false) }
     val load = remember(refreshKey) { loadEvents(container) }
@@ -870,6 +902,7 @@ private fun EventLogRoute(container: AppContainer, alarms: List<Alarm>, onBack: 
             clearFailed = !clearEvents(container)
             refreshKey++
         },
+        bottomContentInset = bottomContentInset,
     )
 }
 

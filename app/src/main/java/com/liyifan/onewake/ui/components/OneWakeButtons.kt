@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Foundation/Material3、ui/theme 的 OneWakeTheme 与 oneWakePressScale、Compose runtime 状态
-// [OUTPUT]: 提供按钮三档组件：OneWakePrimaryButton（实心琥珀，默认视觉高 56dp、可缩至 40dp，热区仍 ≥48dp；胶囊带 BUTTON_CAPSULE_TAG 供实测）、OneWakeSecondaryButton（描边 48dp，可传入亮底配色）、OneWakeDangerButton（警戒色描边 48dp，可传亮底触发色，始终经 OneWakeDangerConfirm 二次确认对话框；确认按钮为危险描边、取消为次按钮描边）
-// [POS]: ui/components 的唯一可点动作实现（10-设计改版规格 §15.1 C）。不提供裸文字动作；所有按钮统一 48dp 最小热区，按压反馈 100ms scale 0.98；危险动作必须确认后才调用回调。
+// [OUTPUT]: 提供按钮四档组件：OneWakePrimaryButton（实心琥珀，默认视觉高 56dp、可缩至 40dp，热区仍 ≥48dp；胶囊带 BUTTON_CAPSULE_TAG 供实测）、OneWakeSecondaryButton（描边 48dp，可传入亮底配色）、OneWakeTextButton（无描边无填充的文字按钮，文字次色，最低权重，48dp 热区）、OneWakeDangerButton（警戒色描边 48dp，可传亮底触发色，始终经 OneWakeDangerConfirm 二次确认对话框；确认按钮为危险描边、取消为次按钮描边）
+// [POS]: ui/components 的唯一可点动作实现（10-设计改版规格 §15.1 C 与 §18.1）。裸文字不做动作，最低权重动作用 OneWakeTextButton；所有按钮统一 48dp 最小热区，按压反馈 100ms scale 0.98；危险动作必须确认后才调用回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui.components
 
@@ -91,6 +91,29 @@ data class OneWakeDangerConfirm(
     val confirmLabel: String,
     val dismissLabel: String,
 )
+
+@Composable
+fun OneWakeTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = OneWakeTheme.colors
+    OneWakeActionButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        style = ActionButtonStyle(
+            containerColor = Color.Transparent,
+            contentColor = if (enabled) colors.textSecondary else colors.textTertiary,
+            borderColor = null,
+            height = SECONDARY_BUTTON_HEIGHT,
+            horizontalPadding = TEXT_BUTTON_HORIZONTAL_PADDING,
+        ),
+    )
+}
 
 @Composable
 fun OneWakeDangerButton(
@@ -217,4 +240,5 @@ private val MIN_TOUCH_TARGET = 48.dp
 
 internal const val BUTTON_CAPSULE_TAG = "onewake_button_capsule"
 private val BUTTON_HORIZONTAL_PADDING = 24.dp
+private val TEXT_BUTTON_HORIZONTAL_PADDING = 12.dp
 private val BUTTON_BORDER_WIDTH = 1.dp

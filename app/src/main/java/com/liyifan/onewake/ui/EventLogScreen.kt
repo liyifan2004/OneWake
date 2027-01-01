@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、core 包 RecordedEvent/Alarm、ui/components 的 OneWakeTopBar/OneWakeChipRow/OneWakeChip/OneWakeDangerButton/OneWakeDangerConfirm 与 ui/theme 的 OneWakeTheme 语义色、java.time
 // [OUTPUT]: 提供 EventLogScreen 事件记录页（顶栏返回图标 + 危险描边按钮「清空记录」二次确认、横向滚动渐隐筛选芯片（视觉高 40dp、热区 48dp、间距 12dp）、紧凑事件列表：每行时间 + 事件 + 闹钟并分色与术语本地化（含光唤醒开始/结束/跳过标签），同一秒内显示文案完全相同的事件经 mergeSameSecondEvents 合并为一条，分隔线与行内文字共用 16dp 左内边距）、alarmDisplayName、formatEventTime、eventTypeLabel、eventDetailLabel、eventTone 与 mergeSameSecondEvents
-// [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入，同时传入当前闹钟用于筛选与把 alarmId 显示为时间 + 备注；清空由外部回调执行。正常事件用文字主色，降级与异常用警戒色（含跳过光唤醒），试跑用文字次色；事件术语收敛为「外放失败」「闹钟已设定」「试跑开始」。
+// [POS]: ui 包的诊断查看页。MainActivity 读取 EventLog 并倒序传入，同时传入当前闹钟用于筛选与把 alarmId 显示为时间 + 备注；清空由外部回调执行。正常事件用文字主色，降级与异常用警戒色（含跳过光唤醒），试跑用文字次色；事件术语收敛为「外放失败」「闹钟已设定」「试跑开始」；参数 bottomContentInset 追加到列表末尾内边距（横幅可见时等于横幅高度）。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.core.model.Alarm
@@ -57,6 +58,7 @@ fun EventLogScreen(
     modifier: Modifier = Modifier,
     alarms: List<Alarm> = emptyList(),
     onClear: (() -> Unit)? = null,
+    bottomContentInset: Dp = 0.dp,
 ) {
     BackHandler(onBack = onBack)
     var selectedAlarmId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -89,7 +91,7 @@ fun EventLogScreen(
                 text = stringResource(R.string.events_empty),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            else -> EventLogList(events = visibleEvents, alarms = alarms)
+            else -> EventLogList(events = visibleEvents, alarms = alarms, bottomContentInset = bottomContentInset)
         }
     }
 }
@@ -161,11 +163,11 @@ private fun EventLogMessage(text: String, color: Color) {
 }
 
 @Composable
-private fun EventLogList(events: List<RecordedEvent>, alarms: List<Alarm>) {
+private fun EventLogList(events: List<RecordedEvent>, alarms: List<Alarm>, bottomContentInset: Dp) {
     val dividerColor = OneWakeTheme.colors.surfaceBorder
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + bottomContentInset),
     ) {
         itemsIndexed(events) { index, event ->
             EventLogRow(event = event, alarms = alarms)

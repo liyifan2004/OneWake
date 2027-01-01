@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 LightRamp、LightWakeActiveUi、ui/components 的 OneWakeCard/OneWakeSecondaryButton 与 ui/theme 语义色
 // [OUTPUT]: 提供 LightWakeStatusBar 紧凑光唤醒状态条（剩余分钟「光唤醒中 · 还有 N 分钟响铃」/「光唤醒中 · 即将响铃」+ 次按钮「停止光唤醒」）、lightWakeActiveText 共用文案与 LIGHT_WAKE_STATUS_BAR_TAG
-// [POS]: ui 包的光唤醒进行中页内状态条。MainActivity 在设置页与编辑页的光唤醒窗口内叠加到底部队列浮层；首页睡前状态卡与 LightWakeStatusBar 共用同一文案函数。
+// [POS]: ui 包的光唤醒进行中页内状态条。MainActivity 在设置页、编辑页、权限页与事件记录页的光唤醒窗口内叠加到底部队列浮层；首页睡前状态卡与 LightWakeStatusBar 共用同一文案函数。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 

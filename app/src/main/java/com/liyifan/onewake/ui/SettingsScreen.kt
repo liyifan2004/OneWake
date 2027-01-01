@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、R.string、update 包 UpdateSnapshot、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle 与 ui/theme 的 oneWakePressScale、ui 包 UpdateSettingsCard
-// [OUTPUT]: 提供 SettingsScreen 设置页纯展示组件：顶栏返回与标题「设置」；分组为权限（权限引导入口 + 必需权限缺失汇总，全部授予显示「必需权限已全部授予」）、软件更新（状态一致动作卡，版本号只在此卡显示）、诊断（事件记录入口）、关于（来源 GitHub 可点，回调打开系统浏览器，热区 ≥48dp）；系统返回键回到首页
+// [OUTPUT]: 提供 SettingsScreen 设置页纯展示组件：顶栏返回与标题「设置」；分组为权限（权限引导入口 + 必需权限缺失汇总，全部授予显示「必需权限已全部授予」）、软件更新（状态一致动作卡，版本号只在此卡显示）、诊断（事件记录入口）、关于（来源 GitHub 可点，回调打开系统浏览器，热区 ≥48dp）；系统返回键回到首页；参数 bottomContentInset 追加到滚动内容末尾内边距（横幅可见时等于横幅高度）
 // [POS]: ui 包的设置页。MainActivity 提供更新快照、当前版本、检查中标志、必需权限缺失数与全部更新/权限/事件回调；本文件无网络与存储依赖。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.liyifan.onewake.R
 import com.liyifan.onewake.ui.components.OneWakeCard
@@ -55,6 +56,7 @@ fun SettingsScreen(
     onInstall: () -> Unit = {},
     onOpenSource: () -> Unit = {},
     modifier: Modifier = Modifier,
+    bottomContentInset: Dp = 0.dp,
 ) {
     BackHandler(onBack = onBack)
     Column(
@@ -73,7 +75,7 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp + bottomContentInset),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             PermissionsSection(

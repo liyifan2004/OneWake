@@ -1,11 +1,12 @@
-// [INPUT]: 依赖 Compose UI Test（createEmptyComposeRule、onNodeWithTag、fetchSemanticsNode）、Robolectric（AndroidJUnit4、@Config、Shadows）、ActivityScenario、MainActivity、appContainer()、core 包 Alarm/Mode、ui 包 EDIT_HEADER_TAG/LIGHT_WAKE_STATUS_BAR_TAG 与 LightWakeEvents
-// [OUTPUT]: 提供 M24 光唤醒进行中页内状态条测试：设置页与编辑页显示「光唤醒中 · 还有 N 分钟响铃」与「停止光唤醒」、不遮挡返回/保存且可点、状态条出现与消失不引起编辑页重排、停止后状态条消失且会话结束
-// [POS]: app 测试的 M24 光唤醒页内状态条回归契约。覆盖 10-设计改版规格 §18.3 的设置页/编辑页紧凑状态条。
+// [INPUT]: 依赖 Compose UI Test（createEmptyComposeRule、onNodeWithTag、fetchSemanticsNode）、Robolectric（AndroidJUnit4、@Config、Shadows）、ActivityScenario、MainActivity、appContainer()、core 包 Alarm/Mode、ui 包 EDIT_HEADER_TAG/LIGHT_WAKE_STATUS_BAR_TAG、LightWakeEvents 与 android.provider.Settings
+// [OUTPUT]: 提供 M24 光唤醒进行中页内状态条测试：设置页、编辑页、权限页与事件记录页显示「光唤醒中 · 还有 N 分钟响铃」与「停止光唤醒」、不遮挡返回/保存/去设置/清空记录且可点、状态条出现与消失不引起编辑页重排、停止后状态条消失且会话结束
+// [POS]: app 测试的 M24 光唤醒页内状态条回归契约。覆盖 10-设计改版规格 §18.3 的设置页/编辑页/权限页/事件记录页紧凑状态条。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
 import android.Manifest
 import android.app.Application
+import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -139,6 +140,68 @@ class M24LightWakeBarTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("设置").assertIsDisplayed()
         assertEquals(1, container.alarmRepository.loadAll().size)
+        scenario.close()
+    }
+
+    @Test
+    fun permissions_shows_compact_light_wake_bar_clear_of_back_and_settings_action() {
+        val alarm = alarmStartingInMinutes("m24-bar-permissions", minutesAhead = 3)
+        container.alarmRepository.saveAll(listOf(alarm))
+        startSession(alarm)
+
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("设置").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("权限引导").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("光唤醒中 · 还有", substring = true).assertIsDisplayed()
+        val bar = composeRule.onNodeWithTag(LIGHT_WAKE_STATUS_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val back = composeRule.onNodeWithContentDescription("返回").fetchSemanticsNode().boundsInRoot
+        val action = composeRule.onAllNodesWithText("去设置")[0].fetchSemanticsNode().boundsInRoot
+        assertTrue("权限页返回被状态条遮挡：back=$back bar=$bar", back.bottom <= bar.top)
+        assertTrue("权限页去设置被状态条遮挡：action=$action bar=$bar", action.bottom <= bar.top)
+
+        composeRule.onAllNodesWithText("去设置")[0].performClick()
+        scenario.onActivity { activity ->
+            val intent = Shadows.shadowOf(activity).nextStartedActivity
+            assertEquals(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, intent?.action)
+        }
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("软件更新").assertIsDisplayed()
+        scenario.close()
+    }
+
+    @Test
+    fun events_shows_compact_light_wake_bar_clear_of_back_and_clear_action() {
+        val alarm = alarmStartingInMinutes("m24-bar-events", minutesAhead = 3)
+        container.alarmRepository.saveAll(listOf(alarm))
+        startSession(alarm)
+
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("设置").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("事件记录").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("光唤醒中 · 还有", substring = true).assertIsDisplayed()
+        val bar = composeRule.onNodeWithTag(LIGHT_WAKE_STATUS_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val back = composeRule.onNodeWithContentDescription("返回").fetchSemanticsNode().boundsInRoot
+        val clear = composeRule.onNodeWithText("清空记录").fetchSemanticsNode().boundsInRoot
+        assertTrue("事件页返回被状态条遮挡：back=$back bar=$bar", back.bottom <= bar.top)
+        assertTrue("事件页清空记录被状态条遮挡：clear=$clear bar=$bar", clear.bottom <= bar.top)
+
+        composeRule.onNodeWithText("清空记录").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("清空事件记录？").assertIsDisplayed()
+        composeRule.onNodeWithText("取消").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("软件更新").assertIsDisplayed()
         scenario.close()
     }
 }

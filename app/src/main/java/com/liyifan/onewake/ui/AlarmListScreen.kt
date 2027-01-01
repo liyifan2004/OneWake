@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、R.string、core 包 Alarm/OutputChannel、AlarmSummaryText、BedtimeStatusCard、ui/components 的 OneWakeCard/OneWakePrimaryButton/OneWakeDangerButton/OneWakeDangerConfirm/OneWakeSwitch/OneWakeTopBar/OneWakeTopBarAction 与 ui/theme 语义色
-// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶栏只留标题「独醒」与设置图标按钮（响铃中保持可点）；非响铃态状态卡展示光唤醒进行中状态与「回到光唤醒」「停止光唤醒」入口，并透传通知不可用告警的修复入口；响铃态只保留滚动列表首项「正在响铃」卡（状态词颜色随通道分级、通道状态含兜底外放「正在外放」、含贪睡与危险操作）、该响铃闹钟不再在下方列表重复出现、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态无启用闹钟时隐藏状态卡，空列表只留「新建闹钟」主按钮（无 FAB），存储错误由错误卡接管页面（隐藏状态卡、空状态、列表与新建入口，唯一动作是危险「重置数据」+ 二次确认），否则显示状态卡（时间 40sp 琥珀 + 备注）、三行闹钟列表（时间 24sp 文字主色、备注文字主色、第三行重复 · 模式；关闭态整卡 50% 不透明度、底部留白 104dp 清开右下新建按钮）
+// [OUTPUT]: 提供 AlarmListScreen 纯展示组件：顶栏只留标题「独醒」与设置图标按钮（响铃中保持可点）；非响铃态状态卡展示光唤醒进行中状态与「回到光唤醒」「停止光唤醒」入口，并透传通知不可用告警的修复入口；响铃态只保留滚动列表首项「正在响铃」卡（状态词颜色随通道分级、通道状态含兜底外放「正在外放」、含贪睡与危险操作）、该响铃闹钟不再在下方列表重复出现、隐藏睡前状态卡与试跑、隐藏新建按钮、滚动裁切顶部加渐隐；非响铃态无启用闹钟时隐藏状态卡，空列表只留「新建闹钟」主按钮（无 FAB），存储错误由错误卡接管页面（隐藏状态卡、空状态、列表与新建入口，唯一动作是危险「重置数据」+ 二次确认），否则显示状态卡（时间 40sp 琥珀 + 备注）、三行闹钟列表（时间 24sp 文字主色、备注文字主色、第三行重复 · 模式；关闭态整卡 50% 不透明度、底部留白 104dp 清开右下新建按钮）；参数 bottomContentInset 追加到列表末尾内边距（横幅可见时等于横幅高度，响铃列表同时补 88dp）
 // [POS]: ui 包的首页。MainActivity 提供数据与回调；无状态、无存储依赖；事件记录与权限入口位于设置页，仅权限降级提示保留直达回调。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
@@ -62,6 +63,7 @@ fun AlarmListScreen(
     ringingSnoozeRemaining: Int = 0,
     onSnoozeRinging: () -> Unit = {},
     onDisarmRinging: () -> Unit = {},
+    bottomContentInset: Dp = 0.dp,
 ) {
     val ringingHome = ringingAlarm?.let { alarm ->
         RingingHomeUi(
@@ -96,6 +98,7 @@ fun AlarmListScreen(
             actions = actions,
             storageError = storageError,
             ringingHome = ringingHome,
+            bottomContentInset = bottomContentInset,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -110,6 +113,7 @@ private fun HomeContent(
     actions: AlarmListActions,
     storageError: String?,
     ringingHome: RingingHomeUi?,
+    bottomContentInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -123,6 +127,7 @@ private fun HomeContent(
                     alarms = alarms.filterNot { it.id == ringingHome.alarm.id },
                     actions = actions,
                     ringingHome = ringingHome,
+                    bottomContentInset = bottomContentInset,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -149,6 +154,7 @@ private fun HomeContent(
                     AlarmList(
                         alarms = alarms,
                         actions = actions,
+                        bottomContentInset = bottomContentInset,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -171,6 +177,7 @@ private fun RingingHomeList(
     alarms: List<Alarm>,
     actions: AlarmListActions,
     ringingHome: RingingHomeUi,
+    bottomContentInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -188,7 +195,8 @@ private fun RingingHomeList(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = RINGING_LIST_BOTTOM_CLEARANCE,
+                bottom = RINGING_LIST_BOTTOM_CLEARANCE + bottomContentInset +
+                    if (bottomContentInset > 0.dp) RINGING_BANNER_CLEARANCE else 0.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -284,11 +292,17 @@ private fun EmptyAlarms(onAdd: () -> Unit, modifier: Modifier = Modifier) {
 private fun AlarmList(
     alarms: List<Alarm>,
     actions: AlarmListActions,
+    bottomContentInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LIST_BOTTOM_CLEARANCE),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = LIST_BOTTOM_CLEARANCE + bottomContentInset,
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items = alarms, key = { it.id }) { alarm ->
@@ -351,6 +365,7 @@ private fun AlarmRow(
 // 底部留白 = FAB 高度 56dp + Scaffold 下边距 16dp + 额外间距 32dp，滚动到底时最后一张卡片完全高于 FAB。
 private val LIST_BOTTOM_CLEARANCE = 104.dp
 private val RINGING_LIST_BOTTOM_CLEARANCE = 24.dp
+private val RINGING_BANNER_CLEARANCE = 88.dp
 private val RINGING_TOP_FADE_HEIGHT = 16.dp
 private const val ENABLED_ALARM_CARD_ALPHA = 1f
 private const val DISABLED_ALARM_CARD_ALPHA = 0.5f
