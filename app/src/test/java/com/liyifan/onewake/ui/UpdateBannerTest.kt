@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose UI Test、Robolectric、OneWakeTheme、UpdateBanner、update 包 UpdateSnapshot/UpdateStatus/UpdateErrorKind/UpdateReadyMarker 与 formatUpdateBytes
-// [OUTPUT]: 提供更新横幅五态文案、动作回调、左对齐、48dp 热区（取消为次按钮）、下载已下载/总量、失败单行原因收敛为网络/校验/存储与字节格式化测试
+// [OUTPUT]: 提供更新横幅五态文案、动作回调、左对齐、48dp 热区（取消为次按钮）、AVAILABLE 态「稍后」「忽略此版本」关闭动作与回调、下载已下载/总量、失败单行原因收敛为网络/校验/存储与字节格式化测试
 // [POS]: ui 组件测试。验证 10-设计改版规格 §5.8 的更新横幅五态统一与下载/失败展示。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -45,6 +45,8 @@ class UpdateBannerTest {
         onRetry: () -> Unit = {},
         onUseMobile: () -> Unit = {},
         onInstall: () -> Unit = {},
+        onSnooze: () -> Unit = {},
+        onIgnore: () -> Unit = {},
     ) {
         composeRule.setContent {
             OneWakeTheme {
@@ -63,10 +65,55 @@ class UpdateBannerTest {
                         onRetry = onRetry,
                         onUseMobile = onUseMobile,
                         onInstall = onInstall,
+                        onSnooze = onSnooze,
+                        onIgnore = onIgnore,
                     )
                 }
             }
         }
+    }
+
+    @Test
+    fun available_state_exposes_later_and_ignore_close_actions() {
+        var downloads = 0
+        var snoozes = 0
+        var ignores = 0
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            OneWakeTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                ) {
+                    UpdateBanner(
+                        snapshot = UpdateSnapshot(status = UpdateStatus.AVAILABLE, availableVersion = "0.3.0"),
+                        showNotificationGuide = false,
+                        canInstall = false,
+                        onDownload = { downloads++ },
+                        onSnooze = { snoozes++ },
+                        onIgnore = { ignores++ },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("稍后").assertIsDisplayed()
+        composeRule.onNodeWithText("忽略此版本").assertIsDisplayed()
+        val snoozeBounds = composeRule.onNodeWithText("稍后").fetchSemanticsNode().boundsInRoot
+        val ignoreBounds = composeRule.onNodeWithText("忽略此版本").fetchSemanticsNode().boundsInRoot
+        val downloadBounds = composeRule.onNodeWithText("下载").fetchSemanticsNode().boundsInRoot
+        listOf("稍后" to snoozeBounds, "忽略此版本" to ignoreBounds, "下载" to downloadBounds).forEach { (label, bounds) ->
+            assertTrue("$label 热区不足：$bounds", bounds.height >= 48f * density - 1f && bounds.width >= 48f * density - 1f)
+        }
+        composeRule.onNodeWithText("稍后").performClick()
+        composeRule.onNodeWithText("忽略此版本").performClick()
+        composeRule.onNodeWithText("下载").performClick()
+        assertEquals(1, snoozes)
+        assertEquals(1, ignores)
+        assertEquals(1, downloads)
     }
 
     @Test

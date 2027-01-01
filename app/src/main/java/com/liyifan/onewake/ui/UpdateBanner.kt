@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose Foundation/Material3、R.string、update 包 UpdateSnapshot/UpdateStatus、ui 包 UpdateText 与 ui/components 的 OneWakeCard/OneWakeSecondaryButton、ui/theme 语义色
-// [OUTPUT]: 提供 UpdateBanner 全局更新横幅（卡片表面 + 文字主色，失败警戒色、就绪安全色）：发现新版本/下载中（轨道底进度条 + 已下载/总量）/等待 Wi-Fi/更新失败（单行原因）/更新就绪五态，动作全部为次按钮且与标题同左缘（含取消与开启通知），支持未授权通知时显示「开启通知」引导
-// [POS]: ui 包的自动更新全局横幅纯展示组件。MainActivity 在 UpdatePromptPolicy 判定 showBanner 时叠加到所有页面顶部；响铃页位于独立 Activity，不渲染横幅。
+// [OUTPUT]: 提供 UpdateBanner 全局更新横幅（卡片表面 + 文字主色，失败警戒色、就绪安全色；UPDATE_BANNER_TAG）：发现新版本（下载/稍后/忽略此版本三枚次按钮，窄屏自动换行）/下载中（轨道底进度条 + 已下载/总量）/等待 Wi-Fi/更新失败（单行原因）/更新就绪五态，动作全部为次按钮且与标题同左缘（含取消与开启通知），支持未授权通知时显示「开启通知」引导
+// [POS]: ui 包的自动更新全局横幅纯展示组件。MainActivity 在 UpdatePromptPolicy 判定 showBanner 时放入 BottomOverlayHost 底部队列浮层；响铃页位于独立 Activity，不渲染横幅。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
 
@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +45,8 @@ fun UpdateBanner(
     onUseMobile: () -> Unit = {},
     onInstall: () -> Unit = {},
     onEnableNotifications: () -> Unit = {},
+    onSnooze: () -> Unit = {},
+    onIgnore: () -> Unit = {},
 ) {
     if (snapshot.status == UpdateStatus.IDLE) {
         return
@@ -52,7 +57,7 @@ fun UpdateBanner(
         UpdateStatus.READY -> colors.safe
         else -> colors.textPrimary
     }
-    OneWakeCard(modifier = modifier) {
+    OneWakeCard(modifier = modifier.testTag(UPDATE_BANNER_TAG)) {
         Text(
             text = updateBannerTitle(snapshot),
             color = titleColor,
@@ -79,6 +84,8 @@ fun UpdateBanner(
             onRetry = onRetry,
             onUseMobile = onUseMobile,
             onInstall = onInstall,
+            onSnooze = onSnooze,
+            onIgnore = onIgnore,
         )
         if (showNotificationGuide) {
             OneWakeSecondaryButton(
@@ -132,6 +139,7 @@ private fun DownloadProgress(snapshot: UpdateSnapshot) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BannerActions(
     snapshot: UpdateSnapshot,
@@ -141,17 +149,36 @@ private fun BannerActions(
     onRetry: () -> Unit = {},
     onUseMobile: () -> Unit = {},
     onInstall: () -> Unit = {},
+    onSnooze: () -> Unit = {},
+    onIgnore: () -> Unit = {},
 ) {
+    if (snapshot.status == UpdateStatus.AVAILABLE) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ACTION_SPACING),
+            verticalArrangement = Arrangement.spacedBy(ACTION_SPACING),
+        ) {
+            BannerSecondaryAction(
+                text = stringResource(R.string.update_action_download),
+                onClick = onDownload,
+            )
+            BannerSecondaryAction(
+                text = stringResource(R.string.update_action_later),
+                onClick = onSnooze,
+            )
+            BannerSecondaryAction(
+                text = stringResource(R.string.update_action_ignore),
+                onClick = onIgnore,
+            )
+        }
+        return
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(ACTION_SPACING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (snapshot.status) {
-            UpdateStatus.AVAILABLE -> BannerSecondaryAction(
-                text = stringResource(R.string.update_action_download),
-                onClick = onDownload,
-            )
             UpdateStatus.DOWNLOADING -> BannerSecondaryAction(
                 text = stringResource(R.string.update_action_cancel),
                 onClick = onCancelDownload,
@@ -177,7 +204,7 @@ private fun BannerActions(
                     onClick = onInstall,
                 )
             }
-            UpdateStatus.IDLE -> Unit
+            UpdateStatus.AVAILABLE, UpdateStatus.IDLE -> Unit
         }
     }
 }
@@ -187,5 +214,6 @@ private fun BannerSecondaryAction(text: String, onClick: () -> Unit) {
     OneWakeSecondaryButton(text = text, onClick = onClick)
 }
 
+internal const val UPDATE_BANNER_TAG = "onewake_update_banner"
 private val PROGRESS_HEIGHT = 4.dp
 private val ACTION_SPACING = 8.dp
