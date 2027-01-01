@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 core 包 reduce/SessionState/EngineEvent/EngineEffect/SessionRecovery/EngineLogEvent/Alarm/AlarmSchedule/AlarmRepository/SnoozePolicy/SnoozePlan/WakeSessionStore、AlarmOutputController、RouteDetector、NoisyPolicy、AlarmScheduler、NotificationHelper、WakePresentationPolicy/AppForegroundTracker、EventLog、AlarmIntents 与 RingActivity
-// [OUTPUT]: 提供 AlarmRingingService 前台服务：按 alarmId 维护多个并发响铃会话（LinkedHashMap 按开始时间先进先出驱动唯一输出，合并广播全部响铃闹钟 id），收到 T_start/T_deadline 时按 intent 的 alarmId 重新加载闹钟并驱动对应会话，支持 ACTION_SERVICE_RESUME 按持久化会话通道与兜底阶段恢复响铃、ACTION_SERVICE_CONFIRM_ALL 一次确认全部，逐条落地 EngineEffect 且只在驱动会话上启停输出，持久化每条会话的 activeChannel 与首次外放时间戳，按屏幕亮灭 × 前台后台 × 锁屏切换通知与直接拉起，处理路由广播并始终广播响铃状态变化
+// [OUTPUT]: 提供 AlarmRingingService 前台服务：按 alarmId 维护多个并发响铃会话（LinkedHashMap 按开始时间先进先出驱动唯一输出，合并广播全部响铃闹钟 id），收到 T_start/T_deadline 时按 intent 的 alarmId 重新加载闹钟并驱动对应会话，支持 ACTION_SERVICE_RESUME 按持久化会话通道与兜底阶段恢复响铃、ACTION_SERVICE_CONFIRM_ALL 一次确认全部、ACTION_SERVICE_RING_MINIMIZED 记录响铃页最小化并在静默通知附加「我醒了」动作且抑制自动拉起响铃页，逐条落地 EngineEffect 且只在驱动会话上启停输出，持久化每条会话的 activeChannel 与首次外放时间戳，按屏幕亮灭 × 前台后台 × 锁屏切换通知与直接拉起，处理路由广播并始终广播响铃状态变化
 // [POS]: platform 包的响铃执行中心。多闹钟重叠时各会话独立保存引擎状态与兜底截止；A 的 deadline 只作用于 A，确认 A 只结束 A 并把输出切换给下一条会话，全部结束才停止前台服务；首次开始外放时把首次外放时间戳写入 WakeSessionStore 的对应会话，供 RingActivity 计时。所有路径先 startForeground 再停止；前台点亮直接 startActivity 拉起 RingActivity 且通知为 ongoing 静默无动作；后台点亮保留 heads-up 兜底全屏通知；熄屏或锁屏保留 full-screen intent 与「我醒了」动作；无通知权限时直接拉起（R14）；每次输出前重新判定路由；断连立即停声转震动（R15 兜底阶段除外）；确认或关闭后清空该闹钟的贪睡计数。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -77,6 +77,9 @@ class AlarmRingingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         val alarmId = intent?.getStringExtra(AlarmIntents.EXTRA_ALARM_ID)
+        if (action == AlarmIntents.ACTION_SERVICE_RING_MINIMIZED) {
+            return handleRingPageMinimized()
+        }
         val presentationMode = currentPresentationMode()
         val isTrigger = action == AlarmIntents.ACTION_SERVICE_START || action == AlarmIntents.ACTION_SERVICE_DEADLINE
         val triggerAlarm = if (isTrigger && alarmId != null) loadAlarm(alarmId) else null
@@ -104,6 +107,19 @@ class AlarmRingingService : Service() {
         if (sessions.isEmpty()) {
             stopRinging()
         }
+        return START_NOT_STICKY
+    }
+
+    private fun handleRingPageMinimized(): Int {
+        if (sessions.isEmpty()) {
+            if (container.sessionStore.activeRingingSessions().isEmpty()) {
+                container.ringingMinimized = false
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        container.ringingMinimized = true
+        updateDriverNotification()
         return START_NOT_STICKY
     }
 
@@ -154,7 +170,7 @@ class AlarmRingingService : Service() {
 
     private fun ensureConfirmEntry() {
         val current = driver ?: return
-        if (current.state.phase != SessionPhase.RINGING) {
+        if (current.state.phase != SessionPhase.RINGING || container.ringingMinimized) {
             return
         }
         val presentationMode = currentPresentationMode()
@@ -179,6 +195,7 @@ class AlarmRingingService : Service() {
         releaseWakeLock()
         container.notifications.cancelRingingNotification()
         broadcastRingingStopped()
+        container.ringingMinimized = false
         sessions.clear()
         foregroundStarted = false
         super.onDestroy()
@@ -575,6 +592,7 @@ class AlarmRingingService : Service() {
             current.alarm,
             current.state.activeChannel,
             currentPresentationMode(),
+            includeConfirmAction = container.ringingMinimized,
         )
     }
 
@@ -641,6 +659,7 @@ class AlarmRingingService : Service() {
         outputController.stopAll()
         container.notifications.cancelRingingNotification()
         broadcastRingingStopped()
+        container.ringingMinimized = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         foregroundStarted = false
         releaseWakeLock()

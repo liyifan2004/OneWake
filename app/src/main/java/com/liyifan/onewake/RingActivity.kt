@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose 运行时/animation/core/graphicsLayer、OneWakeTheme/OneWakeMotion/rememberReducedMotion、RingingScreen/RingingAlarmSummary、LightWakeScreen、core 包 Alarm/OutputChannel/LightRamp/SnoozePolicy/LightWakeSession/StorageException、AlarmIntents、LightWakeEvents、LightWakeController（appContainer().lightWake）、LightWakeBrightness、AlarmRepository 与 WakeSessionStore
-// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，创建与复用 Intent 时调用 setShowWhenLocked(true) 与 setTurnScreenOn(true)；响铃页在全部输出通道展示期间持有窗口 FLAG_KEEP_SCREEN_ON，确认、贪睡、停用或离开页面后移除；onNewIntent 完整重置全部会话状态后重新校验；按 WakeSessionStore 全部响铃会话合并展示（最早开始为主闹钟，额外闹钟列出并提供长按 1 秒「全部确认」，逐个确认主闹钟后自动切到下一条）；光唤醒页以持久化 LightWakeSession 为真源，T_start 加宽限期后仍未进入响铃自动写超时事件并退出，监听闹钟变化广播与 onResume 重新校验，闹钟被停用/删除立即退出；兜底外放秒数读取服务层记录的首次外放时间戳；窗口亮度渐升到 1.0
+// [OUTPUT]: 提供 RingActivity：锁屏可见的响铃与光唤醒宿主，创建与复用 Intent 时调用 setShowWhenLocked(true) 与 setTurnScreenOn(true)；响铃页在全部输出通道展示期间持有窗口 FLAG_KEEP_SCREEN_ON，确认、贪睡、停用或离开页面后移除；响铃页系统返回最小化到首页并保留后台响铃（通知服务最小化以附加「我醒了」动作且不再自动拉起）；onNewIntent 完整重置全部会话状态后重新校验；按 WakeSessionStore 全部响铃会话合并展示（最早开始为主闹钟，额外闹钟列出并提供长按 1 秒「全部确认」，逐个确认主闹钟后自动切到下一条）；光唤醒页以持久化 LightWakeSession 为真源，T_start 加宽限期后仍未进入响铃自动写超时事件并退出，监听闹钟变化广播与 onResume 重新校验，闹钟被停用/删除立即退出；兜底外放秒数读取服务层记录的首次外放时间戳；窗口亮度渐升到 1.0
 // [POS]: app 模块的响铃与光唤醒页宿主。光唤醒自动拉起只发生在 AlarmTriggerReceiver 收到触发广播的那一刻一次；用户离开页面后不再自动跳回；通知与会话生命周期归 LightWakeController，本 Activity 只观察会话与闹钟真源并渲染；响铃由服务前台点亮直拉、广播后台点亮直拉或熄屏/锁屏 full-screen intent 拉起；多闹钟状态按 alarmId 隔离，页面不持有音频状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -277,6 +277,7 @@ class RingActivity : ComponentActivity() {
 
     @Composable
     private fun RingingPage() {
+        BackHandler { minimizeToHome() }
         val currentAlarm = alarm
         val additional = ringingEntries.drop(1).map { entry ->
             RingingAlarmSummary(entry.alarm, entry.channel)
@@ -696,6 +697,19 @@ class RingActivity : ComponentActivity() {
     private fun confirmAllRinging() {
         releaseKeepScreenOn(window)
         startService(AlarmIntents.ringingServiceIntent(this, AlarmIntents.ACTION_SERVICE_CONFIRM_ALL))
+        finish()
+    }
+
+    private fun minimizeToHome() {
+        if (isFinishing) {
+            return
+        }
+        releaseKeepScreenOn(window)
+        appContainer().ringingMinimized = true
+        startActivity(AlarmIntents.homeActivityIntent(this))
+        if (alarmId.isNotBlank()) {
+            startService(AlarmIntents.ringingServiceIntent(this, AlarmIntents.ACTION_SERVICE_RING_MINIMIZED, alarmId))
+        }
         finish()
     }
 

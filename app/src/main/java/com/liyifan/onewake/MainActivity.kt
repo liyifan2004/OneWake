@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、BottomOverlayHost、LightWakeStatusBar、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、LightWakeController/LightWakeEvents/LightWakeBrightness、NotificationPermissionState 的 readNotificationPermissionStatus/PermissionRequestMemory/notificationSettingsIntent/appDetailsIntent、core 规则 LightRamp、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：启动与 onResume 经 RingingSessionRecovery 校验响铃会话时效并对时效内会话发送 ACTION_SERVICE_RESUME 真正恢复响铃；Compose 根界面与首页/编辑页/权限引导页/事件记录页/设置页/试跑页切换（底部浮层队列与 bottomContentInset、光唤醒页内状态条）；首页多闹钟合并响铃卡（附加响铃闹钟列表与全部确认）与单个确认/贪睡/停用；响铃动作后立即刷新查询并在无活动会话时清除界面；闹钟增删改与重置时广播 ACTION_ALARMS_CHANGED 通知光唤醒页重新校验；按光唤醒会话在窗口渐升亮度与恢复；五项权限状态与通知修复入口；自动更新前台检查/横幅/就绪弹层/返回续装
+// [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、BottomOverlayHost、LightWakeStatusBar、RingingStatusBar、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、LightWakeController/LightWakeEvents/LightWakeBrightness、NotificationPermissionState 的 readNotificationPermissionStatus/PermissionRequestMemory/notificationSettingsIntent/appDetailsIntent、core 规则 LightRamp、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
+// [OUTPUT]: 提供 MainActivity：启动与 onResume 经 RingingSessionRecovery 校验响铃会话时效并对时效内会话发送 ACTION_SERVICE_RESUME 真正恢复响铃；onNewIntent 收到 EXTRA_NAVIGATE_HOME 时从任意页面回到首页（响铃页最小化落点）；Compose 根界面与首页/编辑页/权限引导页/事件记录页/设置页/试跑页切换（底部浮层队列与 bottomContentInset、光唤醒页内状态条与响铃页内状态条 RingingStatusBar）；首页多闹钟合并响铃卡（附加响铃闹钟列表与全部确认）与单个确认/贪睡/停用；响铃动作后立即刷新查询并在无活动会话时清除界面；闹钟增删改与重置时广播 ACTION_ALARMS_CHANGED 通知光唤醒页重新校验；按光唤醒会话在窗口渐升亮度与恢复；五项权限状态与通知修复入口；自动更新前台检查/横幅/就绪弹层/返回续装
 // [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；响铃中与输出通道只读 WakeSessionStore 的 activeRingingSessions（activeChannel 为唯一真源，缺失按未知保守呈现，最早开始会话为主闹钟）；光唤醒会话由 LightWakeController 的 StateFlow 驱动，首页、设置、编辑均不触发重新拉起；首页进入、onResume、闹钟变化与路由/响铃广播触发 refreshTick 重新查询并重排调度；过期会话在首页渲染前被丢弃并写 SESSION_EXPIRED 事件。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -82,6 +82,7 @@ import com.liyifan.onewake.ui.NotificationBlocked
 import com.liyifan.onewake.ui.PermissionGuideItem
 import com.liyifan.onewake.ui.PermissionGuideScreen
 import com.liyifan.onewake.ui.RingingAlarmSummary
+import com.liyifan.onewake.ui.RingingStatusBar
 import com.liyifan.onewake.ui.SettingsScreen
 import com.liyifan.onewake.ui.UpdateBanner
 import com.liyifan.onewake.ui.UpdateReadyDialog
@@ -159,6 +160,15 @@ class MainActivity : ComponentActivity() {
         reconcileRingingSessions(resumeServices = true)
         refreshTick++
         appContainer().updateManager.onAppForeground()
+    }
+
+    public override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // MainActivity 不读取 getIntent，回首页动作只消费本 Intent 的 EXTRA_NAVIGATE_HOME。
+        if (intent.getBooleanExtra(AlarmIntents.EXTRA_NAVIGATE_HOME, false)) {
+            store.navigate(AppScreen.Home)
+            refreshTick++
+        }
     }
 
     override fun onDestroy() {
@@ -371,7 +381,7 @@ private fun AppScreen.backTarget(): AppScreen = when (this) {
     else -> AppScreen.Home
 }
 
-private fun AppScreen.showsLightWakeStatusBar(): Boolean = when (this) {
+private fun AppScreen.showsInPageStatusBar(): Boolean = when (this) {
     AppScreen.Settings, is AppScreen.Edit, is AppScreen.Permissions, is AppScreen.Events -> true
     else -> false
 }
@@ -646,7 +656,14 @@ private fun OneWakeRoot(
         bottomContentInset = updateBannerInset.inset,
     )
 
-    val lightWakeBarActive = home.lightWake?.takeIf { store.screen.showsLightWakeStatusBar() }
+    val inPageStatusBar = store.screen.showsInPageStatusBar()
+    val lightWakeBarActive = home.lightWake?.takeIf { inPageStatusBar }
+    val ringingBar = home.ringingAlarm?.takeIf { inPageStatusBar }?.let { alarm ->
+        RingingBarState(
+            channel = home.ringingChannel,
+            onConfirm = { callbacks.ringing.onConfirm(alarm) },
+        )
+    }
     val bottomClearance = if (store.screen == AppScreen.Home) HOME_FAB_CLEARANCE else 0.dp
     Box(modifier = Modifier.fillMaxSize()) {
         OneWakePageTransition(
@@ -666,9 +683,15 @@ private fun OneWakeRoot(
             bottomClearance = bottomClearance,
             onEnableNotifications = callbacks.permission.requestNotification,
             onBannerHeightChanged = updateBannerInset.onHeightChanged,
+            ringingBar = ringingBar,
         )
     }
 }
+
+private data class RingingBarState(
+    val channel: OutputChannel,
+    val onConfirm: () -> Unit,
+)
 
 private data class UpdateBannerInset(
     val inset: Dp,
@@ -693,6 +716,7 @@ private fun BoxScope.AppOverlays(
     bottomClearance: Dp = 0.dp,
     onEnableNotifications: () -> Unit,
     onBannerHeightChanged: (Int) -> Unit = {},
+    ringingBar: RingingBarState? = null,
 ) {
     BottomOverlayHost(
         modifier = Modifier.align(Alignment.BottomCenter),
@@ -706,6 +730,12 @@ private fun BoxScope.AppOverlays(
                         container.lightWake.stop(session.alarmId, LightWakeEvents.END_STOPPED)
                     }
                 },
+            )
+        }
+        if (ringingBar != null) {
+            RingingStatusBar(
+                channel = ringingBar.channel,
+                onConfirmed = ringingBar.onConfirm,
             )
         }
         UpdateBannerHost(
