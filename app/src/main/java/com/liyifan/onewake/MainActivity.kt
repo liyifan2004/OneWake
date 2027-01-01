@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、LightWakeController/LightWakeEvents/LightWakeBrightness、core 规则 LightRamp、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；横幅 250ms 上滑淡入淡出），负责实时路由与响铃状态刷新（首页正在响铃卡、光唤醒进行中状态卡与「回到光唤醒」「停止光唤醒」入口）、按光唤醒会话在 MainActivity 窗口持续渐升亮度（离开光唤醒页后仍继续）与恢复、闹钟增删改时通知 LightWakeController 停止或重算光唤醒、闹钟持久化、损坏重置、调度、五项权限状态与必需项缺失计数（不含可选蓝牙）与系统设置跳转、设置页权限/事件直达与 GitHub 来源用系统浏览器 ACTION_VIEW 打开、自动更新前台检查/全局横幅/就绪弹层/返回续装
+// [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、BottomOverlayHost、LightWakeStatusBar、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、LightWakeController/LightWakeEvents/LightWakeBrightness、NotificationPermissionState 的 readNotificationPermissionStatus/PermissionRequestMemory/notificationSettingsIntent/appDetailsIntent、core 规则 LightRamp、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
+// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；底部浮层队列 BottomOverlayHost 承载更新横幅 250ms 上滑淡入淡出与设置/编辑页光唤醒页内状态条，首页为右下新建按钮预留 88dp 底部避让且浮层不引起页面重排），负责实时路由与响铃状态刷新（首页正在响铃卡、光唤醒进行中状态卡与「回到光唤醒」「停止光唤醒」入口）、按光唤醒会话在 MainActivity 窗口持续渐升亮度（离开光唤醒页后仍继续）与恢复、闹钟增删改时通知 LightWakeController 停止或重算光唤醒、闹钟持久化、损坏重置、调度、五项权限状态与必需项缺失计数（不含可选蓝牙；通知同时检查运行时权限、系统通知总开关与闹钟响铃渠道，系统关闭时权限页文案为「系统通知已关闭」、首页显示告警与修复入口）、去设置回退（通知不可运行时请求或永久拒绝直达应用通知设置，运行时被拒回调立即打开通知设置，蓝牙永久拒绝回退应用详情）、设置页权限/事件直达与 GitHub 来源用系统浏览器 ACTION_VIEW 打开、自动更新前台检查/底部队列横幅（含 AVAILABLE 稍后/忽略）/就绪弹层/返回续装
 // [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；响铃中与输出通道只读 WakeSessionStore（activeChannel 为唯一真源，缺失按未知保守呈现）；光唤醒会话由 LightWakeController 的 StateFlow 驱动，首页、设置、编辑均不触发重新拉起；首页进入、onResume 与路由/响铃广播仅触发 refreshTick 重新查询并重排调度。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
@@ -26,8 +26,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -56,9 +55,17 @@ import com.liyifan.onewake.core.storage.StorageException
 import com.liyifan.onewake.platform.AlarmIntents
 import com.liyifan.onewake.platform.AlarmRingingService
 import com.liyifan.onewake.platform.LightWakeEvents
+import com.liyifan.onewake.platform.NotificationPermissionStatus
+import com.liyifan.onewake.platform.NotificationPermissionStatus.GRANTED
+import com.liyifan.onewake.platform.NotificationPermissionStatus.RINGING_CHANNEL_DISABLED
+import com.liyifan.onewake.platform.NotificationPermissionStatus.SYSTEM_DISABLED
+import com.liyifan.onewake.platform.PermissionRequestMemory
+import com.liyifan.onewake.platform.appDetailsIntent
 import com.liyifan.onewake.platform.applyWindowBrightness
 import com.liyifan.onewake.platform.keepScreenOn
+import com.liyifan.onewake.platform.notificationSettingsIntent
 import com.liyifan.onewake.platform.readCurrentScreenBrightness
+import com.liyifan.onewake.platform.readNotificationPermissionStatus
 import com.liyifan.onewake.platform.releaseKeepScreenOn
 import com.liyifan.onewake.platform.restoreWindowBrightness
 import com.liyifan.onewake.platform.windowBrightnessFor
@@ -66,8 +73,11 @@ import com.liyifan.onewake.ui.AlarmEditScreen
 import com.liyifan.onewake.ui.AlarmListActions
 import com.liyifan.onewake.ui.AlarmListScreen
 import com.liyifan.onewake.ui.BedtimeStatusUi
+import com.liyifan.onewake.ui.BottomOverlayHost
 import com.liyifan.onewake.ui.EventLogScreen
 import com.liyifan.onewake.ui.LightWakeActiveUi
+import com.liyifan.onewake.ui.LightWakeStatusBar
+import com.liyifan.onewake.ui.NotificationBlocked
 import com.liyifan.onewake.ui.PermissionGuideItem
 import com.liyifan.onewake.ui.PermissionGuideScreen
 import com.liyifan.onewake.ui.SettingsScreen
@@ -92,6 +102,7 @@ import kotlinx.coroutines.isActive
 class MainActivity : ComponentActivity() {
     private var refreshTick by mutableIntStateOf(0)
     private var routeReceiverRegistered = false
+    private val permissionMemory by lazy { PermissionRequestMemory(applicationContext) }
     private val store: OneWakeViewModel by lazy {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -156,6 +167,9 @@ class MainActivity : ComponentActivity() {
     @Deprecated("兼容旧版权限回调；Activity Result API 迁移在后续卡片处理")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CODE_NOTIFICATIONS && !isPermissionGranted(Manifest.permission.POST_NOTIFICATIONS)) {
+            openNotificationSettings()
+        }
         refreshTick++
     }
 
@@ -206,17 +220,23 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !isPermissionGranted(Manifest.permission.POST_NOTIFICATIONS)
         ) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                REQUEST_CODE_NOTIFICATIONS,
-            )
-        } else {
-            openSettings {
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            val canRequestRuntime = !permissionMemory.hasRequested(Manifest.permission.POST_NOTIFICATIONS) ||
+                ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.POST_NOTIFICATIONS)
+            if (canRequestRuntime) {
+                permissionMemory.markRequested(Manifest.permission.POST_NOTIFICATIONS)
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    REQUEST_CODE_NOTIFICATIONS,
+                )
+                return
             }
         }
+        openNotificationSettings()
+    }
+
+    private fun openNotificationSettings() {
+        openSettings { notificationSettingsIntent(this) }
     }
 
     private fun openFullScreenIntentSettings() {
@@ -231,14 +251,19 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !isPermissionGranted(Manifest.permission.BLUETOOTH_CONNECT)
         ) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.BLUETOOTH_CONNECT),
-                REQUEST_CODE_BLUETOOTH,
-            )
-        } else {
-            openAppDetails()
+            val canRequestRuntime = !permissionMemory.hasRequested(Manifest.permission.BLUETOOTH_CONNECT) ||
+                ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.BLUETOOTH_CONNECT)
+            if (canRequestRuntime) {
+                permissionMemory.markRequested(Manifest.permission.BLUETOOTH_CONNECT)
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.BLUETOOTH_CONNECT),
+                    REQUEST_CODE_BLUETOOTH,
+                )
+                return
+            }
         }
+        openAppDetails()
     }
 
     private fun openBatteryOptimizationSettings() {
@@ -246,7 +271,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openAppDetails() {
-        openSettings { Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()) }
+        openSettings { appDetailsIntent(this) }
     }
 
     private fun openSettings(intentFactory: () -> Intent) {
@@ -273,8 +298,8 @@ class MainActivity : ComponentActivity() {
     private fun isPermissionGranted(permission: String): Boolean = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
     companion object {
-        private const val REQUEST_CODE_NOTIFICATIONS = 100
-        private const val REQUEST_CODE_BLUETOOTH = 101
+        internal const val REQUEST_CODE_NOTIFICATIONS = 100
+        internal const val REQUEST_CODE_BLUETOOTH = 101
     }
 }
 
@@ -422,6 +447,7 @@ private data class HomeUi(
     val exactAlarmDegraded: Boolean,
     val lightWakeSession: LightWakeSession?,
     val lightWake: LightWakeActiveUi?,
+    val notificationBlocked: NotificationBlocked?,
 )
 
 private data class UpdateOverlayState(
@@ -481,6 +507,7 @@ private fun rememberHomeUi(
             )
         }
     }
+    val notificationBlocked = rememberNotificationBlocked(refreshTick, context)
     return HomeUi(
         nextAlarm = nextAlarm,
         ringingAlarm = ringingAlarm,
@@ -492,7 +519,19 @@ private fun rememberHomeUi(
         exactAlarmDegraded = exactAlarmDegraded,
         lightWakeSession = lightWakeSession,
         lightWake = lightWake,
+        notificationBlocked = notificationBlocked,
     )
+}
+
+@Composable
+private fun rememberNotificationBlocked(refreshTick: Int, context: Context): NotificationBlocked? = remember(refreshTick) {
+    notificationBlockedFor(readNotificationPermissionStatus(context))
+}
+
+private fun notificationBlockedFor(status: NotificationPermissionStatus): NotificationBlocked? = when (status) {
+    GRANTED -> null
+    NotificationPermissionStatus.RUNTIME_DENIED -> NotificationBlocked.PERMISSION_MISSING
+    SYSTEM_DISABLED, RINGING_CHANNEL_DISABLED -> NotificationBlocked.SYSTEM_DISABLED
 }
 
 @Composable
@@ -563,6 +602,10 @@ private fun OneWakeRoot(
         context = context,
     )
 
+    val lightWakeBarActive = home.lightWake?.takeIf {
+        store.screen == AppScreen.Settings || store.screen is AppScreen.Edit
+    }
+    val bottomClearance = if (store.screen == AppScreen.Home) HOME_FAB_CLEARANCE else 0.dp
     Box(modifier = Modifier.fillMaxSize()) {
         OneWakePageTransition(
             targetState = store.screen,
@@ -573,12 +616,47 @@ private fun OneWakeRoot(
         ) { current ->
             AppScreenContent(screen = current, ui = screenUi)
         }
-        UpdateOverlay(
+        AppOverlays(
             container = container,
             updateUi = updateUi,
+            lightWakeBarActive = lightWakeBarActive,
+            lightWakeSession = home.lightWakeSession,
+            bottomClearance = bottomClearance,
             onEnableNotifications = callbacks.permission.requestNotification,
         )
     }
+}
+
+@Composable
+private fun BoxScope.AppOverlays(
+    container: AppContainer,
+    updateUi: UpdateOverlayState,
+    lightWakeBarActive: LightWakeActiveUi?,
+    lightWakeSession: LightWakeSession?,
+    bottomClearance: Dp = 0.dp,
+    onEnableNotifications: () -> Unit,
+) {
+    BottomOverlayHost(
+        modifier = Modifier.align(Alignment.BottomCenter),
+        bottomClearance = bottomClearance,
+    ) {
+        if (lightWakeBarActive != null) {
+            LightWakeStatusBar(
+                active = lightWakeBarActive,
+                onStopLightWake = {
+                    lightWakeSession?.let { session ->
+                        container.lightWake.stop(session.alarmId, LightWakeEvents.END_STOPPED)
+                    }
+                },
+            )
+        }
+        UpdateBannerHost(
+            container = container,
+            updateUi = updateUi,
+            onEnableNotifications = onEnableNotifications,
+        )
+    }
+    UpdateReadyDialogHost(container = container, updateUi = updateUi)
 }
 
 @Composable
@@ -627,6 +705,7 @@ private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
                 exactAlarmDegraded = home.exactAlarmDegraded,
                 headphoneDeviceName = home.headphoneDeviceName,
                 lightWakeActive = home.lightWake,
+                notificationBlocked = home.notificationBlocked,
             ),
             storageError = store.storageError,
             ringingAlarm = home.ringingAlarm,
@@ -713,23 +792,22 @@ private fun homeActions(
             container.lightWake.stop(session.alarmId, LightWakeEvents.END_STOPPED)
         }
     },
+    onOpenNotificationSettings = { openNotificationSettingsSafely(context) },
 )
 
 @Composable
-private fun BoxScope.UpdateOverlay(
+private fun UpdateBannerHost(
     container: AppContainer,
     updateUi: UpdateOverlayState,
     onEnableNotifications: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val reducedMotion = rememberReducedMotion()
     AnimatedVisibility(
         visible = updateUi.decision.showBanner,
         enter = bannerEnterTransition(reducedMotion),
         exit = bannerExitTransition(reducedMotion),
-        modifier = Modifier
-            .align(Alignment.TopCenter)
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier,
     ) {
         UpdateBanner(
             snapshot = updateUi.snapshot,
@@ -741,8 +819,14 @@ private fun BoxScope.UpdateOverlay(
             onUseMobile = { container.updateManager.confirmMeteredDownload() },
             onInstall = { container.updateManager.startInstall() },
             onEnableNotifications = onEnableNotifications,
+            onSnooze = { container.updateManager.snooze() },
+            onIgnore = { container.updateManager.ignoreVersion() },
         )
     }
+}
+
+@Composable
+private fun UpdateReadyDialogHost(container: AppContainer, updateUi: UpdateOverlayState) {
     if (updateUi.decision.showReadyDialog) {
         val readyVersion = updateUi.snapshot.ready?.versionName ?: updateUi.snapshot.availableVersion.orEmpty()
         UpdateReadyDialog(
@@ -752,6 +836,18 @@ private fun BoxScope.UpdateOverlay(
             onSnooze = { container.updateManager.snooze() },
             onIgnore = { container.updateManager.ignoreVersion() },
         )
+    }
+}
+
+private fun openNotificationSettingsSafely(context: Context) {
+    try {
+        context.startActivity(notificationSettingsIntent(context))
+    } catch (_: ActivityNotFoundException) {
+        try {
+            context.startActivity(appDetailsIntent(context))
+        } catch (_: ActivityNotFoundException) {
+            // 设备无系统设置入口时停留在当前页。
+        }
     }
 }
 
@@ -804,11 +900,14 @@ private fun currentAlarmVolumePercent(context: Context): Int {
 
 private data class PermissionState(
     val exactAlarm: Boolean,
-    val notification: Boolean,
+    val notificationStatus: NotificationPermissionStatus,
     val fullScreen: Boolean,
     val bluetooth: Boolean,
     val battery: Boolean,
 ) {
+    val notification: Boolean
+        get() = notificationStatus == GRANTED
+
     val missingCount: Int
         get() = listOf(exactAlarm, notification, fullScreen, battery).count { !it }
 }
@@ -821,7 +920,7 @@ private fun rememberPermissionState(
 ): PermissionState = remember(refreshTick) {
     PermissionState(
         exactAlarm = container.scheduler.canScheduleExactAlarms(),
-        notification = isNotificationGranted(context),
+        notificationStatus = readNotificationPermissionStatus(context),
         fullScreen = isFullScreenIntentGranted(context),
         bluetooth = isBluetoothGranted(context),
         battery = isIgnoringBatteryOptimizations(context),
@@ -831,6 +930,10 @@ private fun rememberPermissionState(
 @Composable
 private fun buildPermissionItems(state: PermissionState): List<PermissionGuideItem> {
     val actionLabel = stringResource(R.string.permission_open_settings)
+    val notificationDescription = when (state.notificationStatus) {
+        SYSTEM_DISABLED, RINGING_CHANNEL_DISABLED -> stringResource(R.string.permission_notification_desc_system_off)
+        else -> stringResource(R.string.permission_notification_desc)
+    }
     return listOf(
         PermissionGuideItem(
             title = stringResource(R.string.permission_exact_title),
@@ -841,7 +944,7 @@ private fun buildPermissionItems(state: PermissionState): List<PermissionGuideIt
         ),
         PermissionGuideItem(
             title = stringResource(R.string.permission_notification_title),
-            description = stringResource(R.string.permission_notification_desc),
+            description = notificationDescription,
             granted = state.notification,
             actionLabel = actionLabel,
             required = true,
@@ -880,10 +983,6 @@ private fun handlePermissionAction(index: Int, callbacks: PermissionCallbacks) {
     }
 }
 
-private fun isNotificationGranted(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-    PackageManager.PERMISSION_GRANTED
-
 private fun isFullScreenIntentGranted(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         return true
@@ -909,3 +1008,4 @@ private const val PERMISSION_INDEX_BLUETOOTH = 4
 private const val PERCENT_MAX = 100
 private const val STATUS_TICK_MILLIS = 1_000L
 private const val BRIGHTNESS_REFRESH_MILLIS = 100L
+private val HOME_FAB_CLEARANCE = 88.dp
