@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 engine 包 SessionRecovery/reduce/SessionState/EngineEvent/EngineEffect、model 包与 testutil 夹具
-// [OUTPUT]: 提供 R12 进程被杀后收到 Deadline 的恢复判定与兜底输出测试
-// [POS]: engine 包会话恢复测试。验证恢复出的 RINGING 状态经 Deadline 按闹钟模式升级扬声器或忽略。
+// [OUTPUT]: 提供 R12 进程被杀后收到 Deadline 的恢复判定与兜底输出测试，以及会话时效 expiryReason/isExpired（兜底宽限 5 分钟、无兜底最长 60 分钟、缺失/停用立即过期）与恢复通道测试
+// [POS]: engine 包会话恢复测试。验证恢复出的 RINGING 状态经 Deadline 按闹钟模式升级扬声器或忽略，并锁定会话过期边界。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.engine
 

@@ -41,12 +41,6 @@ class WakeSessionStore(
 
     fun activeRingingSessions(): List<RingingSession> = synchronized(lock) { load().ringingSessions }
 
-    fun activeRingingSession(): RingingSession? = synchronized(lock) { load().ringingSessions.firstOrNull() }
-
-    fun ringingSession(alarmId: String): RingingSession? = synchronized(lock) {
-        load().ringingSessions.firstOrNull { it.alarmId == alarmId }
-    }
-
     fun startRingingSession(
         alarmId: String,
         startAtMillis: Long,
@@ -186,3 +180,5 @@ class WakeSessionStore(
         }
     }
 }
+
+fun WakeSessionStore.activeRingingSession(): RingingSession? = activeRingingSessions().firstOrNull()

@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 rules 包 LightRamp 与 JUnit
-// [OUTPUT]: 提供光唤醒亮度曲线测试：起点 0、3 秒 8%、缓入单调、边界 1、超界截断、L=0 与短总时长，以及剩余分钟向上取整与窗口亮度从当前值渐升到 1.0 的映射测试
-// [POS]: core 规则测试。锁定 LightRamp.progress 的分段曲线与端点行为。
+// [OUTPUT]: 提供光唤醒亮度曲线测试：起点 0、3 秒 8%、缓入单调、边界 1、超界截断、L=0 与短总时长，剩余分钟向上取整、窗口亮度渐升与宽限期超时终点映射测试
+// [POS]: core 规则测试。锁定 LightRamp.progress 分段曲线、端点行为与 ringTimeoutAtMillis/isRingTimedOut 宽限终点。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.rules
 

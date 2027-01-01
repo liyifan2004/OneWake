@@ -52,6 +52,5 @@ object SessionRecovery {
         return if (nowMillis > expiresAt) EXPIRED_MAX_DURATION else null
     }
 
-    fun isExpired(alarm: Alarm?, startAtMillis: Long, nowMillis: Long): Boolean =
-        expiryReason(alarm, startAtMillis, nowMillis) != null
+    fun isExpired(alarm: Alarm?, startAtMillis: Long, nowMillis: Long): Boolean = expiryReason(alarm, startAtMillis, nowMillis) != null
 }

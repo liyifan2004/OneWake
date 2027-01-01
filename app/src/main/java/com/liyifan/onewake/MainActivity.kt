@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Compose UI/Material3/animation、AlarmListScreen、AlarmEditScreen、PermissionGuideScreen、EventLogScreen、SettingsScreen、UpdateBanner、UpdateReadyDialog、BottomOverlayHost、LightWakeStatusBar、UpdatePromptPolicy/UpdateNotificationPolicy/UpdateAppInfo、TrialRoute、appContainer()、RouteDetector、AlarmScheduler、EventLog、AlarmIntents、AlarmRingingService、LightWakeController/LightWakeEvents/LightWakeBrightness、NotificationPermissionState 的 readNotificationPermissionStatus/PermissionRequestMemory/notificationSettingsIntent/appDetailsIntent、core 规则 LightRamp、ui/theme 的 OneWakePageTransition/banner 过渡与 Android 权限/设置 Intent
-// [OUTPUT]: 提供 MainActivity：Compose 根界面与首页/编辑页/权限引导页（来源可为首页或设置页）/事件记录页（含清空记录，来源可为首页或设置页）/设置页/试跑页切换（300ms 滑动转场按层级前进或反向；底部浮层队列 BottomOverlayHost 承载更新横幅 250ms 上滑淡入淡出与设置/编辑/权限/事件页光唤醒页内状态条，测量横幅高度作为首页/编辑/设置/权限/事件页滚动内容的 bottomContentInset（仅追加末尾内边距，不重排可见内容），首页为右下新建按钮预留 88dp 底部避让且浮层不引起页面重排），负责实时路由与响铃状态刷新（首页正在响铃卡、光唤醒进行中状态卡与「回到光唤醒」「停止光唤醒」入口）、按光唤醒会话在 MainActivity 窗口持续渐升亮度（离开光唤醒页后仍继续）与恢复、闹钟增删改时通知 LightWakeController 停止或重算光唤醒、闹钟持久化、损坏重置、调度、五项权限状态与必需项缺失计数（不含可选蓝牙；通知同时检查运行时权限、系统通知总开关与闹钟响铃渠道，系统关闭时权限页文案为「系统通知已关闭」、首页显示告警与修复入口）、去设置回退（通知不可运行时请求或永久拒绝直达应用通知设置，运行时被拒回调立即打开通知设置，蓝牙永久拒绝回退应用详情）、设置页权限/事件直达与 GitHub 来源用系统浏览器 ACTION_VIEW 打开、自动更新前台检查/底部队列横幅（含 AVAILABLE 稍后/忽略）/就绪弹层/返回续装
-// [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；响铃中与输出通道只读 WakeSessionStore（activeChannel 为唯一真源，缺失按未知保守呈现）；光唤醒会话由 LightWakeController 的 StateFlow 驱动，首页、设置、编辑均不触发重新拉起；首页进入、onResume 与路由/响铃广播仅触发 refreshTick 重新查询并重排调度。
+// [OUTPUT]: 提供 MainActivity：启动与 onResume 经 RingingSessionRecovery 校验响铃会话时效并对时效内会话发送 ACTION_SERVICE_RESUME 真正恢复响铃；Compose 根界面与首页/编辑页/权限引导页/事件记录页/设置页/试跑页切换（底部浮层队列与 bottomContentInset、光唤醒页内状态条）；首页多闹钟合并响铃卡（附加响铃闹钟列表与全部确认）与单个确认/贪睡/停用；响铃动作后立即刷新查询并在无活动会话时清除界面；闹钟增删改与重置时广播 ACTION_ALARMS_CHANGED 通知光唤醒页重新校验；按光唤醒会话在窗口渐升亮度与恢复；五项权限状态与通知修复入口；自动更新前台检查/横幅/就绪弹层/返回续装
+// [POS]: app 模块的入口 Activity。当前页面与闹钟列表由 OneWakeViewModel 持有（配置变更不丢失）；响铃中与输出通道只读 WakeSessionStore 的 activeRingingSessions（activeChannel 为唯一真源，缺失按未知保守呈现，最早开始会话为主闹钟）；光唤醒会话由 LightWakeController 的 StateFlow 驱动，首页、设置、编辑均不触发重新拉起；首页进入、onResume、闹钟变化与路由/响铃广播触发 refreshTick 重新查询并重排调度；过期会话在首页渲染前被丢弃并写 SESSION_EXPIRED 事件。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake
 
@@ -55,7 +55,6 @@ import com.liyifan.onewake.core.storage.LightWakeSession
 import com.liyifan.onewake.core.storage.RecordedEvent
 import com.liyifan.onewake.core.storage.StorageException
 import com.liyifan.onewake.platform.AlarmIntents
-import com.liyifan.onewake.platform.AlarmRingingService
 import com.liyifan.onewake.platform.LightWakeEvents
 import com.liyifan.onewake.platform.NotificationPermissionStatus
 import com.liyifan.onewake.platform.NotificationPermissionStatus.GRANTED
@@ -82,6 +81,7 @@ import com.liyifan.onewake.ui.LightWakeStatusBar
 import com.liyifan.onewake.ui.NotificationBlocked
 import com.liyifan.onewake.ui.PermissionGuideItem
 import com.liyifan.onewake.ui.PermissionGuideScreen
+import com.liyifan.onewake.ui.RingingAlarmSummary
 import com.liyifan.onewake.ui.SettingsScreen
 import com.liyifan.onewake.ui.UpdateBanner
 import com.liyifan.onewake.ui.UpdateReadyDialog
@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         registerRouteReceiver()
+        reconcileRingingSessions(resumeServices = false)
         val permissionCallbacks = PermissionCallbacks(
             openExactAlarm = ::openExactAlarmSettings,
             requestNotification = ::requestNotificationPermission,
@@ -134,6 +135,7 @@ class MainActivity : ComponentActivity() {
             onConfirm = ::confirmRingingAlarm,
             onSnooze = ::snoozeRingingAlarm,
             onDisarm = ::disarmRingingAlarm,
+            onConfirmAll = ::confirmAllRinging,
         )
         setContent {
             OneWakeTheme {
@@ -154,6 +156,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        reconcileRingingSessions(resumeServices = true)
         refreshTick++
         appContainer().updateManager.onAppForeground()
     }
@@ -175,6 +178,21 @@ class MainActivity : ComponentActivity() {
         refreshTick++
     }
 
+    private fun reconcileRingingSessions(resumeServices: Boolean) {
+        val activeSessions = appContainer().ringingRecovery.reconcile().activeSessions
+        if (!resumeServices) {
+            return
+        }
+        activeSessions.forEach { session ->
+            val resumeIntent = AlarmIntents.ringingServiceIntent(
+                this,
+                AlarmIntents.ACTION_SERVICE_RESUME,
+                session.alarmId,
+            )
+            ContextCompat.startForegroundService(this, resumeIntent)
+        }
+    }
+
     private fun confirmRingingAlarm(alarm: Alarm) {
         sendRingingServiceAction(AlarmIntents.ACTION_SERVICE_CONFIRM, alarm)
     }
@@ -187,12 +205,15 @@ class MainActivity : ComponentActivity() {
         sendRingingServiceAction(AlarmIntents.ACTION_SERVICE_DISARM, alarm)
     }
 
+    private fun confirmAllRinging() {
+        startService(AlarmIntents.ringingServiceIntent(this, AlarmIntents.ACTION_SERVICE_CONFIRM_ALL))
+        refreshTick++
+    }
+
     private fun sendRingingServiceAction(action: String, alarm: Alarm) {
-        val intent = Intent(this, AlarmRingingService::class.java).apply {
-            this.action = action
-            putExtra(AlarmIntents.EXTRA_ALARM_ID, alarm.id)
-        }
+        val intent = AlarmIntents.ringingServiceIntent(this, action, alarm.id)
         startService(intent)
+        refreshTick++
     }
 
     private fun registerRouteReceiver() {
@@ -317,6 +338,7 @@ private data class RingingCallbacks(
     val onConfirm: (Alarm) -> Unit,
     val onSnooze: (Alarm) -> Unit,
     val onDisarm: (Alarm) -> Unit,
+    val onConfirmAll: () -> Unit,
 )
 
 private data class AppCallbacks(
@@ -361,11 +383,14 @@ private class OneWakeViewModel(
     var screen by mutableStateOf<AppScreen>(AppScreen.Home)
     var alarms by mutableStateOf(emptyList<Alarm>())
     var storageError by mutableStateOf<String?>(null)
+    var alarmsVersion by mutableIntStateOf(0)
 
     fun loadAndReschedule() {
         try {
+            container.ringingRecovery.reconcile()
             val loaded = container.alarmRepository.loadAll()
             alarms = loaded
+            alarmsVersion++
             container.scheduler.scheduleAll(loaded)
             container.lightWake.refreshFromStore()
             container.lightWake.reconcile(loaded)
@@ -380,7 +405,9 @@ private class OneWakeViewModel(
             container.eventLog.record("STORAGE_RESET")
             container.lightWake.stop(null, LightWakeEvents.END_ALARM_REMOVED)
             alarms = emptyList()
+            alarmsVersion++
             storageError = null
+            notifyAlarmsChanged()
         } catch (_: StorageException) {
             setStorageError()
         }
@@ -432,10 +459,16 @@ private class OneWakeViewModel(
     private fun reload() {
         try {
             alarms = container.alarmRepository.loadAll()
+            alarmsVersion++
             storageError = null
+            notifyAlarmsChanged()
         } catch (_: StorageException) {
             setStorageError()
         }
+    }
+
+    private fun notifyAlarmsChanged() {
+        context.sendBroadcast(Intent(AlarmIntents.ACTION_ALARMS_CHANGED).setPackage(context.packageName))
     }
 
     private fun setStorageError() {
@@ -448,6 +481,7 @@ private data class HomeUi(
     val ringingAlarm: Alarm?,
     val ringingChannel: OutputChannel,
     val ringingSnoozeRemaining: Int,
+    val ringingAdditionalAlarms: List<RingingAlarmSummary>,
     val headphoneConnected: Boolean,
     val headphoneDeviceName: String?,
     val volumePercent: Int,
@@ -474,12 +508,19 @@ private fun rememberHomeUi(
 ): HomeUi {
     val context = LocalContext.current
     val nextAlarm = remember(store.alarms, refreshTick) { nextEnabledAlarm(store.alarms) }
-    val ringingSession = remember(store.alarms, refreshTick) {
-        container.sessionStore.activeRingingSession()
+    val ringingSessions = remember(store.alarms, store.alarmsVersion, refreshTick) {
+        container.sessionStore.activeRingingSessions()
     }
-    val ringingAlarm = remember(store.alarms, ringingSession) {
-        store.alarms.firstOrNull { it.id == ringingSession?.alarmId }
+    val ringingItems = remember(store.alarms, ringingSessions) {
+        ringingSessions.mapNotNull { session ->
+            store.alarms.firstOrNull { it.id == session.alarmId }?.let { alarm ->
+                RingingAlarmSummary(alarm, session.activeChannel ?: OutputChannel.NONE)
+            }
+        }
     }
+    val ringingAlarm = ringingItems.firstOrNull()?.alarm
+    val ringingChannel = ringingItems.firstOrNull()?.channel ?: OutputChannel.NONE
+    val ringingAdditionalAlarms = ringingItems.drop(1)
     val ringingSnoozeRemaining = remember(refreshTick, ringingAlarm) {
         val alarm = ringingAlarm
         if (alarm == null) {
@@ -495,13 +536,6 @@ private fun rememberHomeUi(
     }
     val headphoneDeviceName = remember(refreshTick, bluetoothAsSpeaker) {
         container.routeDetector.currentHeadphoneDeviceName(bluetoothAsSpeaker)
-    }
-    val ringingChannel = remember(ringingAlarm, ringingSession) {
-        if (ringingAlarm == null) {
-            OutputChannel.NONE
-        } else {
-            ringingSession?.activeChannel ?: OutputChannel.NONE
-        }
     }
     val volumePercent = remember(refreshTick) { currentAlarmVolumePercent(context) }
     val exactAlarmDegraded = remember(refreshTick) { container.scheduler.isExactAlarmDegraded() }
@@ -520,6 +554,7 @@ private fun rememberHomeUi(
         ringingAlarm = ringingAlarm,
         ringingChannel = ringingChannel,
         ringingSnoozeRemaining = ringingSnoozeRemaining,
+        ringingAdditionalAlarms = ringingAdditionalAlarms,
         headphoneConnected = headphoneConnected,
         headphoneDeviceName = headphoneDeviceName,
         volumePercent = volumePercent,
@@ -739,6 +774,8 @@ private fun AppScreenContent(screen: AppScreen, ui: ScreenHostUi) {
             ringingSnoozeRemaining = home.ringingSnoozeRemaining,
             onSnoozeRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onSnooze) },
             onDisarmRinging = { home.ringingAlarm?.let(ui.ringingCallbacks.onDisarm) },
+            ringingAdditionalAlarms = home.ringingAdditionalAlarms,
+            onConfirmAllRinging = ui.ringingCallbacks.onConfirmAll,
             actions = homeActions(ui.container, store, home, ui.context),
             bottomContentInset = ui.bottomContentInset,
         )

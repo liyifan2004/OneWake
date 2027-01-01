@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 storage 包的 WakeSessionStore 与 RingingSession、JUnit 与 TemporaryFolder
-// [OUTPUT]: 提供 R12 响铃会话持久化、R4 断连已提醒标记与贪睡顺延记录持久化的单元测试
-// [POS]: storage 包会话存储测试。验证跨实例可恢复、清空、损坏文件回退与原子写入。
+// [OUTPUT]: 提供 R12 单条/多条响铃会话持久化（按 alarmId 独立增删、开始时间排序、旧版 ringing 字段迁移）、R4 断连已提醒标记与贪睡顺延记录持久化的单元测试
+// [POS]: storage 包会话存储测试。验证跨实例可恢复、按 alarmId 清空、损坏文件回退与原子写入。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.core.storage
 
@@ -166,14 +166,14 @@ class WakeSessionStoreTest {
 
         val reopened = WakeSessionStore(file())
         assertEquals(listOf("a", "b"), reopened.activeRingingSessions().map { it.alarmId })
-        assertEquals(OutputChannel.SPEAKER, reopened.ringingSession("a")?.activeChannel)
-        assertEquals(150L, reopened.ringingSession("a")?.speakerStartedAtMillis)
+        assertEquals(OutputChannel.SPEAKER, reopened.activeRingingSessions().firstOrNull { it.alarmId == "a" }?.activeChannel)
+        assertEquals(150L, reopened.activeRingingSessions().firstOrNull { it.alarmId == "a" }?.speakerStartedAtMillis)
         assertEquals("a", reopened.activeRingingSession()?.alarmId)
 
         reopened.clearRingingSession("a")
         val afterClear = WakeSessionStore(file())
-        assertNull(afterClear.ringingSession("a"))
-        assertEquals(OutputChannel.SPEAKER, afterClear.ringingSession("b")?.activeChannel)
+        assertNull(afterClear.activeRingingSessions().firstOrNull { it.alarmId == "a" })
+        assertEquals(OutputChannel.SPEAKER, afterClear.activeRingingSessions().firstOrNull { it.alarmId == "b" }?.activeChannel)
         assertEquals(listOf("b"), afterClear.activeRingingSessions().map { it.alarmId })
     }
 
@@ -183,7 +183,7 @@ class WakeSessionStoreTest {
         val store = WakeSessionStore(file())
 
         assertEquals(listOf("legacy"), store.activeRingingSessions().map { it.alarmId })
-        assertEquals(OutputChannel.VIBRATE, store.ringingSession("legacy")?.activeChannel)
+        assertEquals(OutputChannel.VIBRATE, store.activeRingingSessions().firstOrNull { it.alarmId == "legacy" }?.activeChannel)
 
         store.startRingingSession(alarmId = "new", startAtMillis = 200L)
         val reopened = WakeSessionStore(file())
@@ -200,8 +200,8 @@ class WakeSessionStoreTest {
         store.startRingingSession(alarmId = "a", startAtMillis = 300L)
 
         val reopened = WakeSessionStore(file())
-        assertNull(reopened.ringingSession("a")?.speakerStartedAtMillis)
-        assertEquals(300L, reopened.ringingSession("a")?.startAtMillis)
-        assertEquals(200L, reopened.ringingSession("b")?.startAtMillis)
+        assertNull(reopened.activeRingingSessions().firstOrNull { it.alarmId == "a" }?.speakerStartedAtMillis)
+        assertEquals(300L, reopened.activeRingingSessions().firstOrNull { it.alarmId == "a" }?.startAtMillis)
+        assertEquals(200L, reopened.activeRingingSessions().firstOrNull { it.alarmId == "b" }?.startAtMillis)
     }
 }

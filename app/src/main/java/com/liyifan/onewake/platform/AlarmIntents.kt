@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 android.content.Intent/PendingIntent 与 android.net.Uri
-// [OUTPUT]: 提供闹钟广播/服务/响铃页/光唤醒动作常量（含停止光唤醒、光唤醒分钟刷新）、extra 键与各类 Intent/PendingIntent 工厂（含 T_start − L 光唤醒广播入口与全屏/静默通知用 Activity 入口；停止与分钟刷新 PendingIntent 由 LightWakeControlIntents 提供）
+// [OUTPUT]: 提供闹钟广播/服务/响铃页/光唤醒动作常量（含服务恢复 ACTION_SERVICE_RESUME、全部确认 ACTION_SERVICE_CONFIRM_ALL、闹钟数据变化 ACTION_ALARMS_CHANGED、停止光唤醒、光唤醒分钟刷新）、extra 键与各类 Intent/PendingIntent 工厂（含分裂响铃服务 Intent 帮手 ringingServiceIntent、T_start − L 光唤醒广播入口与全屏/静默通知用 Activity 入口；停止与分钟刷新 PendingIntent 由 LightWakeControlIntents 提供）
 // [POS]: platform 包的 Intent 契约中心。调度器、Receiver、服务与 Activity 共用这些名称，避免散落魔法字符串；光唤醒由 AlarmManager 广播到 AlarmTriggerReceiver 统一判定前台直拉或后台全屏通知。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.platform
@@ -20,8 +20,11 @@ object AlarmIntents {
     const val ACTION_SERVICE_CONFIRM = "com.liyifan.onewake.action.SERVICE_CONFIRM"
     const val ACTION_SERVICE_DISARM = "com.liyifan.onewake.action.SERVICE_DISARM"
     const val ACTION_SERVICE_SNOOZE = "com.liyifan.onewake.action.SERVICE_SNOOZE"
+    const val ACTION_SERVICE_RESUME = "com.liyifan.onewake.action.SERVICE_RESUME"
+    const val ACTION_SERVICE_CONFIRM_ALL = "com.liyifan.onewake.action.SERVICE_CONFIRM_ALL"
 
     const val ACTION_RING_STATE_CHANGED = "com.liyifan.onewake.action.RING_STATE_CHANGED"
+    const val ACTION_ALARMS_CHANGED = "com.liyifan.onewake.action.ALARMS_CHANGED"
     const val ACTION_OPEN_RING = "com.liyifan.onewake.action.OPEN_RING"
     const val ACTION_OPEN_LIGHT_WAKE = "com.liyifan.onewake.action.OPEN_LIGHT_WAKE"
     const val ACTION_STOP_LIGHT_WAKE = "com.liyifan.onewake.action.STOP_LIGHT_WAKE"
@@ -30,6 +33,7 @@ object AlarmIntents {
     const val EXTRA_ALARM_ID = "alarm_id"
     const val EXTRA_CHANNEL = "channel"
     const val EXTRA_RINGING = "ringing"
+    const val EXTRA_RINGING_ALARM_IDS = "ringing_alarm_ids"
     const val EXTRA_LIGHT_START_MILLIS = "light_start_millis"
     const val EXTRA_LIGHT_TOTAL_MILLIS = "light_total_millis"
 
@@ -118,11 +122,15 @@ object AlarmIntents {
     )
 
     fun ringingServicePendingIntent(context: Context, action: String, alarmId: String): PendingIntent {
-        val intent = Intent(context, AlarmRingingService::class.java).apply {
-            this.action = action
+        val intent = ringingServiceIntent(context, action, alarmId)
+        return PendingIntent.getService(context, REQUEST_CODE_DISARM, intent, FLAGS)
+    }
+
+    fun ringingServiceIntent(context: Context, action: String, alarmId: String? = null): Intent = Intent(context, AlarmRingingService::class.java).apply {
+        this.action = action
+        if (alarmId != null) {
             putExtra(EXTRA_ALARM_ID, alarmId)
         }
-        return PendingIntent.getService(context, REQUEST_CODE_DISARM, intent, FLAGS)
     }
 
     private fun broadcast(
