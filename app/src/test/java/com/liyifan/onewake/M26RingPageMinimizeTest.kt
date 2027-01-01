@@ -113,7 +113,7 @@ class M26RingPageMinimizeTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("软件更新").assertIsDisplayed()
 
-        scenario.onActivity { it.onNewIntent(AlarmIntents.homeActivityIntent(application)) }
+        scenario.onActivity { it.onNewIntent(MainActivity.homeIntent(application)) }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithContentDescription("设置").assertIsDisplayed()

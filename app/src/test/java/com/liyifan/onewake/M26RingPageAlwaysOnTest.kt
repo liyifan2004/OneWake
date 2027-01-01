@@ -57,8 +57,7 @@ class M26RingPageAlwaysOnTest {
         container.sessionStore.startRingingSession(alarm.id, System.currentTimeMillis(), channel)
     }
 
-    private fun keepsScreenOn(activity: RingActivity): Boolean =
-        activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+    private fun keepsScreenOn(activity: RingActivity): Boolean = activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
 
     private fun holdOneSecond(contentDescription: String) {
         composeRule.mainClock.autoAdvance = false

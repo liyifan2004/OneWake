@@ -53,8 +53,10 @@ class AppContainer(context: Context) {
     )
     val routeDetector: RouteDetector = RouteDetector(appContext)
     val foregroundTracker: AppForegroundTracker = AppForegroundTracker()
+
     @Volatile
     var ringingMinimized: Boolean = false
+
     val notifications: NotificationHelper = NotificationHelper(appContext)
     val lightWakeNotifier: LightWakeNotifier = LightWakeNotifier(appContext)
     val lightWake: LightWakeController = LightWakeController(
