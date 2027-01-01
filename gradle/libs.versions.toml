@@ -1,5 +1,5 @@
 [versions]
-appVersionName = "0.5.3"
+appVersionName = "0.5.4"
 agp = "8.13.2"
 kotlin = "2.4.21"
 kotlinxSerialization = "1.8.1"

@@ -9,7 +9,7 @@ plugins {
 }
 
 // 版本号：versionName 唯一来源是 gradle/libs.versions.toml 的 appVersionName；versionCode 为本地常量。
-val appVersionCode = 8
+val appVersionCode = 9
 
 // 发布签名：密钥与口令在仓库根目录的 keystore.properties（已进 .gitignore）。
 val keystorePropertiesFile = rootProject.file("keystore.properties")
