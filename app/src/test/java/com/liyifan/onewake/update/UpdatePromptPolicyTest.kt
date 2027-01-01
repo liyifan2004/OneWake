@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 UpdatePromptPolicy、UpdatePromptDecision、UpdateNotificationPolicy、UpdateProgressThrottle、ForegroundCheckThrottle、UpdateSnapshot/Status/Trigger/ReadyMarker、UpdateConfig 与 UpdateErrorKind
-// [OUTPUT]: 提供提示策略（五种状态横幅、就绪弹层、响铃中不弹模态、通知引导、稍后 24h、忽略此版本、取消下载）、通知准入、进度节流与前台 60s 节流单测
+// [OUTPUT]: 提供提示策略（五种状态横幅、就绪弹层、响铃中不弹模态、通知引导、稍后 24h、忽略此版本、AVAILABLE 稍后/忽略后隐藏横幅与到点重现、取消下载）、通知准入、进度节流与前台 60s 节流单测
 // [POS]: update 包提示与节流纯策略测试。覆盖稍后/忽略/取消三种语义分开判定。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.update
@@ -99,6 +99,19 @@ class UpdatePromptPolicyTest {
         assertTrue(atBoundary.showReadyDialog)
         assertTrue(UpdatePromptPolicy.isSnoozeActive(snapshot, "0.3.0", baseNow))
         assertFalse(UpdatePromptPolicy.isSnoozeActive(snapshot, "0.3.1", baseNow))
+    }
+
+    @Test
+    fun available_banner_stays_hidden_after_later_or_ignore() {
+        val snoozed = snapshot(UpdateStatus.AVAILABLE).copy(
+            snoozedVersion = "0.3.0",
+            snoozeUntilMillis = baseNow + 1_000L,
+        )
+        val skipped = snapshot(UpdateStatus.AVAILABLE).copy(skippedVersion = "0.3.0")
+
+        assertFalse(UpdatePromptPolicy.decide(snoozed, baseNow, false, true).showBanner)
+        assertFalse(UpdatePromptPolicy.decide(skipped, baseNow, false, true).showBanner)
+        assertTrue("稍后 24 小时后重新提示", UpdatePromptPolicy.decide(snoozed, baseNow + 1_000L, false, true).showBanner)
     }
 
     @Test

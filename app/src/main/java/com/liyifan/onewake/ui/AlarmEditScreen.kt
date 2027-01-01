@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Compose Material3/Foundation、androidx.activity.compose.BackHandler、androidx.activity.compose.rememberLauncherForActivityResult、android.media.RingtoneManager、R.string、core 包 Alarm/Mode、AlarmFormatting、ModeLinkedControl 判定、ui/components 的 OneWakeTopBar/OneWakeCard/OneWakeSectionTitle/OneWakeChip/OneWakeTextField/OneWakeSlider/OneWakeSwitch/OneWakeSecondaryButton/OneWakeDangerButton/OneWakeDangerConfirm、ui/theme 的 OneWakeTheme/oneWakePressScale 与 java.time.DayOfWeek/UUID
-// [OUTPUT]: 提供 AlarmEditScreen：顶栏固定（页面底色 + 底部分隔 + 返回 48dp + 保存主按钮 40dp/48dp 热区）与下方裁切滚动内容（底部 24dp）；六组卡片（时间与重复含可点时间区与「点击修改」提示、备注主色与首页默认文案一致 / 唤醒方式含模式三选一解释与严格静音提示「严格静音下不生效」唯一一处、光唤醒、铃声 / 高级设置默认折叠且标题「高级设置（N 项）」展开内容并入同一张卡、16dp 箭头，内部兜底与安全、提醒、贪睡三组且兜底分钟按模式呈现：严格静音仅置灰滑杆、兜底唤醒可点行显示当前 10 分钟点击进入自定义、自定义滑杆；严格静音联动仅置灰自动音量并保留重连耳机自动切回 / 危险区删除闹钟二次确认）；时间对话框 12 小时制加 AM/PM（上午/下午）与取消文字次色/确定琥珀；芯片间距 12dp；草稿用 rememberSaveable 在配置变更后保留；导出 EDIT_HEADER_TAG/EDIT_SCROLL_TAG/ADVANCED_CHEVRON_TAG 供实测
+// [OUTPUT]: 提供 AlarmEditScreen：顶栏固定（页面底色 + 底部分隔 + 返回 48dp + 保存主按钮 40dp/48dp 热区）与下方裁切滚动内容（底部 24dp）；六组卡片（时间与重复含可点时间区与「点击修改」提示、备注主色与首页默认文案一致 / 唤醒方式含模式三选一解释与严格静音提示「严格静音下不生效」唯一一处、光唤醒、铃声 / 高级设置默认折叠且标题「高级设置（N 项）」展开内容并入同一张卡、16dp 箭头，内部兜底与安全、提醒、贪睡三组且兜底分钟按模式呈现：严格静音仅置灰滑杆、兜底唤醒可点行显示当前 10 分钟点击进入自定义、自定义滑杆；严格静音联动仅置灰自动音量并保留重连耳机自动切回 / 危险区删除闹钟二次确认）；时间对话框 12 小时制加 AM/PM（上午/下午）与取消文字次色/确定琥珀；芯片间距 12dp；草稿用 rememberSaveable 在配置变更后保留；导出 EDIT_HEADER_TAG/EDIT_SCROLL_TAG/ADVANCED_CHEVRON_TAG 供实测；参数 bottomContentInset 追加到滚动内容末尾内边距（横幅可见时等于横幅高度）
 // [POS]: ui 包的闹钟编辑页。MainActivity 负责持久化与调度；本文件用 AlarmDraft 维护表单状态并通过 AlarmDraftSaver 保存到 Bundle；模式联动判定来自 ModeLinkedControl.kt 并已接线到兜底分钟、自动音量与重连耳机自动切回。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 package com.liyifan.onewake.ui
@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.liyifan.onewake.R
@@ -92,6 +93,7 @@ fun AlarmEditScreen(
     onDelete: (Alarm) -> Unit,
     modifier: Modifier = Modifier,
     initiallyAdvancedExpanded: Boolean = false,
+    bottomContentInset: Dp = 0.dp,
 ) {
     BackHandler(onBack = onBack)
     var draft by rememberSaveable(initialAlarm?.id, stateSaver = AlarmDraftSaver) {
@@ -118,7 +120,7 @@ fun AlarmEditScreen(
                 .clipToBounds()
                 .testTag(EDIT_SCROLL_TAG)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = PAGE_BOTTOM_PADDING),
+                .padding(bottom = PAGE_BOTTOM_PADDING + bottomContentInset),
         ) {
             AlarmEditForm(
                 draft = draft,
